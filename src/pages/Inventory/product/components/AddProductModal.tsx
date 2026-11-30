@@ -261,27 +261,27 @@ const ComboSelectedModal: React.FC<{
 /* =========================================================
    STOCK ADJUSTMENT FORM
 ========================================================= */
-const StockAdjustmentForm: React.FC<{
-  reason: string; onReasonChange: (value: string) => void; quantity: string;
-  onQuantityChange: (value: string) => void; operation: StockAdjustmentOperation;
-  onOperationChange: (value: StockAdjustmentOperation) => void;
-  errors?: Pick<FormErrors, "reason_for_stock_adjustment" | "manual_stock_adjustment">;
-  currentStock?: string | number;
-}> = ({ reason, onReasonChange, quantity, onQuantityChange, operation, onOperationChange, errors, currentStock }) => {
-  const qty = Number(quantity) || 0; const stock = Number(currentStock) || 0;
-  const resultingStock = operation === "add" ? stock + qty : stock - qty;
-  return <SectionCard icon={<FiSliders size={19} />} title="Stock adjustment" subtitle="Manually adjust stock and log the reason">
-    <div className="space-y-4"><Field label="Operation" small><div className="inline-flex w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-50/80 p-1">
-      <button type="button" onClick={() => onOperationChange("add")} className={`flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg text-xs font-bold transition ${operation === "add" ? "bg-emerald-500 text-white shadow-sm" : "text-slate-600 hover:bg-white"}`}><FiPlus size={13} />Add stock</button>
-      <button type="button" onClick={() => onOperationChange("subtract")} className={`flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg text-xs font-bold transition ${operation === "subtract" ? "bg-rose-500 text-white shadow-sm" : "text-slate-600 hover:bg-white"}`}><FiMinus size={13} />Subtract stock</button>
-    </div></Field>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><Field label="Adjustment quantity" small error={errors?.manual_stock_adjustment}><AdornedInput compact inputMode="numeric" value={quantity} placeholder="e.g. 10" hasError={!!errors?.manual_stock_adjustment} onChange={(value) => { if (isValidIntegerInput(value)) onQuantityChange(value); }} /></Field>
-        <Field label="Reason for adjustment" small error={errors?.reason_for_stock_adjustment}><input value={reason} onChange={(event) => onReasonChange(event.target.value)} placeholder="Damaged goods, new shipment..." className={inputCls(!!errors?.reason_for_stock_adjustment, "!h-10")} /></Field></div>
-      {qty > 0 && <div className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${operation === "add" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-rose-200 bg-rose-50 text-rose-800"}`}><FiInfo size={14} /><span>Stock will change from <b>{stock}</b> → <b>{resultingStock}</b></span></div>}
-      <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-400"><FiInfo size={12} className="mt-0.5 flex-shrink-0" />Leave both fields empty to skip stock adjustment.</p>
-    </div>
-  </SectionCard>;
-};
+// const StockAdjustmentForm: React.FC<{
+//   reason: string; onReasonChange: (value: string) => void; quantity: string;
+//   onQuantityChange: (value: string) => void; operation: StockAdjustmentOperation;
+//   onOperationChange: (value: StockAdjustmentOperation) => void;
+//   errors?: Pick<FormErrors, "reason_for_stock_adjustment" | "manual_stock_adjustment">;
+//   currentStock?: string | number;
+// }> = ({ reason, onReasonChange, quantity, onQuantityChange, operation, onOperationChange, errors, currentStock }) => {
+//   const qty = Number(quantity) || 0; const stock = Number(currentStock) || 0;
+//   const resultingStock = operation === "add" ? stock + qty : stock - qty;
+//   return <SectionCard icon={<FiSliders size={19} />} title="Stock adjustment" subtitle="Manually adjust stock and log the reason">
+//     <div className="space-y-4"><Field label="Operation" small><div className="inline-flex w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-50/80 p-1">
+//       <button type="button" onClick={() => onOperationChange("add")} className={`flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg text-xs font-bold transition ${operation === "add" ? "bg-emerald-500 text-white shadow-sm" : "text-slate-600 hover:bg-white"}`}><FiPlus size={13} />Add stock</button>
+//       <button type="button" onClick={() => onOperationChange("subtract")} className={`flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg text-xs font-bold transition ${operation === "subtract" ? "bg-rose-500 text-white shadow-sm" : "text-slate-600 hover:bg-white"}`}><FiMinus size={13} />Subtract stock</button>
+//     </div></Field>
+//       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><Field label="Adjustment quantity" small error={errors?.manual_stock_adjustment}><AdornedInput compact inputMode="numeric" value={quantity} placeholder="e.g. 10" hasError={!!errors?.manual_stock_adjustment} onChange={(value) => { if (isValidIntegerInput(value)) onQuantityChange(value); }} /></Field>
+//         <Field label="Reason for adjustment" small error={errors?.reason_for_stock_adjustment}><input value={reason} onChange={(event) => onReasonChange(event.target.value)} placeholder="Damaged goods, new shipment..." className={inputCls(!!errors?.reason_for_stock_adjustment, "!h-10")} /></Field></div>
+//       {qty > 0 && <div className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${operation === "add" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-rose-200 bg-rose-50 text-rose-800"}`}><FiInfo size={14} /><span>Stock will change from <b>{stock}</b> → <b>{resultingStock}</b></span></div>}
+//       <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-400"><FiInfo size={12} className="mt-0.5 flex-shrink-0" />Leave both fields empty to skip stock adjustment.</p>
+//     </div>
+//   </SectionCard>;
+// };
 
 /* =========================================================
    MAIN COMPONENT
@@ -1039,7 +1039,7 @@ const AddProductModal: React.FC<AddProductModalProps> = ({
                   <Field label="Low stock at"><AdornedInput inputMode="numeric" value={lowStockThreshold} placeholder="10" onChange={(value) => { if (isValidIntegerInput(value)) setLowStockThreshold(value); }} /></Field>
                 </div><p className="mt-3 flex items-center gap-1 text-xs text-slate-400"><FiInfo size={12} /> You'll be notified when stock falls below this number</p></SectionCard>
 
-                {isEdit && <StockAdjustmentForm reason={stockAdjustmentReason} onReasonChange={(value) => { setStockAdjustmentReason(value); setErrors((prev) => ({ ...prev, reason_for_stock_adjustment: undefined })); }} quantity={stockAdjustmentQty} onQuantityChange={(value) => { setStockAdjustmentQty(value); setErrors((prev) => ({ ...prev, manual_stock_adjustment: undefined })); }} operation={stockAdjustmentOperation} onOperationChange={setStockAdjustmentOperation} errors={errors} currentStock={stockQuantity} />}
+                {/* {isEdit && <StockAdjustmentForm reason={stockAdjustmentReason} onReasonChange={(value) => { setStockAdjustmentReason(value); setErrors((prev) => ({ ...prev, reason_for_stock_adjustment: undefined })); }} quantity={stockAdjustmentQty} onQuantityChange={(value) => { setStockAdjustmentQty(value); setErrors((prev) => ({ ...prev, manual_stock_adjustment: undefined })); }} operation={stockAdjustmentOperation} onOperationChange={setStockAdjustmentOperation} errors={errors} currentStock={stockQuantity} />} */}
 
                 {/* PUBLISHING */}
                 <SectionCard icon={<FiTag size={19} />} title="Publishing" subtitle="Control store visibility"><div className={`flex items-center justify-between gap-3 rounded-xl border p-3.5 transition-colors ${isPublished ? "border-emerald-100 bg-emerald-50/50" : "border-slate-200 bg-slate-50"}`}>

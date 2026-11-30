@@ -513,127 +513,127 @@ const buildTimelineEvents = (
     color: string;
     icon: React.ReactNode;
   }> = [
-    {
-      key: "created_at",
-      label: "Order Created",
-      description: `Order was placed by the ${accountLabel}.`,
-      date: timeline.created_at ?? null,
-      color: "bg-[#2D6FE8]",
-      icon: <FiPackage size={14} />,
-    },
-    {
-      key: "dispatched_at",
-      label: "Dispatched",
-      description: "Order was handed over to courier.",
-      date: timeline.dispatched_at ?? null,
-      color: "bg-[#4F8FF7]",
-      icon: <FiTruck size={14} />,
-    },
-    {
-      key: "shipped_at",
-      label: "Shipped",
-      description: "Package is in transit.",
-      date: timeline.shipped_at ?? null,
-      color: "bg-[#4F8FF7]",
-      icon: <FiSend size={14} />,
-    },
-    {
-      key: "delivered_at",
-      label: "Delivered",
-      description: `Package delivered to the ${accountLabel}.`,
-      date: timeline.delivered_at ?? null,
-      color: "bg-[#1E40AF]",
-      icon: <FiCheckCircle size={14} />,
-    },
-    {
-      key: "cancellation_requested_at",
-      label: "Cancellation Requested",
-      description: `${accountTitle} requested order cancellation.`,
-      date: timeline.cancellation_requested_at ?? null,
-      color: "bg-[#FACC15]",
-      icon: <FiClock size={14} />,
-    },
-    {
-      key: "cancelled_at",
-      label: "Cancelled",
-      description: "Order was cancelled.",
-      date: timeline.cancelled_at ?? null,
-      color: "bg-[#C23B32]",
-      icon: <FiXCircle size={14} />,
-    },
-    {
-      key: "cancellation_rejected_at",
-      label: "Cancellation Rejected",
-      description: "Cancellation request was rejected.",
-      date: timeline.cancellation_rejected_at ?? null,
-      color: "bg-[#C23B32]",
-      icon: <FiXCircle size={14} />,
-    },
-    {
-      key: "return_requested_at",
-      label: "Return Requested",
-      description: `${accountTitle} requested a return.`,
-      date: timeline.return_requested_at ?? null,
-      color: "bg-[#FACC15]",
-      icon: <FiRotateCcw size={14} />,
-    },
-    {
-      key: "return_approved_at",
-      label: "Return Approved",
-      description: "Return request was approved.",
-      date: timeline.return_approved_at ?? null,
-      color: "bg-[#2D6FE8]",
-      icon: <FiCheckCircle size={14} />,
-    },
-    {
-      key: "return_rejected_at",
-      label: "Return Rejected",
-      description: "Return request was rejected.",
-      date: timeline.return_rejected_at ?? null,
-      color: "bg-[#C23B32]",
-      icon: <FiXCircle size={14} />,
-    },
-    {
-      key: "return_completed_at",
-      label: "Return Completed",
-      description: "Return process was completed.",
-      date: timeline.return_completed_at ?? null,
-      color: "bg-[#1E40AF]",
-      icon: <FiCheckCircle size={14} />,
-    },
-    {
-      key: "buyback_requested_at",
-      label: "Buyback Requested",
-      description: `${accountTitle} requested buyback.`,
-      date: timeline.buyback_requested_at ?? null,
-      color: "bg-[#FACC15]",
-      icon: <FiRotateCw size={14} />,
-    },
-    {
-      key: "buyback_approved_at",
-      label: "Buyback Approved",
-      description: "Buyback request was approved.",
-      date: timeline.buyback_approved_at ?? null,
-      color: "bg-[#2D6FE8]",
-      icon: <FiCheckCircle size={14} />,
-    },
-    {
-      key: "buyback_rejected_at",
-      label: "Buyback Rejected",
-      description: "Buyback request was rejected.",
-      date: timeline.buyback_rejected_at ?? null,
-      color: "bg-[#C23B32]",
-      icon: <FiXCircle size={14} />,
-    },
-    {
-      key: "buyback_refunded_at",
-      label: "Buyback Refunded",
-      description: "Buyback refund was processed.",
-      date: timeline.buyback_refunded_at ?? null,
-      color: "bg-[#1E40AF]",
-      icon: <FiDollarSign size={14} />,
-    },
-  ];
+      {
+        key: "created_at",
+        label: "Order Created",
+        description: `Order was placed by the ${accountLabel}.`,
+        date: timeline.created_at ?? null,
+        color: "bg-[#2D6FE8]",
+        icon: <FiPackage size={14} />,
+      },
+      {
+        key: "dispatched_at",
+        label: "Dispatched",
+        description: "Order was handed over to courier.",
+        date: timeline.dispatched_at ?? null,
+        color: "bg-[#4F8FF7]",
+        icon: <FiTruck size={14} />,
+      },
+      {
+        key: "shipped_at",
+        label: "Shipped",
+        description: "Package is in transit.",
+        date: timeline.shipped_at ?? null,
+        color: "bg-[#4F8FF7]",
+        icon: <FiSend size={14} />,
+      },
+      {
+        key: "delivered_at",
+        label: "Delivered",
+        description: `Package delivered to the ${accountLabel}.`,
+        date: timeline.delivered_at ?? null,
+        color: "bg-[#1E40AF]",
+        icon: <FiCheckCircle size={14} />,
+      },
+      {
+        key: "cancellation_requested_at",
+        label: "Cancellation Requested",
+        description: `${accountTitle} requested order cancellation.`,
+        date: timeline.cancellation_requested_at ?? null,
+        color: "bg-[#FACC15]",
+        icon: <FiClock size={14} />,
+      },
+      {
+        key: "cancelled_at",
+        label: "Cancelled",
+        description: "Order was cancelled.",
+        date: timeline.cancelled_at ?? null,
+        color: "bg-[#C23B32]",
+        icon: <FiXCircle size={14} />,
+      },
+      {
+        key: "cancellation_rejected_at",
+        label: "Cancellation Rejected",
+        description: "Cancellation request was rejected.",
+        date: timeline.cancellation_rejected_at ?? null,
+        color: "bg-[#C23B32]",
+        icon: <FiXCircle size={14} />,
+      },
+      {
+        key: "return_requested_at",
+        label: "Return Requested",
+        description: `${accountTitle} requested a return.`,
+        date: timeline.return_requested_at ?? null,
+        color: "bg-[#FACC15]",
+        icon: <FiRotateCcw size={14} />,
+      },
+      {
+        key: "return_approved_at",
+        label: "Return Approved",
+        description: "Return request was approved.",
+        date: timeline.return_approved_at ?? null,
+        color: "bg-[#2D6FE8]",
+        icon: <FiCheckCircle size={14} />,
+      },
+      {
+        key: "return_rejected_at",
+        label: "Return Rejected",
+        description: "Return request was rejected.",
+        date: timeline.return_rejected_at ?? null,
+        color: "bg-[#C23B32]",
+        icon: <FiXCircle size={14} />,
+      },
+      {
+        key: "return_completed_at",
+        label: "Return Completed",
+        description: "Return process was completed.",
+        date: timeline.return_completed_at ?? null,
+        color: "bg-[#1E40AF]",
+        icon: <FiCheckCircle size={14} />,
+      },
+      {
+        key: "buyback_requested_at",
+        label: "Buyback Requested",
+        description: `${accountTitle} requested buyback.`,
+        date: timeline.buyback_requested_at ?? null,
+        color: "bg-[#FACC15]",
+        icon: <FiRotateCw size={14} />,
+      },
+      {
+        key: "buyback_approved_at",
+        label: "Buyback Approved",
+        description: "Buyback request was approved.",
+        date: timeline.buyback_approved_at ?? null,
+        color: "bg-[#2D6FE8]",
+        icon: <FiCheckCircle size={14} />,
+      },
+      {
+        key: "buyback_rejected_at",
+        label: "Buyback Rejected",
+        description: "Buyback request was rejected.",
+        date: timeline.buyback_rejected_at ?? null,
+        color: "bg-[#C23B32]",
+        icon: <FiXCircle size={14} />,
+      },
+      {
+        key: "buyback_refunded_at",
+        label: "Buyback Refunded",
+        description: "Buyback refund was processed.",
+        date: timeline.buyback_refunded_at ?? null,
+        color: "bg-[#1E40AF]",
+        icon: <FiDollarSign size={14} />,
+      },
+    ];
 
   return rawEvents
     .filter((event) => Boolean(event.date))
@@ -1345,11 +1345,10 @@ const CompletePopup: React.FC<CompletePopupProps> = ({
                 type="button"
                 onClick={() => setResolution("replacement")}
                 disabled={loading}
-                className={`relative flex flex-col items-center gap-1.5 rounded-xl border-2 p-3 transition-all ${
-                  resolution === "replacement"
-                    ? "border-[#2D6FE8] bg-[#EAF3FF] shadow-md shadow-[#2D6FE8]/10"
-                    : "border-[#DCE6F2] bg-[#F4F8FD] hover:border-[#2D6FE8]/40 hover:bg-[#EAF3FF]/50"
-                } disabled:opacity-50`}
+                className={`relative flex flex-col items-center gap-1.5 rounded-xl border-2 p-3 transition-all ${resolution === "replacement"
+                  ? "border-[#2D6FE8] bg-[#EAF3FF] shadow-md shadow-[#2D6FE8]/10"
+                  : "border-[#DCE6F2] bg-[#F4F8FD] hover:border-[#2D6FE8]/40 hover:bg-[#EAF3FF]/50"
+                  } disabled:opacity-50`}
               >
                 {resolution === "replacement" && (
                   <span className="absolute right-2 top-2 flex h-4 w-4 items-center justify-center rounded-full bg-[#2D6FE8] text-white">
@@ -1358,22 +1357,20 @@ const CompletePopup: React.FC<CompletePopupProps> = ({
                 )}
 
                 <div
-                  className={`flex h-9 w-9 items-center justify-center rounded-lg ${
-                    resolution === "replacement"
-                      ? "bg-[#2D6FE8] text-white"
-                      : "bg-white text-[#2D6FE8]"
-                  }`}
+                  className={`flex h-9 w-9 items-center justify-center rounded-lg ${resolution === "replacement"
+                    ? "bg-[#2D6FE8] text-white"
+                    : "bg-white text-[#2D6FE8]"
+                    }`}
                 >
                   <FiRefreshCw size={16} />
                 </div>
 
                 <div className="text-center">
                   <p
-                    className={`text-xs font-bold ${
-                      resolution === "replacement"
-                        ? "text-[#2D6FE8]"
-                        : "text-[#111827]"
-                    }`}
+                    className={`text-xs font-bold ${resolution === "replacement"
+                      ? "text-[#2D6FE8]"
+                      : "text-[#111827]"
+                      }`}
                   >
                     Replacement
                   </p>
@@ -1388,11 +1385,10 @@ const CompletePopup: React.FC<CompletePopupProps> = ({
                 type="button"
                 onClick={() => setResolution("refund")}
                 disabled={loading}
-                className={`relative flex flex-col items-center gap-1.5 rounded-xl border-2 p-3 transition-all ${
-                  resolution === "refund"
-                    ? "border-[#2D6FE8] bg-[#EAF3FF] shadow-md shadow-[#2D6FE8]/10"
-                    : "border-[#DCE6F2] bg-[#F4F8FD] hover:border-[#2D6FE8]/40 hover:bg-[#EAF3FF]/50"
-                } disabled:opacity-50`}
+                className={`relative flex flex-col items-center gap-1.5 rounded-xl border-2 p-3 transition-all ${resolution === "refund"
+                  ? "border-[#2D6FE8] bg-[#EAF3FF] shadow-md shadow-[#2D6FE8]/10"
+                  : "border-[#DCE6F2] bg-[#F4F8FD] hover:border-[#2D6FE8]/40 hover:bg-[#EAF3FF]/50"
+                  } disabled:opacity-50`}
               >
                 {resolution === "refund" && (
                   <span className="absolute right-2 top-2 flex h-4 w-4 items-center justify-center rounded-full bg-[#2D6FE8] text-white">
@@ -1401,22 +1397,20 @@ const CompletePopup: React.FC<CompletePopupProps> = ({
                 )}
 
                 <div
-                  className={`flex h-9 w-9 items-center justify-center rounded-lg ${
-                    resolution === "refund"
-                      ? "bg-[#2D6FE8] text-white"
-                      : "bg-white text-[#2D6FE8]"
-                  }`}
+                  className={`flex h-9 w-9 items-center justify-center rounded-lg ${resolution === "refund"
+                    ? "bg-[#2D6FE8] text-white"
+                    : "bg-white text-[#2D6FE8]"
+                    }`}
                 >
                   <FaRupeeSign size={16} />
                 </div>
 
                 <div className="text-center">
                   <p
-                    className={`text-xs font-bold ${
-                      resolution === "refund"
-                        ? "text-[#2D6FE8]"
-                        : "text-[#111827]"
-                    }`}
+                    className={`text-xs font-bold ${resolution === "refund"
+                      ? "text-[#2D6FE8]"
+                      : "text-[#111827]"
+                      }`}
                   >
                     Refund
                   </p>
@@ -1824,6 +1818,13 @@ const ReturnDetailModal: React.FC<ReturnDetailModalProps> = ({
 
   const orderLinesTimeline: any[] = (detail as any).order_lines_timeline || [];
 
+  // API response ke according returned items
+  const returnedItems: any[] = Array.isArray((detail as any).items)
+    ? (detail as any).items
+    : Array.isArray((detail as any).return_items_json)
+      ? (detail as any).return_items_json
+      : [];
+
   // ✅ Get account type for dynamic text
   const detailUser = getRequestUser(detail);
   const accountType = getRequestAccountType(detail);
@@ -1893,57 +1894,7 @@ const ReturnDetailModal: React.FC<ReturnDetailModalProps> = ({
             </button>
           </div>
 
-          {/* ✅ Tracking Details Row (UPDATED: Height reduced, tracking wraps) */}
-          <div className="mt-3 flex flex-wrap items-stretch gap-2 sm:gap-3">
-            {/* Return Method Badge — ALWAYS SHOWN */}
-            <div className="flex items-center gap-2 rounded-xl border border-[#2D6FE8]/20 bg-[#EAF3FF] px-3 py-1.5">
-              <FiTruck size={14} className="text-[#2D6FE8]" />
-
-              <div className="flex flex-col">
-                <span className="text-[9px] font-bold uppercase tracking-wide text-[#6B7280]">
-                  Return Method
-                </span>
-
-                <span className="text-[11px] font-bold leading-tight text-[#2D6FE8]">
-                  {returnMethodLabel}
-                </span>
-              </div>
-            </div>
-
-            {/* Courier Badge — only if courier exists */}
-            {courier && (
-              <div className="flex items-center gap-2 rounded-xl border border-[#DCE6F2] bg-[#F4F8FD] px-3 py-1.5">
-                <FiPackage size={14} className="text-[#4F8FF7]" />
-
-                <div className="flex flex-col">
-                  <span className="text-[9px] font-bold uppercase tracking-wide text-[#6B7280]">
-                    Courier
-                  </span>
-
-                  <span className="text-[11px] font-bold leading-tight text-[#111827]">
-                    {courier}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* Tracking ID Badge — only if trackingId exists */}
-            {trackingId && (
-              <div className="flex max-w-[280px] items-start gap-2 rounded-xl border border-[#DCE6F2] bg-[#F4F8FD] px-3 py-1.5">
-                <FiHash size={14} className="mt-0.5 shrink-0 text-[#4F8FF7]" />
-
-                <div className="flex min-w-0 flex-col">
-                  <span className="text-[9px] font-bold uppercase tracking-wide text-[#6B7280]">
-                    Tracking ID
-                  </span>
-
-                  <span className="break-all text-[11px] font-bold leading-tight text-[#111827]">
-                    {trackingId}
-                  </span>
-                </div>
-              </div>
-            )}
-          </div>
+        
         </div>
 
         {/* BODY */}
@@ -1995,10 +1946,10 @@ const ReturnDetailModal: React.FC<ReturnDetailModalProps> = ({
                       {isReplacement
                         ? "Replacement"
                         : formatCurrency(
-                            actualRefundedAmount ??
-                              detail.refund_info?.amount ??
-                              detail.refund_details?.total,
-                          )}
+                          actualRefundedAmount ??
+                          detail.refund_info?.amount ??
+                          detail.refund_details?.total,
+                        )}
                     </p>
                   </div>
 
@@ -2011,7 +1962,7 @@ const ReturnDetailModal: React.FC<ReturnDetailModalProps> = ({
                       {isReplacement
                         ? "Product Replacement"
                         : detail.refund_info?.refund_method ||
-                          "Original Payment"}
+                        "Original Payment"}
                     </p>
                   </div>
 
@@ -2023,8 +1974,8 @@ const ReturnDetailModal: React.FC<ReturnDetailModalProps> = ({
                     <p className="mt-1 text-sm font-bold text-[#111827]">
                       {formatDate(
                         detail.refund_info?.completed_at ||
-                          detail.refunded_at ||
-                          detail.updated_at,
+                        detail.refunded_at ||
+                        detail.updated_at,
                       )}
                     </p>
                   </div>
@@ -2117,15 +2068,7 @@ const ReturnDetailModal: React.FC<ReturnDetailModalProps> = ({
                   </span>
                 </div>
 
-                {/* Return Method Row */}
-                <div className="flex items-center justify-between gap-4 border-b border-[#DCE6F2] pb-2.5">
-                  <span className="text-xs text-[#6B7280]">Return Method</span>
-
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#2D6FE8]/20 bg-[#EAF3FF] px-2.5 py-1 text-[10px] font-bold text-[#2D6FE8]">
-                    <FiTruck size={10} />
-                    {returnMethodLabel}
-                  </span>
-                </div>
+        
 
                 {/* Courier Row */}
                 {courier && (
@@ -2164,13 +2107,12 @@ const ReturnDetailModal: React.FC<ReturnDetailModalProps> = ({
           </div>
 
           {/* RETURNED ITEMS */}
-
-          <div className="mt-5 overflow-hidden rounded-2xl border border-[#DCE6F2]">
-            <div className="border-b border-[#DCE6F2] bg-[#F8FBFF] px-5 py-3">
-              <div className="flex items-center justify-between gap-3">
+          <div className="mt-5 overflow-hidden rounded-2xl border border-[#DCE6F2] bg-white">
+            <div className="border-b border-[#DCE6F2] bg-[#F8FBFF] px-5 py-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EAF3FF] text-[#2D6FE8]">
-                    <FiPackage size={17} />
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EAF3FF] text-[#2D6FE8]">
+                    <FiPackage size={18} />
                   </div>
 
                   <div>
@@ -2179,123 +2121,223 @@ const ReturnDetailModal: React.FC<ReturnDetailModalProps> = ({
                     </h3>
 
                     <p className="mt-0.5 text-xs text-[#6B7280]">
-                      {detail.items.length} item(s)
+                      {returnedItems.length} item(s) in this return request
                     </p>
                   </div>
                 </div>
+
+                <span className="rounded-full border border-[#FACC15]/40 bg-[#FEF9C3] px-3 py-1 text-[10px] font-bold uppercase text-[#A16207]">
+                  {getStatusLabel(detail.status)}
+                </span>
               </div>
             </div>
 
-            <div className="divide-y divide-[#DCE6F2]">
-              {detail.items.map((item) => (
-                <div key={item.order_line_id} className="p-5">
-                  <div className="flex flex-col gap-4">
-                    <div className="flex items-start gap-4">
-                      {item.product.image ? (
-                        <img
-                          src={item.product.image}
-                          alt={item.product.name}
-                          className="h-16 w-16 shrink-0 rounded-xl border border-[#DCE6F2] bg-[#F4F8FD] object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border border-[#DCE6F2] bg-[#F4F8FD] text-[#2D6FE8]">
-                          <FiPackage size={22} />
-                        </div>
-                      )}
+            {returnedItems.length > 0 ? (
+              <div className="divide-y divide-[#DCE6F2]">
+                {returnedItems.map((item: any, index: number) => {
+                  // API: image_paths
+                  const imagePaths: string[] = Array.isArray(item.image_paths)
+                    ? item.image_paths.filter(
+                      (image: unknown): image is string =>
+                        typeof image === "string" && image.trim().length > 0,
+                    )
+                    : Array.isArray(item.image_urls)
+                      ? item.image_urls
+                      : [];
 
-                      <div className="min-w-0 flex-1">
-                        <h4 className="text-sm font-bold text-[#111827]">
-                          {item.product.name}
-                        </h4>
+                  // API: product_name
+                  const productName =
+                    item.product_name ||
+                    item.product?.name ||
+                    "Product";
 
-                        <p className="mt-1 text-xs text-[#6B7280]">
-                          SKU: {item.product.product_code}
-                        </p>
+                  // API: order_line_id
+                  const orderLineId =
+                    item.order_line_id ||
+                    item.line_id ||
+                    index;
 
-                        <p className="mt-2 text-sm font-semibold text-[#2D6FE8]">
-                          Qty: {item.quantity}
-                        </p>
-                      </div>
-                    </div>
-
-                    {item.image_urls && item.image_urls.length > 0 && (
-                      <div>
-                        <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
-                          Return Images
-                        </p>
-
-                        <div className="flex flex-wrap gap-3">
-                          {item.image_urls.map((imageUrl, imageIndex) => (
-                            <a
-                              key={`${item.order_line_id}-${imageIndex}`}
-                              href={imageUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="group relative overflow-hidden rounded-xl border border-[#DCE6F2] bg-[#F4F8FD]"
-                            >
+                  return (
+                    <div key={orderLineId} className="p-5">
+                      {/* PRODUCT INFORMATION */}
+                      <div className="flex flex-col gap-4">
+                        <div className="flex items-start gap-4">
+                          {/* Product image */}
+                          <div className="h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-[#DCE6F2] bg-[#F4F8FD]">
+                            {imagePaths.length > 0 ? (
                               <img
-                                src={imageUrl}
-                                alt={`Return evidence ${imageIndex + 1}`}
-                                className="h-20 w-20 object-cover transition-transform duration-300 group-hover:scale-105"
+                                src={imagePaths[0]}
+                                alt={productName}
+                                className="h-full w-full object-cover"
+                                loading="lazy"
                               />
-
-                              <div className="absolute inset-0 flex items-center justify-center bg-black/0 transition group-hover:bg-black/30">
-                                <FiEye
-                                  size={15}
-                                  className="text-white opacity-0 transition group-hover:opacity-100"
-                                />
+                            ) : item.product?.image ? (
+                              <img
+                                src={item.product.image}
+                                alt={productName}
+                                className="h-full w-full object-cover"
+                                loading="lazy"
+                              />
+                            ) : (
+                              <div className="flex h-full w-full items-center justify-center text-[#2D6FE8]">
+                                <FiPackage size={26} />
                               </div>
-                            </a>
-                          ))}
+                            )}
+                          </div>
+
+                          <div className="min-w-0 flex-1">
+                            <h4 className="text-sm font-bold text-[#111827]">
+                              {productName}
+                            </h4>
+
+                            <p className="mt-1 text-xs text-[#6B7280]">
+                              Product ID: {item.product_id || "—"}
+                            </p>
+
+                            <div className="mt-2 flex flex-wrap items-center gap-2">
+                              <span className="rounded-lg border border-[#DCE6F2] bg-[#F4F8FD] px-2.5 py-1 text-[11px] font-semibold text-[#4B5563]">
+                                Qty: {item.quantity ?? 0}
+                              </span>
+
+                              <span
+                                className={`rounded-lg border px-2.5 py-1 text-[10px] font-bold ${getStatusClass(
+                                  item.return_status || detail.status,
+                                )}`}
+                              >
+                                {getStatusLabel(
+                                  item.return_status || detail.status,
+                                )}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* PRICE DETAILS */}
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                          <div className="rounded-xl border border-[#DCE6F2] bg-[#F4F8FD] p-3">
+                            <p className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
+                              Unit Price
+                            </p>
+
+                            <p className="mt-1 text-sm font-bold text-[#111827]">
+                              {formatCurrency(item.unit_price)}
+                            </p>
+                          </div>
+
+                          <div className="rounded-xl border border-[#DCE6F2] bg-[#F4F8FD] p-3">
+                            <p className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
+                              Amount Paid
+                            </p>
+
+                            <p className="mt-1 text-sm font-bold text-[#111827]">
+                              {formatCurrency(item.amount_paid)}
+                            </p>
+                          </div>
+
+                          <div className="rounded-xl border border-[#DCE6F2] bg-[#F4F8FD] p-3">
+                            <p className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
+                              Shipping Paid
+                            </p>
+
+                            <p className="mt-1 text-sm font-bold text-[#111827]">
+                              {formatCurrency(item.shipping_paid)}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* RETURN REASON */}
+                        <div className="rounded-xl border border-[#2D6FE8]/20 bg-[#EAF3FF] p-4">
+                          <div className="flex items-start gap-2.5">
+                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-[#2D6FE8]">
+                              <FiAlertCircle size={16} />
+                            </div>
+
+                            <div className="min-w-0 flex-1">
+                              <p className="text-[10px] font-bold uppercase tracking-wide text-[#2D6FE8]">
+                                Return Reason
+                              </p>
+
+                              <p className="mt-1 whitespace-pre-wrap break-words text-sm font-medium leading-6 text-[#374151]">
+                                {item.reason || "No reason provided."}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* RETURN EVIDENCE IMAGES */}
+                        <div className="rounded-xl border border-[#DCE6F2] bg-white p-4">
+                          <div className="mb-3 flex items-center justify-between gap-3">
+                            <div>
+                              <h4 className="text-xs font-bold text-[#111827]">
+                                Return Images / Evidence
+                              </h4>
+
+                              <p className="mt-0.5 text-[10px] text-[#6B7280]">
+                                Images uploaded by the requester
+                              </p>
+                            </div>
+
+                            <span className="rounded-full bg-[#F4F8FD] px-2.5 py-1 text-[10px] font-bold text-[#2D6FE8]">
+                              {imagePaths.length} Image(s)
+                            </span>
+                          </div>
+
+                          {imagePaths.length > 0 ? (
+                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                              {imagePaths.map(
+                                (imageUrl: string, imageIndex: number) => (
+                                  <a
+                                    key={`${orderLineId}-${imageIndex}`}
+                                    href={imageUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title="View full image"
+                                    className="group relative aspect-square overflow-hidden rounded-xl border border-[#DCE6F2] bg-[#F4F8FD]"
+                                  >
+                                    <img
+                                      src={imageUrl}
+                                      alt={`Return evidence ${imageIndex + 1}`}
+                                      loading="lazy"
+                                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-110"
+                                    />
+
+                                    <div className="absolute inset-0 flex items-center justify-center bg-black/0 transition-all duration-300 group-hover:bg-black/40">
+                                      <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#2D6FE8] opacity-0 shadow-lg transition-all duration-300 group-hover:opacity-100">
+                                        <FiEye size={17} />
+                                      </div>
+                                    </div>
+
+                                    <span className="absolute bottom-2 left-2 rounded-md bg-black/60 px-2 py-1 text-[9px] font-semibold text-white">
+                                      Image {imageIndex + 1}
+                                    </span>
+                                  </a>
+                                ),
+                              )}
+                            </div>
+                          ) : (
+                            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#DCE6F2] bg-[#F8FBFF] px-4 py-7 text-center">
+                              <FiPackage size={23} className="text-[#9CA3AF]" />
+
+                              <p className="mt-2 text-xs font-semibold text-[#6B7280]">
+                                No return images uploaded
+                              </p>
+                            </div>
+                          )}
                         </div>
                       </div>
-                    )}
-
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                      <div className="rounded-xl border border-[#DCE6F2] bg-[#F4F8FD] p-3">
-                        <p className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
-                          Unit Price
-                        </p>
-
-                        <p className="mt-1 text-sm font-bold text-[#111827]">
-                          {formatCurrency(item.unit_price)}
-                        </p>
-                      </div>
-
-                      <div className="rounded-xl border border-[#DCE6F2] bg-[#F4F8FD] p-3">
-                        <p className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
-                          Subtotal
-                        </p>
-
-                        <p className="mt-1 text-sm font-bold text-[#111827]">
-                          {formatCurrency(item.subtotal)}
-                        </p>
-                      </div>
-
-                      <div className="rounded-xl border border-[#DCE6F2] bg-[#F4F8FD] p-3">
-                        <p className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
-                          Tax
-                        </p>
-
-                        <p className="mt-1 text-sm font-bold text-[#111827]">
-                          {formatCurrency(item.tax)}
-                        </p>
-                      </div>
-
-                      <div className="rounded-xl border border-[#2D6FE8]/20 bg-[#EAF3FF] p-3">
-                        <p className="text-[10px] font-bold uppercase tracking-wide text-[#2D6FE8]">
-                          Reason
-                        </p>
-
-                        <p className="mt-1 whitespace-normal break-words text-xs font-semibold text-[#4B5563]">
-                          {item.reason || "No reason"}
-                        </p>
-                      </div>
                     </div>
-                  </div>
-                </div>
-              ))}
-            </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="p-8 text-center">
+                <FiPackage size={28} className="mx-auto text-[#9CA3AF]" />
+
+                <p className="mt-2 text-sm font-semibold text-[#6B7280]">
+                  No returned items found.
+                </p>
+              </div>
+            )}
           </div>
 
           {/* TRACK ORDER */}
@@ -2564,9 +2606,8 @@ const ReturnDetailModal: React.FC<ReturnDetailModalProps> = ({
                       </span>
 
                       <span
-                        className={`flex h-7 w-7 items-center justify-center rounded-lg border border-[#DCE6F2] bg-white text-[#2D6FE8] transition-transform duration-200 ${
-                          refundBreakdownOpen ? "rotate-180" : ""
-                        }`}
+                        className={`flex h-7 w-7 items-center justify-center rounded-lg border border-[#DCE6F2] bg-white text-[#2D6FE8] transition-transform duration-200 ${refundBreakdownOpen ? "rotate-180" : ""
+                          }`}
                       >
                         <FiChevronDown size={15} />
                       </span>
@@ -3296,7 +3337,7 @@ const ReturnRefund: React.FC = () => {
       if (response.data.success) {
         toast.success(
           response.data.message ||
-            "Returned products moved to inventory successfully.",
+          "Returned products moved to inventory successfully.",
         );
 
         // Hide the button for this order during this page session.
@@ -3326,7 +3367,7 @@ const ReturnRefund: React.FC = () => {
 
       toast.error(
         error?.response?.data?.message ||
-          "Unable to move products to inventory.",
+        "Unable to move products to inventory.",
       );
     } finally {
       setInventoryMoveLoading(false);
@@ -3590,7 +3631,7 @@ const ReturnRefund: React.FC = () => {
       if (response.data.success) {
         toast.success(
           response.data.message ||
-            `Return completed with ${resolution} successfully.`,
+          `Return completed with ${resolution} successfully.`,
         );
 
         await fetchReturnRequests();
@@ -3831,11 +3872,10 @@ const ReturnRefund: React.FC = () => {
                     key={filter.key}
                     type="button"
                     onClick={() => handleFilterChange(filter.key)}
-                    className={`rounded-xl px-3.5 py-3 text-xs font-bold transition-all ${
-                      activeFilter === filter.key
-                        ? "bg-gradient-to-r from-[#4F8FF7] to-[#2D6FE8] text-white shadow-md shadow-[#2D6FE8]/15"
-                        : "border border-[#DCE6F2] bg-[#F4F8FD] text-[#4B5563] hover:border-[#2D6FE8]/40 hover:bg-[#EAF3FF] hover:text-[#2D6FE8]"
-                    }`}
+                    className={`rounded-xl px-3.5 py-3 text-xs font-bold transition-all ${activeFilter === filter.key
+                      ? "bg-gradient-to-r from-[#4F8FF7] to-[#2D6FE8] text-white shadow-md shadow-[#2D6FE8]/15"
+                      : "border border-[#DCE6F2] bg-[#F4F8FD] text-[#4B5563] hover:border-[#2D6FE8]/40 hover:bg-[#EAF3FF] hover:text-[#2D6FE8]"
+                      }`}
                   >
                     {filter.label}
                   </button>
@@ -3847,345 +3887,307 @@ const ReturnRefund: React.FC = () => {
           {/* DESKTOP TABLE */}
 
           <div className="hidden w-full overflow-hidden rounded-xl lg:block">
-            <table className="w-full table-fixed border-collapse text-[11px]">
-              <thead>
-                <tr className="bg-[#4F8FF7]">
-                  <th className="w-[5%] px-2 py-3 text-left text-[12px] font-semibold text-white">
-                    S.No.
-                  </th>
-                  <th className="w-[12%] px-2 py-3 text-left text-[12px] font-semibold text-white">
-                    Order Reference
-                  </th>
-                  <th className="w-[12%] px-2 py-3 text-left text-[12px] font-semibold text-white">
-                    Buyer
-                  </th>
-                  <th className="w-[5%] px-1 py-3 text-center text-[12px] font-semibold text-white">
-                    Quantity
-                  </th>
-                  <th className="w-[9%] px-2 py-3 text-right text-[12px] font-semibold text-white">
-                    Return Amount
-                  </th>
-                  <th className="w-[9%] px-2 py-3 text-left text-[12px] font-semibold text-white">
-                    Return Method
-                  </th>
-                  <th className="w-[11%] px-2 py-3 text-left text-[12px] font-semibold text-white">
-                    Tracking Details
-                  </th>
-                  <th className="w-[8%] px-2 py-3 text-left text-[12px] font-semibold text-white">
-                    Reason
-                  </th>
-                  <th className="w-[9%] px-1 py-3 text-center text-[12px] font-semibold text-white">
-                    Status
-                  </th>
-                  <th className="w-[20%] px-2 py-3 text-center text-[12px] font-semibold text-white">
-                    Actions
-                  </th>
-                </tr>
-              </thead>
+  <table className="w-full table-fixed border-collapse text-[11px]">
+    <thead>
+      <tr className="bg-[#4F8FF7]">
+        <th className="w-[5%] px-2 py-3 text-left text-[12px] font-semibold text-white">
+          S.No.
+        </th>
+        <th className="w-[12%] px-2 py-3 text-left text-[12px] font-semibold text-white">
+          Order Reference
+        </th>
+        <th className="w-[12%] px-2 py-3 text-left text-[12px] font-semibold text-white">
+          Buyer
+        </th>
+        <th className="w-[5%] px-1 py-3 text-center text-[12px] font-semibold text-white">
+          Quantity
+        </th>
+        <th className="w-[9%] px-2 py-3 text-right text-[12px] font-semibold text-white">
+          Return Amount
+        </th>
+        <th className="w-[11%] px-2 py-3 text-left text-[12px] font-semibold text-white">
+          Tracking Details
+        </th>
+        <th className="w-[8%] px-2 py-3 text-left text-[12px] font-semibold text-white">
+          Reason
+        </th>
+        <th className="w-[9%] px-1 py-3 text-center text-[12px] font-semibold text-white">
+          Status
+        </th>
+        <th className="w-[20%] px-2 py-3 text-center text-[12px] font-semibold text-white">
+          Actions
+        </th>
+      </tr>
+    </thead>
 
-              <tbody>
-                {/* ✅ initialReturnsLoading par full spinner — refresh/CRUD par nahi */}
-                {initialReturnsLoading ? (
-                  <tr>
-                    <td colSpan={10} className="px-3 py-8 text-center">
-                      <div className="flex flex-col items-center">
-                        <FiRefreshCw
-                          size={20}
-                          className="animate-spin text-[#2D6FE8]"
-                        />
-                        <p className="mt-2 text-sm font-semibold text-[#111827]">
-                          Loading return requests...
-                        </p>
-                      </div>
-                    </td>
-                  </tr>
-                ) : loading && requests.length === 0 ? (
-                  <tr>
-                    <td colSpan={10} className="px-3 py-8 text-center">
-                      <div className="flex flex-col items-center">
-                        <FiRefreshCw
-                          size={20}
-                          className="animate-spin text-[#2D6FE8]"
-                        />
-                        <p className="mt-2 text-sm font-semibold text-[#111827]">
-                          Loading return requests...
-                        </p>
-                      </div>
-                    </td>
-                  </tr>
-                ) : paginatedRequests.length === 0 ? (
-                  <tr>
-                    <td colSpan={10} className="px-3 py-8 text-center">
-                      <FiPackage size={22} className="mx-auto text-[#2D6FE8]" />
-                      <p className="mt-2 text-sm font-semibold text-[#111827]">
-                        No return requests found
+    <tbody>
+      {/* ✅ initialReturnsLoading par full spinner — refresh/CRUD par nahi */}
+      {initialReturnsLoading ? (
+        <tr>
+          <td colSpan={9} className="px-3 py-8 text-center">
+            <div className="flex flex-col items-center">
+              <FiRefreshCw
+                size={20}
+                className="animate-spin text-[#2D6FE8]"
+              />
+              <p className="mt-2 text-sm font-semibold text-[#111827]">
+                Loading return requests...
+              </p>
+            </div>
+          </td>
+        </tr>
+      ) : loading && requests.length === 0 ? (
+        <tr>
+          <td colSpan={9} className="px-3 py-8 text-center">
+            <div className="flex flex-col items-center">
+              <FiRefreshCw
+                size={20}
+                className="animate-spin text-[#2D6FE8]"
+              />
+              <p className="mt-2 text-sm font-semibold text-[#111827]">
+                Loading return requests...
+              </p>
+            </div>
+          </td>
+        </tr>
+      ) : paginatedRequests.length === 0 ? (
+        <tr>
+          <td colSpan={9} className="px-3 py-8 text-center">
+            <FiPackage size={22} className="mx-auto text-[#2D6FE8]" />
+            <p className="mt-2 text-sm font-semibold text-[#111827]">
+              No return requests found
+            </p>
+            <p className="mt-1 text-xs text-[#6B7280]">
+              Try changing the search or status filter.
+            </p>
+          </td>
+        </tr>
+      ) : (
+        paginatedRequests.map((request, index) => {
+          const canApprove = request.can_approve && canApproveReturn;
+          const canReject = request.can_reject && canRejectReturn;
+
+          const approveLoading =
+            actionLoading.type === "approve" &&
+            actionLoading.id === request.id;
+
+          const showMarkReceived =
+            request.status === "approved" && canMarkReceived;
+
+          const showComplete =
+            request.status === "received" && canCompleteReturn;
+
+          // ✅ show Move to Inventory only when completed + is_inventory_back === 0
+          const showMoveToInventory = shouldShowMoveToInventory(request);
+
+          const rowRefunded = getRefundedAmount(request);
+          const rowIsRefunded = isRefundProcessed(request);
+          const rowReturnAmount = getReturnAmount(request);
+
+          const rowRaw: any = request;
+          const rowCourier = rowRaw.courier || null;
+          const rowTrackingId = rowRaw.tracking_id || null;
+
+          return (
+            <React.Fragment key={request.id}>
+              <tr className="border-b border-[#DCE6F2] bg-white transition hover:bg-[#F8FBFF]">
+                <td className="px-2 py-3">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[#EAF3FF] text-[11px] font-bold text-[#2D6FE8]">
+                    {startIndex + index + 1}
+                  </span>
+                </td>
+
+                <td className="break-words px-2 py-3">
+                  <span className="inline-block max-w-full break-all rounded-md bg-[#EAF3FF] px-2 py-1 text-[10px] font-bold text-[#2D6FE8]">
+                    {/* ✅ ORDER reference */}
+                    {getOrderReferenceDisplay(request)}
+                  </span>
+                </td>
+
+                <td className="break-words px-2 py-3">
+                  <p className="break-words text-xs font-semibold text-[#111827]">
+                    {getCustomerName(getRequestUser(request))}
+                  </p>
+
+                  <span
+                    className={`mt-1 inline-flex max-w-full items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-bold ${getAccountTypeClass(
+                      getRequestAccountType(request),
+                    )}`}
+                  >
+                    <FiBriefcase size={10} />
+                    {getAccountTypeLabel(getRequestAccountType(request))}
+                  </span>
+                </td>
+
+                <td className="px-1 py-3 text-center">
+                  <span className="inline-flex min-w-[28px] items-center justify-center rounded-full border border-[#DCE6F2] bg-[#F4F8FD] px-2 py-1 text-[11px] font-bold text-[#2D6FE8]">
+                    {request.items_count}
+                  </span>
+                </td>
+
+                <td className="break-words px-2 py-3 text-right">
+                  <div className="inline-flex max-w-full flex-col items-end">
+                    <span className="break-words text-xs font-bold text-[#2D6FE8]">
+                      {formatCurrency(rowReturnAmount)}
+                    </span>
+
+                    {rowIsRefunded && rowRefunded !== null && (
+                      <p className="mt-1 break-words text-[10px] font-bold text-[#4F8FF7]">
+                        Refunded {formatCurrency(rowRefunded)}
                       </p>
-                      <p className="mt-1 text-xs text-[#6B7280]">
-                        Try changing the search or status filter.
-                      </p>
-                    </td>
-                  </tr>
-                ) : (
-                  paginatedRequests.map((request, index) => {
-                    const canApprove = request.can_approve && canApproveReturn;
+                    )}
 
-                    const canReject = request.can_reject && canRejectReturn;
+                    {request.status === "completed" &&
+                      request.resolution === "replacement" && (
+                        <p className="mt-1 text-[10px] font-bold text-[#4F8FF7]">
+                          Replaced
+                        </p>
+                      )}
+                  </div>
+                </td>
 
-                    const approveLoading =
-                      actionLoading.type === "approve" &&
-                      actionLoading.id === request.id;
+                <td className="break-words px-2 py-3">
+                  {rowCourier || rowTrackingId ? (
+                    <div className="flex min-w-0 flex-col gap-1">
+                      {rowCourier && (
+                        <span className="flex min-w-0 items-start gap-1 text-[10px] font-semibold text-[#111827]">
+                          <FiPackage
+                            size={11}
+                            className="mt-0.5 shrink-0 text-[#4F8FF7]"
+                          />
+                          <span className="break-all">{rowCourier}</span>
+                        </span>
+                      )}
 
-                    const showMarkReceived =
-                      request.status === "approved" && canMarkReceived;
+                      {rowTrackingId && (
+                        <span className="flex min-w-0 max-w-[140px] items-center gap-1 text-[10px] font-semibold text-[#6B7280]">
+                          <FiHash
+                            size={11}
+                            className="shrink-0 text-[#4F8FF7]"
+                          />
+                          <span className="truncate">{rowTrackingId}</span>
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <span className="text-[11px] text-[#6B7280]">—</span>
+                  )}
+                </td>
 
-                    const showComplete =
-                      request.status === "received" && canCompleteReturn;
+                <td className="px-2 py-3">
+                  <p
+                    title={request.reason || request.cancellation_reason || ""}
+                    className="max-w-full break-words text-[10px] text-[#4B5563]"
+                  >
+                    {request.reason ||
+                      request.cancellation_reason ||
+                      "No reason provided"}
+                  </p>
+                </td>
 
-                    // ✅ show Move to Inventory only when completed + is_inventory_back === 0
-                    const showMoveToInventory =
-                      shouldShowMoveToInventory(request);
+                <td className="px-1 py-3 text-center">
+                  <span
+                    className={`inline-flex max-w-full items-center justify-center gap-1 rounded-md border px-1.5 py-1 text-[9px] font-bold ${getStatusClass(
+                      request.status,
+                    )}`}
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${getStatusDot(
+                        request.status,
+                      )}`}
+                    />
+                    <span className="break-words">
+                      {getStatusLabel(request.status)}
+                    </span>
+                  </span>
+                </td>
 
-                    const rowRefunded = getRefundedAmount(request);
-                    const rowIsRefunded = isRefundProcessed(request);
-                    const rowReturnAmount = getReturnAmount(request);
+                <td className="min-w-0 px-1 py-3">
+                  <div className="flex w-full min-w-0 flex-wrap items-center justify-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleView(request.id)}
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[#DCE6F2] bg-[#F4F8FD] text-[#2D6FE8] transition hover:bg-[#2D6FE8] hover:text-white focus:outline-none focus:ring-2 focus:ring-[#2D6FE8]/20"
+                      title="View"
+                    >
+                      <FiEye size={13} />
+                    </button>
 
-                    const rowRaw: any = request;
-                    const rowReturnMethod = rowRaw.return_method || null;
-                    const rowCourier = rowRaw.courier || null;
-                    const rowTrackingId = rowRaw.tracking_id || null;
+                    {canApprove && (
+                      <button
+                        type="button"
+                        disabled={approveLoading}
+                        onClick={() => handleOpenApproveFromTable(request.id)}
+                        className="inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md bg-[#2D6FE8] px-2 text-[10px] font-semibold leading-4 text-white transition hover:bg-[#1E40AF] focus:outline-none focus:ring-2 focus:ring-[#2D6FE8]/20 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {approveLoading ? (
+                          <FiRefreshCw size={11} className="animate-spin" />
+                        ) : (
+                          <FiCheck size={11} />
+                        )}
+                        Approve
+                      </button>
+                    )}
 
-                    const rowReturnMethodLabel =
-                      getReturnMethodLabel(rowReturnMethod);
+                    {canReject && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenReject(request.id)}
+                        className="inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-[#C23B32]/25 bg-[#FEF2F2] px-2 text-[10px] font-semibold leading-4 text-[#C23B32] transition hover:bg-[#C23B32] hover:text-white focus:outline-none focus:ring-2 focus:ring-[#C23B32]/20"
+                      >
+                        <FiX size={11} />
+                        Reject
+                      </button>
+                    )}
 
-                    return (
-                      <React.Fragment key={request.id}>
-                        <tr className="border-b border-[#DCE6F2] bg-white transition hover:bg-[#F8FBFF]">
-                          <td className="px-2 py-3">
-                            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[#EAF3FF] text-[11px] font-bold text-[#2D6FE8]">
-                              {startIndex + index + 1}
-                            </span>
-                          </td>
+                    {showMarkReceived && (
+                      <button
+                        type="button"
+                        // Directly open Mark Received Popup
+                        onClick={() =>
+                          handleOpenReceivedFromTable(request.id)
+                        }
+                        className="inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md bg-[#2D6FE8] px-2 text-[10px] font-semibold leading-4 text-white transition hover:bg-[#1E40AF] focus:outline-none focus:ring-2 focus:ring-[#2D6FE8]/20"
+                      >
+                        <FiTruck size={11} />
+                        Received
+                      </button>
+                    )}
 
-                          <td className="break-words px-2 py-3">
-                            <span className="inline-block max-w-full break-all rounded-md bg-[#EAF3FF] px-2 py-1 text-[10px] font-bold text-[#2D6FE8]">
-                              {/* ✅ ORDER reference */}
-                              {getOrderReferenceDisplay(request)}
-                            </span>
-                          </td>
+                    {showComplete && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleOpenCompleteFromTable(request.id)
+                        }
+                        className="inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md bg-[#2D6FE8] px-2 text-[10px] font-semibold leading-4 text-white transition hover:bg-[#1E40AF] focus:outline-none focus:ring-2 focus:ring-[#2D6FE8]/20"
+                      >
+                        <FiCheckCircle size={11} />
+                        Complete
+                      </button>
+                    )}
 
-                          <td className="break-words px-2 py-3">
-                            <p className="break-words text-xs font-semibold text-[#111827]">
-                              {getCustomerName(getRequestUser(request))}
-                            </p>
-
-                            <span
-                              className={`mt-1 inline-flex max-w-full items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-bold ${getAccountTypeClass(
-                                getRequestAccountType(request),
-                              )}`}
-                            >
-                              <FiBriefcase size={10} />
-                              {getAccountTypeLabel(
-                                getRequestAccountType(request),
-                              )}
-                            </span>
-                          </td>
-
-                          <td className="px-1 py-3 text-center">
-                            <span className="inline-flex min-w-[28px] items-center justify-center rounded-full border border-[#DCE6F2] bg-[#F4F8FD] px-2 py-1 text-[11px] font-bold text-[#2D6FE8]">
-                              {request.items_count}
-                            </span>
-                          </td>
-
-                          <td className="break-words px-2 py-3 text-right">
-                            <div className="inline-flex max-w-full flex-col items-end">
-                              <span className="break-words text-xs font-bold text-[#2D6FE8]">
-                                {formatCurrency(rowReturnAmount)}
-                              </span>
-
-                              {rowIsRefunded && rowRefunded !== null && (
-                                <p className="mt-1 break-words text-[10px] font-bold text-[#4F8FF7]">
-                                  Refunded {formatCurrency(rowRefunded)}
-                                </p>
-                              )}
-
-                              {request.status === "completed" &&
-                                request.resolution === "replacement" && (
-                                  <p className="mt-1 text-[10px] font-bold text-[#4F8FF7]">
-                                    Replaced
-                                  </p>
-                                )}
-                            </div>
-                          </td>
-
-                          <td className="break-words px-2 py-3">
-                            <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-[#2D6FE8]/20 bg-[#EAF3FF] px-1.5 py-1 text-[10px] font-semibold text-[#2D6FE8]">
-                              <FiTruck size={11} className="shrink-0" />
-                              <span className="break-words">
-                                {rowReturnMethodLabel}
-                              </span>
-                            </span>
-                          </td>
-
-                          <td className="break-words px-2 py-3">
-                            {rowCourier || rowTrackingId ? (
-                              <div className="flex min-w-0 flex-col gap-1">
-                                {rowCourier && (
-                                  <span className="flex min-w-0 items-start gap-1 text-[10px] font-semibold text-[#111827]">
-                                    <FiPackage
-                                      size={11}
-                                      className="mt-0.5 shrink-0 text-[#4F8FF7]"
-                                    />
-                                    <span className="break-all">
-                                      {rowCourier}
-                                    </span>
-                                  </span>
-                                )}
-
-                                {rowTrackingId && (
-                                  <span className="flex min-w-0 max-w-[140px] items-center gap-1 text-[10px] font-semibold text-[#6B7280]">
-                                    <FiHash
-                                      size={11}
-                                      className="shrink-0 text-[#4F8FF7]"
-                                    />
-                                    <span className="truncate">
-                                      {rowTrackingId}
-                                    </span>
-                                  </span>
-                                )}
-                              </div>
-                            ) : (
-                              <span className="text-[11px] text-[#6B7280]">
-                                —
-                              </span>
-                            )}
-                          </td>
-
-                          <td className="px-2 py-3">
-                            <p
-                              title={
-                                request.reason ||
-                                request.cancellation_reason ||
-                                ""
-                              }
-                              className="max-w-full break-words text-[10px] text-[#4B5563]"
-                            >
-                              {request.reason ||
-                                request.cancellation_reason ||
-                                "No reason provided"}
-                            </p>
-                          </td>
-
-                          <td className="px-1 py-3 text-center">
-                            <span
-                              className={`inline-flex max-w-full items-center justify-center gap-1 rounded-md border px-1.5 py-1 text-[9px] font-bold ${getStatusClass(
-                                request.status,
-                              )}`}
-                            >
-                              <span
-                                className={`h-1.5 w-1.5 shrink-0 rounded-full ${getStatusDot(
-                                  request.status,
-                                )}`}
-                              />
-                              <span className="break-words">
-                                {getStatusLabel(request.status)}
-                              </span>
-                            </span>
-                          </td>
-
-                          <td className="min-w-0 px-1 py-3">
-                            <div className="flex w-full min-w-0 flex-wrap items-center justify-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => handleView(request.id)}
-                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[#DCE6F2] bg-[#F4F8FD] text-[#2D6FE8] transition hover:bg-[#2D6FE8] hover:text-white focus:outline-none focus:ring-2 focus:ring-[#2D6FE8]/20"
-                                title="View"
-                              >
-                                <FiEye size={13} />
-                              </button>
-
-                              {canApprove && (
-                                <button
-                                  type="button"
-                                  disabled={approveLoading}
-                                  onClick={() =>
-                                    handleOpenApproveFromTable(request.id)
-                                  }
-                                  className="inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md bg-[#2D6FE8] px-2 text-[10px] font-semibold leading-4 text-white transition hover:bg-[#1E40AF] focus:outline-none focus:ring-2 focus:ring-[#2D6FE8]/20 disabled:cursor-not-allowed disabled:opacity-50"
-                                >
-                                  {approveLoading ? (
-                                    <FiRefreshCw
-                                      size={11}
-                                      className="animate-spin"
-                                    />
-                                  ) : (
-                                    <FiCheck size={11} />
-                                  )}
-                                  Approve
-                                </button>
-                              )}
-
-                              {canReject && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenReject(request.id)}
-                                  className="inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-[#C23B32]/25 bg-[#FEF2F2] px-2 text-[10px] font-semibold leading-4 text-[#C23B32] transition hover:bg-[#C23B32] hover:text-white focus:outline-none focus:ring-2 focus:ring-[#C23B32]/20"
-                                >
-                                  <FiX size={11} />
-                                  Reject
-                                </button>
-                              )}
-
-                              {showMarkReceived && (
-                                <button
-                                  type="button"
-                                  // Directly open Mark Received Popup
-                                  onClick={() =>
-                                    handleOpenReceivedFromTable(request.id)
-                                  }
-                                  className="inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md bg-[#2D6FE8] px-2 text-[10px] font-semibold leading-4 text-white transition hover:bg-[#1E40AF] focus:outline-none focus:ring-2 focus:ring-[#2D6FE8]/20"
-                                >
-                                  <FiTruck size={11} />
-                                  Received
-                                </button>
-                              )}
-
-                              {showComplete && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleOpenCompleteFromTable(request.id)
-                                  }
-                                  className="inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md bg-[#2D6FE8] px-2 text-[10px] font-semibold leading-4 text-white transition hover:bg-[#1E40AF] focus:outline-none focus:ring-2 focus:ring-[#2D6FE8]/20"
-                                >
-                                  <FiCheckCircle size={11} />
-                                  Complete
-                                </button>
-                              )}
-
-                              {/* ✅ Move to Inventory (completed + is_inventory_back === 0) */}
-                              {showMoveToInventory && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleOpenMoveToInventory(request)
-                                  }
-                                  className="inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md bg-[#1E40AF] px-2 text-[10px] font-semibold leading-4 text-white transition hover:bg-[#2D6FE8] focus:outline-none focus:ring-2 focus:ring-[#2D6FE8]/20"
-                                >
-                                  <FiPackage size={11} />
-                                  Move to Inventory
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      </React.Fragment>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-
+                    {/* ✅ Move to Inventory (completed + is_inventory_back === 0) */}
+                    {showMoveToInventory && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenMoveToInventory(request)}
+                        className="inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md bg-[#1E40AF] px-2 text-[10px] font-semibold leading-4 text-white transition hover:bg-[#2D6FE8] focus:outline-none focus:ring-2 focus:ring-[#2D6FE8]/20"
+                      >
+                        <FiPackage size={11} />
+                        Move to Inventory
+                      </button>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            </React.Fragment>
+          );
+        })
+      )}
+    </tbody>
+  </table>
+</div>
           {/* MOBILE */}
 
           <div className="block lg:hidden">
@@ -4278,28 +4280,7 @@ const ReturnRefund: React.FC = () => {
                       </div>
                     </div>
 
-                    {/* ✅ Return Method + Tracking details (mobile) */}
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#2D6FE8]/20 bg-[#EAF3FF] px-2.5 py-1 text-[10px] font-bold text-[#2D6FE8]">
-                        <FiTruck size={10} />
-                        {rowReturnMethodLabel}
-                      </span>
-
-                      {rowCourier && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-[#DCE6F2] bg-[#F4F8FD] px-2.5 py-1 text-[10px] font-bold text-[#111827]">
-                          <FiPackage size={10} className="text-[#4F8FF7]" />
-                          {rowCourier}
-                        </span>
-                      )}
-
-                      {rowTrackingId && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-[#DCE6F2] bg-[#F4F8FD] px-2.5 py-1 text-[10px] font-bold text-[#111827]">
-                          <FiHash size={10} className="text-[#4F8FF7]" />
-                          {rowTrackingId}
-                        </span>
-                      )}
-                    </div>
-
+                  
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                       <span
                         className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[10px] font-bold ${getStatusClass(
@@ -4478,11 +4459,10 @@ const ReturnRefund: React.FC = () => {
                       key={page}
                       type="button"
                       onClick={() => handlePageChange(page)}
-                      className={`flex h-9 min-w-9 items-center justify-center rounded-lg px-3 text-xs font-bold transition ${
-                        currentPage === page
-                          ? "bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-white shadow-md shadow-[#2D6FE8]/15"
-                          : "text-[#4B5563] hover:bg-[#EAF3FF] hover:text-[#2D6FE8]"
-                      }`}
+                      className={`flex h-9 min-w-9 items-center justify-center rounded-lg px-3 text-xs font-bold transition ${currentPage === page
+                        ? "bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-white shadow-md shadow-[#2D6FE8]/15"
+                        : "text-[#4B5563] hover:bg-[#EAF3FF] hover:text-[#2D6FE8]"
+                        }`}
                     >
                       {page}
                     </button>

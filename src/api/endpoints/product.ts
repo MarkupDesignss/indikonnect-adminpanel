@@ -68,14 +68,10 @@ export interface TaxCategory {
 
 export interface ProductImage {
   id: number;
-
   image: string;
-
   image_url: string;
-
   sort_order: number;
-
-  is_primary: boolean | number;
+  is_primary?: boolean | number;
 }
 
 export interface ProductImagePayload {
@@ -188,7 +184,7 @@ export interface ReviewsSummary {
 
 export interface Product {
   id: number;
-
+  is_primary?: boolean | number | string;
   product_code: string;
 
   name: string;
@@ -703,6 +699,13 @@ export function buildProductFormData(
     });
   }
 
+  if (payload.is_primary !== undefined) {
+    fd.append(
+      "is_primary",
+      String(Number(payload.is_primary === true || payload.is_primary === 1)),
+    );
+  }
+  
   // ✅ Remove combo product IDs (only on update)
 
   if (isUpdate && payload.remove_combo_product_ids) {
@@ -1098,6 +1101,24 @@ export const productApi = {
     apiClient.delete<ApiResponse<null>>(
       `/products-deal-of-the-day/${productId}`,
     ),
+
+
+
+    setProductPrimary: (productId: number, isPrimary: boolean) => {
+      const formData = new FormData();
+    
+      formData.append("is_primary", isPrimary ? "1" : "0");
+    
+      return apiClient.post<ApiResponse<Product>>(
+        `/products/${productId}/set-primary`,
+        formData,
+        {
+          headers: {
+            "Content-Type": "multipart/form-data",
+          },
+        },
+      );
+    },
 
   // ============================
 

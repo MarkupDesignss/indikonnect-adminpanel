@@ -186,7 +186,7 @@ const STATEWISE_HEADERS = [
   "Shipping Without GST",
   "Sum Shipping Charges",
   "CGST",
-  "SGST",
+  "SGST", 
   "IGST",
   "Total Tax",
 ];
