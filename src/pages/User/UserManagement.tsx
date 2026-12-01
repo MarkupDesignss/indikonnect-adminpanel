@@ -690,7 +690,7 @@ const StatCard: React.FC<StatCardProps> = ({
   <motion.div
     variants={itemVariants}
     whileHover={{ y: -4, boxShadow: "0 16px 30px -18px rgba(30,58,138,0.28)" }}
-    className="relative min-h-[135px] overflow-hidden rounded-2xl border border-[#DCE6F2] bg-white p-5 shadow-sm"
+    className="relative min-h-[100px] overflow-hidden rounded-2xl border border-[#DCE6F2] bg-white p-5 shadow-sm"
   >
     <div className={`absolute left-0 top-0 h-1 w-full ${accent}`} />
     <div className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full border border-[#2D6FE8]/10" />

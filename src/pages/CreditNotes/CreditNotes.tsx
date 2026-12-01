@@ -3341,13 +3341,7 @@ const CreditNotes: React.FC = () => {
                 );
               })}
             </div>
-            {/* TABLE */}
-            <p className="px-4 py-2 text-xs text-slate-500">
-              Item refunds are allocated from the recorded refund in proportion to
-              invoice value before filtering. Allocated amounts are estimates, not
-              gateway-confirmed item refunds. Exports also preserve recorded whole
-              refund and credit note amounts once per record.
-            </p>
+           
             <p className="px-4 py-2 text-[10px] font-medium text-[#6B7280] sm:hidden">
               {"Swipe horizontally to view all table columns"}
             </p>

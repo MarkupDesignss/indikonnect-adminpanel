@@ -81,6 +81,14 @@ type StockFilter =
   | "low_stock"
   | "out_of_stock";
 
+/** HSN code is supplied by the products API. Keep the accessor safe for older records. */
+const getProductHsnCode = (product: Product): string => {
+  const hsnCode = (product as Product & { hsn_code?: string | number | null }).hsn_code;
+  return hsnCode === null || hsnCode === undefined || String(hsnCode).trim() === ""
+    ? "N/A"
+    : String(hsnCode).trim();
+};
+
 interface StockUpdatePayload {
   operation: "add" | "subtract";
   stock_quantity: number;
@@ -108,39 +116,39 @@ const InventoryStatCard: React.FC<
   tileClass = "bg-[#EAF3FF]",
   tileIconClass = "text-[#2D6FE8]",
 }) => {
-  return (
-    <motion.div
-      variants={itemVariants}
-      className="group relative overflow-hidden rounded-2xl border border-[#DCE6F2] bg-white p-5 transition-colors"
-    >
-      <div
-        className={`absolute left-0 top-0 h-1 w-full ${accentClass}`}
-      />
-
-      <div className="relative z-10 flex items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[0.10em] text-[#6B7280]">
-            {title}
-          </p>
-
-          <p className="mt-2 text-2xl font-semibold text-[#111827]">
-            {value.toLocaleString("en-IN")}
-          </p>
-
-          <p className="mt-1 text-xs text-[#6B7280]">
-            {subtitle}
-          </p>
-        </div>
-
+    return (
+      <motion.div
+        variants={itemVariants}
+        className="group relative overflow-hidden rounded-2xl border border-[#DCE6F2] bg-white p-5 transition-colors"
+      >
         <div
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg ${tileClass} ${tileIconClass}`}
-        >
-          {icon}
+          className={`absolute left-0 top-0 h-1 w-full ${accentClass}`}
+        />
+
+        <div className="relative z-10 flex items-start justify-between gap-3">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.10em] text-[#6B7280]">
+              {title}
+            </p>
+
+            <p className="mt-2 text-2xl font-semibold text-[#111827]">
+              {value.toLocaleString("en-IN")}
+            </p>
+
+            <p className="mt-1 text-xs text-[#6B7280]">
+              {subtitle}
+            </p>
+          </div>
+
+          <div
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg ${tileClass} ${tileIconClass}`}
+          >
+            {icon}
+          </div>
         </div>
-      </div>
-    </motion.div>
-  );
-};
+      </motion.div>
+    );
+  };
 
 // =====================================================
 // STOCK BADGE — BLUE/YELLOW THEME
@@ -202,370 +210,367 @@ const UpdateStockModal: React.FC<
   onClose,
   onSubmit,
 }) => {
-  const [quantity, setQuantity] = useState(1);
+    const [quantity, setQuantity] = useState(1);
 
-  const [operation, setOperation] = useState<
-    "add" | "subtract"
-  >("add");
+    const [operation, setOperation] = useState<
+      "add" | "subtract"
+    >("add");
 
-  useEffect(() => {
-    if (product) {
-      setQuantity(1);
-      setOperation("add");
-    }
-  }, [product]);
+    useEffect(() => {
+      if (product) {
+        setQuantity(1);
+        setOperation("add");
+      }
+    }, [product]);
 
-  if (!open || !product) {
-    return null;
-  }
-
-  const currentStock = Number(
-    product.stock_quantity || 0,
-  );
-
-  const threshold = Number(
-    product.low_stock_threshold || 0,
-  );
-
-  const previewStock =
-    operation === "add"
-      ? currentStock + quantity
-      : Math.max(0, currentStock - quantity);
-
-  const increase = () => {
-    setQuantity((prev) => prev + 1);
-  };
-
-  const decrease = () => {
-    setQuantity((prev) => Math.max(1, prev - 1));
-  };
-
-  const handleQuantityChange = (value: string) => {
-    if (value === "") {
-      setQuantity(1);
-      return;
+    if (!open || !product) {
+      return null;
     }
 
-    const parsed = Number(value);
+    const currentStock = Number(
+      product.stock_quantity || 0,
+    );
 
-    if (Number.isNaN(parsed) || parsed < 1) {
-      return;
-    }
+    const threshold = Number(
+      product.low_stock_threshold || 0,
+    );
 
-    setQuantity(Math.floor(parsed));
-  };
+    const previewStock =
+      operation === "add"
+        ? currentStock + quantity
+        : Math.max(0, currentStock - quantity);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+    const increase = () => {
+      setQuantity((prev) => prev + 1);
+    };
 
-    if (quantity <= 0) {
-      toast.error(
-        "Stock quantity must be greater than 0.",
-      );
-      return;
-    }
+    const decrease = () => {
+      setQuantity((prev) => Math.max(1, prev - 1));
+    };
 
-    if (
-      operation === "subtract" &&
-      quantity > currentStock
-    ) {
-      toast.error(
-        `You cannot subtract more than current stock (${currentStock}).`,
-      );
-      return;
-    }
+    const handleQuantityChange = (value: string) => {
+      if (value === "") {
+        setQuantity(1);
+        return;
+      }
 
-    onSubmit({
-      operation,
-      stock_quantity: quantity,
-    });
-  };
+      const parsed = Number(value);
 
-  return (
-    <GlobalModal
-      isOpen={open}
-      onClose={onClose}
-      closeOnOverlayClick={!loading}
-    >
-      <div className="relative w-full max-w-[500px] overflow-hidden rounded-2xl border border-[#DCE6F2] bg-white font-poppins">
-        {/* TOP ACCENT */}
+      if (Number.isNaN(parsed) || parsed < 1) {
+        return;
+      }
 
-        <div className="h-[3px] w-full bg-gradient-to-r from-[#4F8FF7] via-[#2D6FE8] to-[#1E40AF]" />
+      setQuantity(Math.floor(parsed));
+    };
 
-        {/* HEADER */}
+    const handleSubmit = (e: React.FormEvent) => {
+      e.preventDefault();
 
-        <div className="flex items-start justify-between gap-4 border-b border-[#DCE6F2] px-5 py-4">
-          <div>
-            <div className="mb-0.5 flex items-center gap-2">
-              <div className="h-1.5 w-1.5 rounded-full bg-[#2D6FE8]" />
+      if (quantity <= 0) {
+        toast.error(
+          "Stock quantity must be greater than 0.",
+        );
+        return;
+      }
 
-              <span className="text-[9px] font-bold uppercase tracking-[0.15em] text-[#2D6FE8]">
-                Inventory Management
-              </span>
-            </div>
+      if (
+        operation === "subtract" &&
+        quantity > currentStock
+      ) {
+        toast.error(
+          `You cannot subtract more than current stock (${currentStock}).`,
+        );
+        return;
+      }
 
-            <h2 className="text-lg font-semibold text-[#111827]">
-              Update Stock
-            </h2>
+      onSubmit({
+        operation,
+        stock_quantity: quantity,
+      });
+    };
 
-            <p className="mt-0.5 text-[11px] text-[#6B7280]">
-              Add or subtract stock from available inventory
-            </p>
-          </div>
+    return (
+      <GlobalModal
+        isOpen={open}
+        onClose={onClose}
+        closeOnOverlayClick={!loading}
+      >
+        <div className="relative w-full max-w-[500px] overflow-hidden rounded-2xl border border-[#DCE6F2] bg-white font-poppins">
+          {/* TOP ACCENT */}
 
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={loading}
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#DCE6F2] bg-[#F4F8FD] text-[#2D6FE8] transition hover:bg-[#EAF3FF] disabled:opacity-50"
-          >
-            <FiX size={16} />
-          </button>
-        </div>
+          <div className="h-[3px] w-full bg-gradient-to-r from-[#4F8FF7] via-[#2D6FE8] to-[#1E40AF]" />
 
-        {/* BODY */}
+          {/* HEADER */}
 
-        <form onSubmit={handleSubmit}>
-          <div className="p-4">
-            {/* PRODUCT */}
+          <div className="flex items-start justify-between gap-4 border-b border-[#DCE6F2] px-5 py-4">
+            <div>
+              <div className="mb-0.5 flex items-center gap-2">
+                <div className="h-1.5 w-1.5 rounded-full bg-[#2D6FE8]" />
 
-            <div className="flex items-center gap-3 rounded-xl border border-[#DCE6F2] bg-[#F4F8FD] p-3">
-              {product.images?.[0]?.image_url ? (
-                <img
-                  src={product.images[0].image_url}
-                  alt={product.name}
-                  className="h-14 w-14 rounded-lg border border-[#DCE6F2] bg-white object-cover"
-                />
-              ) : (
-                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-[#DCE6F2] bg-white text-[#2D6FE8]">
-                  <FiImage size={20} />
-                </div>
-              )}
-
-              <div className="min-w-0">
-                <h3 className="truncate text-sm font-semibold text-[#111827]">
-                  {product.name}
-                </h3>
-
-                <p className="mt-0.5 text-[11px] text-[#6B7280]">
-                  SKU: {product.product_code || "N/A"}
-                </p>
-
-                <div className="mt-1.5">
-                  <StockBadge
-                    stock={currentStock}
-                    threshold={threshold}
-                  />
-                </div>
+                <span className="text-[9px] font-bold uppercase tracking-[0.15em] text-[#2D6FE8]">
+                  Inventory Management
+                </span>
               </div>
-            </div>
 
-            {/* OPERATION */}
+              <h2 className="text-lg font-semibold text-[#111827]">
+                Update Stock
+              </h2>
 
-            <div className="mt-4">
-              <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
-                Stock Operation
-              </label>
-
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setOperation("add")}
-                  disabled={loading}
-                  className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-xs font-semibold transition-colors ${
-                    operation === "add"
-                      ? "border-[#2D6FE8] bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-white"
-                      : "border-[#DCE6F2] bg-[#F4F8FD] text-[#111827] hover:border-[#4F8FF7] hover:bg-[#EAF3FF] hover:text-[#2D6FE8]"
-                  }`}
-                >
-                  <FiPlus size={15} />
-                  Add Stock
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setOperation("subtract")}
-                  disabled={loading}
-                  className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-xs font-semibold transition-colors ${
-                    operation === "subtract"
-                      ? "border-[#2D6FE8] bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-white"
-                      : "border-[#DCE6F2] bg-[#F4F8FD] text-[#111827] hover:border-[#4F8FF7] hover:bg-[#EAF3FF] hover:text-[#2D6FE8]"
-                  }`}
-                >
-                  <FiMinus size={15} />
-                  Subtract Stock
-                </button>
-              </div>
-            </div>
-
-            {/* QUANTITY */}
-
-            <div className="mt-4">
-              <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
-                Quantity
-              </label>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={decrease}
-                  disabled={loading || quantity <= 1}
-                  className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#DCE6F2] bg-[#F4F8FD] text-[#2D6FE8] transition hover:border-[#4F8FF7] hover:bg-[#EAF3FF] disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <FiMinus size={16} />
-                </button>
-
-                <input
-                  type="number"
-                  min="1"
-                  step="1"
-                  value={quantity}
-                  onChange={(e) =>
-                    handleQuantityChange(e.target.value)
-                  }
-                  disabled={loading}
-                  className="h-11 flex-1 rounded-lg border border-[#DCE6F2] bg-white text-center text-lg font-bold text-[#111827] outline-none transition focus:border-[#2D6FE8] focus:ring-2 focus:ring-[#2D6FE8]/10"
-                />
-
-                <button
-                  type="button"
-                  onClick={increase}
-                  disabled={loading}
-                  className="flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-white transition hover:opacity-90 disabled:opacity-50"
-                >
-                  <FiPlus size={16} />
-                </button>
-              </div>
-            </div>
-
-            {/* QUICK QUANTITIES */}
-
-            <div className="mt-3">
-              <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
-                Quick Update
+              <p className="mt-0.5 text-[11px] text-[#6B7280]">
+                Add or subtract stock from available inventory
               </p>
-
-              <div className="flex flex-wrap gap-1.5">
-                {[1, 5, 10, 20, 50, 100].map((value) => (
-                  <button
-                    key={value}
-                    type="button"
-                    onClick={() => setQuantity(value)}
-                    disabled={loading}
-                    className={`rounded-lg border px-3 py-1.5 text-[10px] font-semibold transition-colors ${
-                      quantity === value
-                        ? "border-[#2D6FE8] bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-white"
-                        : "border-[#DCE6F2] bg-[#F4F8FD] text-[#111827] hover:border-[#4F8FF7] hover:bg-[#EAF3FF] hover:text-[#2D6FE8]"
-                    }`}
-                  >
-                    {value}
-                  </button>
-                ))}
-              </div>
             </div>
 
-            {/* CURRENT / CHANGE / NEW */}
-
-            <div className="mt-3 grid grid-cols-3 gap-2">
-              <div className="rounded-lg border border-[#DCE6F2] bg-[#F4F8FD] p-2.5">
-                <p className="text-[9px] font-bold uppercase tracking-wide text-[#6B7280]">
-                  Current
-                </p>
-
-                <p className="mt-0.5 text-lg font-bold text-[#111827]">
-                  {currentStock}
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-[#DCE6F2] bg-white p-2.5">
-                <p className="text-[9px] font-bold uppercase tracking-wide text-[#6B7280]">
-                  {operation === "add" ? "Adding" : "Subtracting"}
-                </p>
-
-                <p className="mt-0.5 text-lg font-bold text-[#2D6FE8]">
-                  {operation === "add"
-                    ? `+${quantity}`
-                    : `-${quantity}`}
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-[#2D6FE8]/20 bg-gradient-to-br from-[#EAF3FF] to-[#DCEAFF] p-2.5">
-                <p className="text-[9px] font-bold uppercase tracking-wide text-[#2D6FE8]">
-                  New Stock
-                </p>
-
-                <p className="mt-0.5 text-lg font-bold text-[#1E3A8A]">
-                  {previewStock}
-                </p>
-              </div>
-            </div>
-
-            {/* THRESHOLD + OPERATION INFO */}
-
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              <div className="rounded-lg border border-[#DCE6F2] bg-white p-2.5">
-                <p className="text-[10px] text-[#6B7280]">
-                  Low stock threshold:{" "}
-                  <span className="font-bold text-[#2D6FE8]">
-                    {threshold}
-                  </span>
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-[#DCE6F2] bg-[#F4F8FD] p-2.5">
-                <p className="text-[10px] text-[#6B7280]">
-                  Operation:{" "}
-                  <span className="font-bold text-[#2D6FE8]">
-                    {operation}
-                  </span>
-                  {" • "}
-                  Qty:{" "}
-                  <span className="font-bold text-[#2D6FE8]">
-                    {quantity}
-                  </span>
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* FOOTER */}
-
-          <div className="flex justify-end gap-2.5 border-t border-[#DCE6F2] bg-[#F8FBFF] px-5 py-3">
             <button
               type="button"
               onClick={onClose}
               disabled={loading}
-              className="rounded-lg border border-[#DCE6F2] bg-white px-4 py-2 text-xs font-semibold text-[#111827] transition hover:bg-[#F4F8FD] hover:text-[#2D6FE8] disabled:opacity-50"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#DCE6F2] bg-[#F4F8FD] text-[#2D6FE8] transition hover:bg-[#EAF3FF] disabled:opacity-50"
             >
-              Cancel
-            </button>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="flex items-center gap-2 rounded-lg bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] px-5 py-2 text-xs font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {loading ? (
-                <>
-                  <FiRefreshCw
-                    size={14}
-                    className="animate-spin"
-                  />
-                  Updating...
-                </>
-              ) : (
-                <>
-                  <FiCheckCircle size={14} />
-                  Update Stock
-                </>
-              )}
+              <FiX size={16} />
             </button>
           </div>
-        </form>
-      </div>
-    </GlobalModal>
-  );
-};
+
+          {/* BODY */}
+
+          <form onSubmit={handleSubmit}>
+            <div className="p-4">
+              {/* PRODUCT */}
+
+              <div className="flex items-center gap-3 rounded-xl border border-[#DCE6F2] bg-[#F4F8FD] p-3">
+                {product.images?.[0]?.image_url ? (
+                  <img
+                    src={product.images[0].image_url}
+                    alt={product.name}
+                    className="h-14 w-14 rounded-lg border border-[#DCE6F2] bg-white object-cover"
+                  />
+                ) : (
+                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-[#DCE6F2] bg-white text-[#2D6FE8]">
+                    <FiImage size={20} />
+                  </div>
+                )}
+
+                <div className="min-w-0">
+                  <h3 className="truncate text-sm font-semibold text-[#111827]">
+                    {product.name}
+                  </h3>
+
+                  <p className="mt-0.5 text-[11px] text-[#6B7280]">
+                    SKU: {product.product_code || "N/A"}
+                  </p>
+
+                  <div className="mt-1.5">
+                    <StockBadge
+                      stock={currentStock}
+                      threshold={threshold}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* OPERATION */}
+
+              <div className="mt-4">
+                <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
+                  Stock Operation
+                </label>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setOperation("add")}
+                    disabled={loading}
+                    className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-xs font-semibold transition-colors ${operation === "add"
+                        ? "border-[#2D6FE8] bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-white"
+                        : "border-[#DCE6F2] bg-[#F4F8FD] text-[#111827] hover:border-[#4F8FF7] hover:bg-[#EAF3FF] hover:text-[#2D6FE8]"
+                      }`}
+                  >
+                    <FiPlus size={15} />
+                    Add Stock
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setOperation("subtract")}
+                    disabled={loading}
+                    className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-xs font-semibold transition-colors ${operation === "subtract"
+                        ? "border-[#2D6FE8] bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-white"
+                        : "border-[#DCE6F2] bg-[#F4F8FD] text-[#111827] hover:border-[#4F8FF7] hover:bg-[#EAF3FF] hover:text-[#2D6FE8]"
+                      }`}
+                  >
+                    <FiMinus size={15} />
+                    Subtract Stock
+                  </button>
+                </div>
+              </div>
+
+              {/* QUANTITY */}
+
+              <div className="mt-4">
+                <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
+                  Quantity
+                </label>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={decrease}
+                    disabled={loading || quantity <= 1}
+                    className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#DCE6F2] bg-[#F4F8FD] text-[#2D6FE8] transition hover:border-[#4F8FF7] hover:bg-[#EAF3FF] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <FiMinus size={16} />
+                  </button>
+
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={quantity}
+                    onChange={(e) =>
+                      handleQuantityChange(e.target.value)
+                    }
+                    disabled={loading}
+                    className="h-11 flex-1 rounded-lg border border-[#DCE6F2] bg-white text-center text-lg font-bold text-[#111827] outline-none transition focus:border-[#2D6FE8] focus:ring-2 focus:ring-[#2D6FE8]/10"
+                  />
+
+                  <button
+                    type="button"
+                    onClick={increase}
+                    disabled={loading}
+                    className="flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-white transition hover:opacity-90 disabled:opacity-50"
+                  >
+                    <FiPlus size={16} />
+                  </button>
+                </div>
+              </div>
+
+              {/* QUICK QUANTITIES */}
+
+              <div className="mt-3">
+                <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
+                  Quick Update
+                </p>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {[1, 5, 10, 20, 50, 100].map((value) => (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => setQuantity(value)}
+                      disabled={loading}
+                      className={`rounded-lg border px-3 py-1.5 text-[10px] font-semibold transition-colors ${quantity === value
+                          ? "border-[#2D6FE8] bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-white"
+                          : "border-[#DCE6F2] bg-[#F4F8FD] text-[#111827] hover:border-[#4F8FF7] hover:bg-[#EAF3FF] hover:text-[#2D6FE8]"
+                        }`}
+                    >
+                      {value}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* CURRENT / CHANGE / NEW */}
+
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                <div className="rounded-lg border border-[#DCE6F2] bg-[#F4F8FD] p-2.5">
+                  <p className="text-[9px] font-bold uppercase tracking-wide text-[#6B7280]">
+                    Current
+                  </p>
+
+                  <p className="mt-0.5 text-lg font-bold text-[#111827]">
+                    {currentStock}
+                  </p>
+                </div>
+
+                <div className="rounded-lg border border-[#DCE6F2] bg-white p-2.5">
+                  <p className="text-[9px] font-bold uppercase tracking-wide text-[#6B7280]">
+                    {operation === "add" ? "Adding" : "Subtracting"}
+                  </p>
+
+                  <p className="mt-0.5 text-lg font-bold text-[#2D6FE8]">
+                    {operation === "add"
+                      ? `+${quantity}`
+                      : `-${quantity}`}
+                  </p>
+                </div>
+
+                <div className="rounded-lg border border-[#2D6FE8]/20 bg-gradient-to-br from-[#EAF3FF] to-[#DCEAFF] p-2.5">
+                  <p className="text-[9px] font-bold uppercase tracking-wide text-[#2D6FE8]">
+                    New Stock
+                  </p>
+
+                  <p className="mt-0.5 text-lg font-bold text-[#1E3A8A]">
+                    {previewStock}
+                  </p>
+                </div>
+              </div>
+
+              {/* THRESHOLD + OPERATION INFO */}
+
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <div className="rounded-lg border border-[#DCE6F2] bg-white p-2.5">
+                  <p className="text-[10px] text-[#6B7280]">
+                    Low stock threshold:{" "}
+                    <span className="font-bold text-[#2D6FE8]">
+                      {threshold}
+                    </span>
+                  </p>
+                </div>
+
+                <div className="rounded-lg border border-[#DCE6F2] bg-[#F4F8FD] p-2.5">
+                  <p className="text-[10px] text-[#6B7280]">
+                    Operation:{" "}
+                    <span className="font-bold text-[#2D6FE8]">
+                      {operation}
+                    </span>
+                    {" • "}
+                    Qty:{" "}
+                    <span className="font-bold text-[#2D6FE8]">
+                      {quantity}
+                    </span>
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* FOOTER */}
+
+            <div className="flex justify-end gap-2.5 border-t border-[#DCE6F2] bg-[#F8FBFF] px-5 py-3">
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={loading}
+                className="rounded-lg border border-[#DCE6F2] bg-white px-4 py-2 text-xs font-semibold text-[#111827] transition hover:bg-[#F4F8FD] hover:text-[#2D6FE8] disabled:opacity-50"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="flex items-center gap-2 rounded-lg bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] px-5 py-2 text-xs font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {loading ? (
+                  <>
+                    <FiRefreshCw
+                      size={14}
+                      className="animate-spin"
+                    />
+                    Updating...
+                  </>
+                ) : (
+                  <>
+                    <FiCheckCircle size={14} />
+                    Update Stock
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+        </div>
+      </GlobalModal>
+    );
+  };
 
 // =====================================================
 // INVENTORY PAGE
@@ -715,8 +720,8 @@ const Stock: React.FC = () => {
 
         toast.error(
           error?.response?.data?.message ||
-            error?.message ||
-            "Unable to fetch inventory.",
+          error?.message ||
+          "Unable to fetch inventory.",
         );
       } finally {
         setLoading(false);
@@ -934,15 +939,15 @@ const Stock: React.FC = () => {
 
       toast.success(
         response?.data?.message ||
-          "Stock updated successfully.",
+        "Stock updated successfully.",
       );
     } catch (error: any) {
       console.error("Update stock error:", error);
 
       toast.error(
         error?.response?.data?.message ||
-          error?.message ||
-          "Unable to update stock.",
+        error?.message ||
+        "Unable to update stock.",
       );
     } finally {
       setStockUpdating(false);
@@ -1214,11 +1219,10 @@ const Stock: React.FC = () => {
                     onClick={() =>
                       handleFilterChange(filter.key)
                     }
-                    className={`rounded-lg px-4 py-2.5 text-xs font-semibold transition-colors ${
-                      stockFilter === filter.key
+                    className={`rounded-lg px-4 py-2.5 text-xs font-semibold transition-colors ${stockFilter === filter.key
                         ? "bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-white shadow-[0_6px_14px_-6px_rgba(45,111,232,0.5)]"
                         : "border border-[#DCE6F2] bg-[#F4F8FD] text-[#111827] hover:border-[#4F8FF7] hover:bg-[#EAF3FF] hover:text-[#2D6FE8]"
-                    }`}
+                      }`}
                   >
                     {filter.label}
                   </button>
@@ -1229,8 +1233,19 @@ const Stock: React.FC = () => {
 
           {/* DESKTOP TABLE */}
 
-          <div className="hidden overflow-x-auto rounded-2xl lg:block">
-            <table className="w-full min-w-[1100px] border-collapse">
+          <div className="hidden overflow-x-auto rounded-2xl lg:block [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+            <table className="w-full min-w-[1240px] table-fixed border-collapse">
+              <colgroup>
+                <col className="w-[64px]" />
+                <col className="w-[260px]" />
+                <col className="w-[130px]" />
+                <col className="w-[120px]" />
+                <col className="w-[150px]" />
+                <col className="w-[110px]" />
+                <col className="w-[100px]" />
+                <col className="w-[150px]" />
+                {canUpdateStock && <col className="w-[156px]" />}
+              </colgroup>
               <thead>
                 <tr className="bg-[#4F8FF7]">
                   <th className="w-[70px] px-4 py-3.5 text-left text-[10px] font-bold uppercase tracking-wider text-white">
@@ -1242,7 +1257,11 @@ const Stock: React.FC = () => {
                   </th>
 
                   <th className="px-4 py-3.5 text-left text-[10px] font-bold uppercase tracking-wider text-white">
-                    SKU
+                    SKU Code
+                  </th>
+
+                  <th className="px-4 py-3.5 text-left text-[10px] font-bold uppercase tracking-wider text-white">
+                    HSN Code
                   </th>
 
                   <th className="px-4 py-3.5 text-left text-[10px] font-bold uppercase tracking-wider text-white">
@@ -1273,7 +1292,7 @@ const Stock: React.FC = () => {
                 {loading ? (
                   <tr>
                     <td
-                      colSpan={canUpdateStock ? 8 : 7}
+                      colSpan={canUpdateStock ? 9 : 8}
                       className="px-5 py-16 text-center"
                     >
                       <div className="flex flex-col items-center">
@@ -1292,7 +1311,7 @@ const Stock: React.FC = () => {
                 ) : paginatedProducts.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={canUpdateStock ? 8 : 7}
+                      colSpan={canUpdateStock ? 9 : 8}
                       className="px-5 py-16 text-center"
                     >
                       <div className="flex flex-col items-center">
@@ -1341,48 +1360,55 @@ const Stock: React.FC = () => {
 
                         {/* PRODUCT */}
 
-                        <td className="px-4 py-3.5">
-                          <div className="flex items-center gap-3">
+                        <td className="max-w-0 whitespace-nowrap px-3 py-3">
+                          <div className="flex min-w-0 items-center gap-2.5">
                             {primaryImage?.image_url ? (
                               <img
                                 src={primaryImage.image_url}
                                 alt={product.name}
-                                className="h-11 w-11 rounded-lg border border-[#DCE6F2] object-cover"
+                                className="h-10 w-10 shrink-0 rounded-lg border border-[#DCE6F2] object-cover"
                               />
                             ) : (
-                              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#DCE6F2] bg-[#EAF3FF] text-[#2D6FE8]">
-                                <FiImage size={18} />
+                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#DCE6F2] bg-[#EAF3FF] text-[#2D6FE8]">
+                                <FiImage size={17} />
                               </div>
                             )}
 
-                            <div className="max-w-[230px]">
-                              <p className="truncate text-sm font-semibold text-[#111827]">
-                                {product.name}
-                              </p>
-
-                              <p className="mt-1 truncate text-xs text-[#6B7280]">
-                                {product.description ||
-                                  "No description available"}
-                              </p>
-                            </div>
+                            <p
+                              className="min-w-0 flex-1 truncate text-sm font-semibold text-[#111827]"
+                              title={product.name || "Unnamed product"}
+                            >
+                              {product.name || "Unnamed product"}
+                            </p>
                           </div>
                         </td>
 
                         {/* SKU */}
 
-                        <td className="px-4 py-3.5">
-                          <span className="rounded-lg bg-[#F4F8FD] px-3 py-1.5 text-xs font-semibold text-[#111827]">
+                        <td className="whitespace-nowrap px-3 py-3">
+                          <span className="inline-flex max-w-full truncate rounded-lg bg-[#F4F8FD] px-2.5 py-1.5 text-xs font-semibold text-[#111827]" title={product.product_code || "N/A"}>
                             {product.product_code || "N/A"}
+                          </span>
+                        </td>
+
+                        {/* HSN CODE */}
+
+                        <td className="whitespace-nowrap px-3 py-3">
+                          <span className="inline-flex rounded-lg border border-[#DCE6F2] bg-[#F8FBFF] px-2.5 py-1.5 text-xs font-semibold tracking-wide text-[#2D6FE8]">
+                            {getProductHsnCode(product)}
                           </span>
                         </td>
 
                         {/* CATEGORY */}
 
-                        <td className="px-4 py-3.5">
-                          <div className="flex items-center gap-2">
+                        <td className="whitespace-nowrap px-3 py-3">
+                          <div className="flex min-w-0 items-center gap-2">
                             <span className="h-1.5 w-1.5 rounded-full bg-[#2D6FE8]" />
 
-                            <span className="text-sm font-medium text-[#111827]">
+                            <span
+                              className="block max-w-[125px] truncate text-sm font-medium text-[#111827]"
+                              title={product.category?.name || "-"}
+                            >
                               {product.category?.name || "-"}
                             </span>
                           </div>
@@ -1390,15 +1416,14 @@ const Stock: React.FC = () => {
 
                         {/* CURRENT STOCK */}
 
-                        <td className="px-4 py-3.5 text-center">
+                        <td className="whitespace-nowrap px-3 py-3 text-center">
                           <span
-                            className={`inline-flex min-w-[58px] items-center justify-center rounded-full border px-3 py-1.5 text-xs font-bold ${
-                              stock <= 0
+                            className={`inline-flex min-w-[58px] items-center justify-center rounded-full border px-3 py-1.5 text-xs font-bold ${stock <= 0
                                 ? "border-[#C23B32]/20 bg-[#FEF2F2] text-[#C23B32]"
                                 : stock <= threshold
                                   ? "border-[#FACC15]/40 bg-[#FEF9C3] text-[#A16207]"
                                   : "border-[#2D6FE8]/20 bg-[#EAF3FF] text-[#2D6FE8]"
-                            }`}
+                              }`}
                           >
                             {stock}
                           </span>
@@ -1406,7 +1431,7 @@ const Stock: React.FC = () => {
 
                         {/* THRESHOLD */}
 
-                        <td className="px-4 py-3.5 text-center">
+                        <td className="whitespace-nowrap px-3 py-3 text-center">
                           <span className="text-xs font-semibold text-[#111827]">
                             {threshold}
                           </span>
@@ -1414,7 +1439,7 @@ const Stock: React.FC = () => {
 
                         {/* STATUS */}
 
-                        <td className="px-4 py-3.5 text-center">
+                        <td className="whitespace-nowrap px-3 py-3 text-center">
                           <StockBadge
                             stock={stock}
                             threshold={threshold}
@@ -1424,14 +1449,14 @@ const Stock: React.FC = () => {
                         {/* ACTION */}
 
                         {canUpdateStock && (
-                          <td className="px-4 py-3.5">
+                          <td className="whitespace-nowrap px-3 py-3">
                             <div className="flex justify-center">
                               <button
                                 type="button"
                                 onClick={() =>
                                   handleOpenStockUpdate(product)
                                 }
-                                className="flex items-center gap-2 rounded-lg bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] px-4 py-2 text-xs font-semibold text-white shadow-[0_6px_14px_-6px_rgba(45,111,232,0.5)] transition hover:-translate-y-0.5"
+                                className="flex items-center gap-2 rounded-lg bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] px-4 py-2 text-xs font-semibold text-white  transition hover:-translate-y-0.5"
                               >
                                 <FiEdit2 size={14} />
                                 Update Stock
@@ -1515,6 +1540,9 @@ const Stock: React.FC = () => {
 
                             <p className="mt-1 text-xs text-[#6B7280]">
                               SKU: {product.product_code || "N/A"}
+                            </p>
+                            <p className="mt-1 text-xs text-[#6B7280]">
+                              HSN Code: <span className="font-semibold text-[#2D6FE8]">{getProductHsnCode(product)}</span>
                             </p>
                           </div>
 
@@ -1618,11 +1646,10 @@ const Stock: React.FC = () => {
                       key={page}
                       type="button"
                       onClick={() => handlePageChange(page)}
-                      className={`flex h-9 min-w-9 items-center justify-center rounded-lg px-3 text-xs font-bold transition-colors ${
-                        currentPage === page
+                      className={`flex h-9 min-w-9 items-center justify-center rounded-lg px-3 text-xs font-bold transition-colors ${currentPage === page
                           ? "bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-white shadow-[0_6px_14px_-6px_rgba(45,111,232,0.5)]"
                           : "text-[#111827] hover:bg-[#EAF3FF] hover:text-[#2D6FE8]"
-                      }`}
+                        }`}
                     >
                       {page}
                     </button>

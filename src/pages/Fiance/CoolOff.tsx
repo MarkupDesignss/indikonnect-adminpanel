@@ -228,7 +228,7 @@ const ReturnStatCard: React.FC<ReturnStatCardProps> = ({
         y: -4,
         boxShadow: "0 16px 30px -18px rgba(22,63,32,0.28)",
       }}
-      className="relative min-h-[135px] overflow-hidden rounded-2xl border border-[#163F20]/10 bg-white p-5 shadow-sm"
+      className="relative min-h-[100px] overflow-hidden rounded-2xl border border-[#163F20]/10 bg-white p-5 shadow-sm"
     >
       <div className={`absolute left-0 top-0 h-1 w-full ${accent}`} />
 

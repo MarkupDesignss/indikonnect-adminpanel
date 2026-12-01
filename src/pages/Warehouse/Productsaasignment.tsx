@@ -83,6 +83,13 @@ const getProductImage = (product: Product) => {
   );
 };
 
+/** Product identifiers supplied by the products API. */
+const getProductSku = (product: Product): string =>
+  String(product.product_code ?? "").trim() || "-";
+
+const getProductHsnCode = (product: Product): string =>
+  String((product as any).hsn_code ?? "").trim() || "-";
+
 /**
  * Product status is different from stock status.
  *
@@ -995,7 +1002,7 @@ const Productsaasignment: React.FC = () => {
   // COLUMN COUNT
   // ===================================================
 
-  const columnCount = (selectionMode ? 1 : 0) + 9;
+  const columnCount = (selectionMode ? 1 : 0) + 10;
 
   // ===================================================
   // RENDER
@@ -1243,19 +1250,20 @@ const Productsaasignment: React.FC = () => {
 
       <div className="overflow-hidden rounded-2xl border border-[#DCE6F2] bg-white shadow-[0_8px_30px_rgba(45,111,232,0.04)]">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1080px] table-fixed">
+          <table className="w-full min-w-[1300px] table-fixed">
             <colgroup>
               {selectionMode && (
                 <col style={{ width: "45px" }} />
               )}
 
               <col style={{ width: "55px" }} />
-              <col style={{ width: "260px" }} />
+              <col style={{ width: "230px" }} />
               <col style={{ width: "120px" }} />
-              <col style={{ width: "130px" }} />
+              <col style={{ width: "110px" }} />
+              <col style={{ width: "125px" }} />
               <col style={{ width: "120px" }} />
               <col style={{ width: "140px" }} />
-              <col style={{ width: "110px" }} />
+              <col style={{ width: "105px" }} />
               <col style={{ width: "120px" }} />
               <col style={{ width: "120px" }} />
             </colgroup>
@@ -1283,7 +1291,11 @@ const Productsaasignment: React.FC = () => {
                 </th>
 
                 <th className="px-3 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-white">
-                  Code
+                  SKU Code
+                </th>
+
+                <th className="px-3 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-white">
+                  HSN Code
                 </th>
 
                 <th className="px-3 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-white">
@@ -1342,7 +1354,7 @@ const Productsaasignment: React.FC = () => {
                       </div>
                     </td>
 
-                    {Array.from({ length: 7 }).map((__, i) => (
+                    {Array.from({ length: 8 }).map((__, i) => (
                       <td key={i} className="px-3 py-3">
                         <div className="h-3 w-16 animate-pulse rounded bg-[#F4F8FD]" />
                       </td>
@@ -1457,11 +1469,25 @@ const Productsaasignment: React.FC = () => {
                         </div>
                       </td>
 
-                      {/* CODE */}
+                      {/* SKU CODE */}
 
                       <td className="px-3 py-3 align-top">
-                        <span className="mt-1 inline-block rounded-md bg-[#F4F8FD] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#111827]">
-                          {product.product_code?.trim() || "-"}
+                        <span
+                          className="mt-1 inline-block whitespace-nowrap rounded-md bg-[#F4F8FD] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#111827]"
+                          title={getProductSku(product)}
+                        >
+                          {getProductSku(product)}
+                        </span>
+                      </td>
+
+                      {/* HSN CODE */}
+
+                      <td className="px-3 py-3 align-top">
+                        <span
+                          className="mt-1 inline-block whitespace-nowrap rounded-md border border-[#2D6FE8]/15 bg-[#EAF3FF] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#2D6FE8]"
+                          title={getProductHsnCode(product)}
+                        >
+                          {getProductHsnCode(product)}
                         </span>
                       </td>
 
@@ -1738,9 +1764,10 @@ const Productsaasignment: React.FC = () => {
                               {product.name}
                             </p>
 
-                            <p className="mt-0.5 text-xs text-[#6B7280]">
-                              {product.product_code?.trim() || "-"}
-                            </p>
+                            <div className="mt-1 space-y-0.5 text-[11px] text-[#6B7280]">
+                              <p>SKU: <span className="font-mono font-semibold text-[#111827]">{getProductSku(product)}</span></p>
+                              <p>HSN: <span className="font-mono font-semibold text-[#2D6FE8]">{getProductHsnCode(product)}</span></p>
+                            </div>
                           </div>
                         </div>
                       </div>

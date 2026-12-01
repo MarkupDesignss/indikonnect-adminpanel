@@ -1598,9 +1598,7 @@ const SubCategories: React.FC = () => {
                                 {subcategory.name}
                               </p>
 
-                              <p className="mt-1 text-[9px] text-[#6B7280]">
-                                ID: {subcategory.id}
-                              </p>
+                           
                             </div>
                           </div>
                         </td>

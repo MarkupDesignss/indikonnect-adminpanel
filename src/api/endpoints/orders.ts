@@ -1,4 +1,3 @@
-
 import apiClient from "../client";
 
 // =====================================================
@@ -8,8 +7,13 @@ import apiClient from "../client";
 export type OrderStatus =
   | "pending"
   | "confirmed"
+  | "dispatched"
+  | "partial_dispatched"
   | "shipped"
+  | "partial_shipped"
   | "delivered"
+  | "partial_delivered"
+  | "undelivered"
   | "cancelled"
   | "return_initiated"
   | "return_pending"
@@ -22,12 +26,15 @@ export type PaymentStatus = "paid" | "unpaid" | "refunded" | "failed";
 export type DeliveryStatus =
   | "pending"
   | "confirmed"
+  | "dispatched"
   | "shipped"
   | "delivered"
+  | "undelivered"
   | "cancelled"
   | "returned"
   | "return_approved"
-  | "return_initiated";
+  | "return_initiated"
+  | "return_pending";
 
 export type ReturnStatus =
   | "none"
@@ -35,7 +42,8 @@ export type ReturnStatus =
   | "approved"
   | "rejected"
   | "pending"
-  | "initiated";
+  | "initiated"
+  | "cancelled";
 
 export type OrderType = "retail" | "distributor" | "wholesale";
 
@@ -43,13 +51,24 @@ export type OrderType = "retail" | "distributor" | "wholesale";
 // FILTER TYPES
 // =====================================================
 
+/**
+ * Server-side filters. They are serialised into a single query param:
+ *   ?filter=status:confirmed,account_type:customer,category:Mobile,brand:Apple,from:2026-05-01,to:2026-05-30
+ */
 export interface OrderFilters {
   status?: string;
-  account_type?: string;
-  category?: string;
-  brand?: string;
-  from?: string;
-  to?: string;
+  account_type?: string; // "customer" | "distributor"
+  category?: string; // category title
+  brand?: string; // brand title
+  from?: string; // YYYY-MM-DD
+  to?: string; // YYYY-MM-DD
+}
+
+export interface GetOrdersParams {
+  filters?: OrderFilters;
+  search?: string;
+  page?: number;
+  perPage?: number;
 }
 
 // =====================================================
@@ -156,17 +175,17 @@ export interface OrderItem {
   is_cancel_return_allowed?: boolean;
   product_type?: string;
   combo_products?: any[];
-  courier_tracking_id?: string;
+  courier_tracking_id?: string | null;
   shipping_details?: {
     courier_tracking_id?: string;
     courier_company?: string;
     delivery_notes?: string | null;
     courier_delivery_date?: string | null;
     status?: string;
-  };
+  } | null;
   invoice?: {
     invoice_number?: string;
-  };
+  } | null;
   indiapost?: any;
 }
 
@@ -220,10 +239,6 @@ export interface OrderSummary {
   total_payable: number;
 }
 
-// =====================================================
-// ORDER TAX BREAKDOWN
-// =====================================================
-
 export interface OrderTaxBreakdown {
   items: TaxBreakdownItem[];
   summary: {
@@ -240,7 +255,7 @@ export interface OrderTaxBreakdown {
 }
 
 // =====================================================
-// SHIPPING
+// SHIPPING / ADDRESS
 // =====================================================
 
 export interface ShippingMethod {
@@ -250,10 +265,6 @@ export interface ShippingMethod {
   description: string;
   estimated_days: number;
 }
-
-// =====================================================
-// ADDRESS
-// =====================================================
 
 export interface OrderAddress {
   id?: number;
@@ -312,53 +323,34 @@ export interface OrderReturn {
 }
 
 // =====================================================
-// ORDER LIST
+// ORDER (as returned by /admin/all-orders — one entry per ORDER, items nested)
 // =====================================================
 
-export interface OrderList {
-  order_id: number;
+export interface ApiOrder {
+  id: number;
   order_reference: string;
-  order_status: OrderStatus;
-  order_type: OrderType;
+  order_status: OrderStatus | string;
+  order_type: OrderType | string;
   order_date: string;
   confirmed_date: string | null;
-
-  line_id: number;
-  product_id: number;
-  product_name: string;
-  product_code: string;
-  quantity: number;
-  unit_price: number;
-  gst_rate: number;
-  gst_amount: number;
-  line_total: number;
-  commissionable_volume?: number;
-
-  delivery_status: DeliveryStatus;
-  return_status: ReturnStatus;
-  returned_quantity: number;
-  available_for_return: number;
-  is_returnable: number | boolean;
-  is_reviewed: boolean;
-
-  images: OrderImage[];
-  primary_image: string | null;
-
+  is_cancel_return_allowed?: boolean;
   payment_gateway: string;
   gateway_transaction_id: string | null;
   amount_paid: number;
-  payment_status: PaymentStatus;
-
+  payment_status: PaymentStatus | string;
   subtotal: number;
   total_gst: number;
   shipping_charge: number;
   coin_redeemed: number;
   coin_redeemed_amount: number;
   total_payable: number;
-
+  timeline?: Record<string, string | null>;
   user: OrderUser;
-
-  is_cancel_return_allowed?: boolean;
+  shipping_address?: OrderAddress | null;
+  invoice?: { invoice_number?: string } | null;
+  items: OrderItem[];
+  returns: OrderReturn[];
+  indiapost?: any;
 }
 
 // =====================================================
@@ -368,34 +360,13 @@ export interface OrderList {
 export interface OrderDetailsResponse {
   success: boolean;
   message: string;
-  data: {
-    id: number;
-    order_reference: string;
-    order_status: OrderStatus;
-    order_type: OrderType;
-    order_date: string;
-    confirmed_date: string | null;
-    user: OrderUser;
-    items: OrderItem[];
+  data: ApiOrder & {
     payment?: OrderPayment;
-    payment_gateway?: string;
-    gateway_transaction_id?: string | null;
-    amount_paid?: number;
-    payment_status?: PaymentStatus;
     summary?: OrderSummary;
-    subtotal?: number;
-    total_gst?: number;
-    shipping_charge?: number;
-    total_payable?: number;
     tax_breakdown?: OrderTaxBreakdown;
     shipping_method?: ShippingMethod;
     billing_address?: OrderAddress;
     delivery_address?: OrderAddress;
-    shipping_address?: OrderAddress;
-    invoice: string | { invoice_number?: string } | null;
-    returns: OrderReturn[];
-    timeline?: Record<string, string | null>;
-    indiapost?: any;
   };
 }
 
@@ -406,20 +377,15 @@ export interface OrderDetailsResponse {
 export interface OrdersListResponse {
   success?: boolean;
   message?: string;
-  data: OrderList[];
-
+  data: ApiOrder[];
+  stats?: OrderStats;
   pagination?: OrderPagination;
 
-  // API statistics
-  stats?: OrderStats;
-
-  // Supports APIs returning statistics at root level
+  // Fallbacks if the backend returns stats / pagination at root level
   total_items?: number;
   confirmed?: number;
   delivered?: number;
   net_collections?: number;
-
-  // Also supports root pagination response
   current_page?: number;
   per_page?: number;
   total?: number;
@@ -431,101 +397,125 @@ export interface OrdersListResponse {
   prev_page_url?: string | null;
 }
 
-// =====================================================
-// ORDER STATUSES RESPONSE
-// =====================================================
-
 export interface OrderStatusesResponse {
   success: boolean;
-  data: OrderStatus[];
+  data: string[];
 }
-
-// =====================================================
-// CANCEL / RETURN RESPONSE
-// =====================================================
 
 export interface ToggleCancelReturnResponse {
   success: boolean;
   message: string;
   data: {
-    order_line_id: number;
+    order_line_id?: number;
     is_cancel_return_allowed: boolean;
   };
 }
 
+/**
+ * Delivery action endpoints do not all use the same response envelope.
+ * In particular, POST /order-lines/:id/undelivered returns:
+ * { message, order_line, order } and may omit `success`.
+ */
+export interface OrderLineActionResponse {
+  success?: boolean;
+  message?: string;
+  order_line?: {
+    id: number;
+    item_reference_id?: string;
+    delivery_status?: DeliveryStatus | string;
+    [key: string]: unknown;
+  };
+  order?: {
+    id: number;
+    order_reference?: string;
+    status?: string;
+    delivery_status?: string;
+    [key: string]: unknown;
+  };
+  // Keep compatibility with endpoints that return a nested data envelope.
+  data?: {
+    order_line_id?: number;
+    delivery_status?: DeliveryStatus | string;
+    [key: string]: unknown;
+  };
+}
+
+const validateOrderLineId = (orderLineId: number): number => {
+  if (!Number.isSafeInteger(orderLineId) || orderLineId <= 0) {
+    throw new Error("A valid order line ID is required.");
+  }
+  return orderLineId;
+};
+
 // =====================================================
-// COMMON FILTER BUILDER
+// FILTER BUILDER
+//   { status:"confirmed", account_type:"customer", from:"2026-05-01" }
+//   -> "status:confirmed,account_type:customer,from:2026-05-01"
 // =====================================================
+
+const FILTER_ORDER: (keyof OrderFilters)[] = [
+  "status",
+  "account_type",
+  "category",
+  "brand",
+  "from",
+  "to",
+];
 
 export const buildOrderFilter = (filters?: OrderFilters): string => {
   if (!filters) return "";
 
-  return Object.entries(filters)
-    .filter(
-      ([, value]) =>
-        value !== undefined &&
-        value !== null &&
-        String(value).trim() !== ""
-    )
-    .map(([key, value]) => `${key}:${String(value).trim()}`)
+  return FILTER_ORDER.map((key) => {
+    const raw = filters[key];
+    if (raw === undefined || raw === null) return "";
+    // "," is the separator of the filter string, so it must not be in a value
+    const value = String(raw).replace(/,/g, " ").trim();
+    return value ? `${key}:${value}` : "";
+  })
+    .filter(Boolean)
     .join(",");
 };
+
+/** UI order type ("retail") -> API account_type ("customer") */
+export const toApiAccountType = (orderType: string): string =>
+  orderType === "retail" ? "customer" : orderType;
 
 // =====================================================
 // ORDER API
 // =====================================================
 
 export const orderApi = {
-  // =====================================================
-  // GET ALL ORDERS
   // GET /admin/all-orders
-  //
-  // Supports:
-  // ?filter=status:confirmed,account_type:customer
-  // ?search=John
-  // ?page=1
-  // ?per_page=20
-  // =====================================================
-
-  getOrders: (
-    filters?: OrderFilters,
-    search?: string,
-    page: number = 1,
-    perPage: number = 20
-  ) => {
+  //   ?filter=status:confirmed,account_type:customer,category:Mobile,brand:Apple,from:2026-05-01,to:2026-05-30
+  //   &search=John&page=1&per_page=20
+  getOrders: ({
+    filters,
+    search,
+    page = 1,
+    perPage = 20,
+  }: GetOrdersParams = {}) => {
     const filter = buildOrderFilter(filters);
+    const term = search?.trim();
 
     return apiClient.get<OrdersListResponse>("/admin/all-orders", {
       params: {
         ...(filter ? { filter } : {}),
-        ...(search?.trim() ? { search: search.trim() } : {}),
+        ...(term ? { search: term } : {}),
         page,
         per_page: perPage,
       },
     });
   },
 
-  // =====================================================
-  // GET ORDER DETAILS
   // GET /admin/get-order-details/:id
-  // =====================================================
+  getOrderDetails: (orderId: number | string) =>
+    apiClient.get<OrderDetailsResponse>(`/admin/get-order-details/${orderId}`),
 
-  getOrderDetails: (orderId: number) =>
-    apiClient.get<OrderDetailsResponse>(
-      `/admin/get-order-details/${orderId}`
-    ),
-
-  // =====================================================
-  // GET ORDER STATUSES
-  // =====================================================
-
+  // GET /admin/orders/statuses
   getOrderStatuses: () =>
     apiClient.get<OrderStatusesResponse>("/admin/orders/statuses"),
 
-  // =====================================================
-  // DISPATCH ORDER
-  // =====================================================
-
+  // POST /orders/dispatch
   dispatchOrder: (data: {
     order_reference: string;
     dispatch_all?: boolean;
@@ -537,66 +527,53 @@ export const orderApi = {
   }) =>
     apiClient.post<{ success: boolean; message: string; data?: any }>(
       "/orders/dispatch",
-      data
+      data,
     ),
 
-  // =====================================================
-  // SHIP ORDER
-  // =====================================================
-
+  // POST /orders/ship
   shipOrder: (data: {
     order_reference: string;
     items?: { order_line_id: number }[];
   }) =>
     apiClient.post<{ success: boolean; message: string; data?: any }>(
       "/orders/ship",
-      data
+      data,
     ),
 
-  // =====================================================
-  // DELIVER ORDER
-  // =====================================================
-
+  // POST /orders/deliver
   deliverOrder: (data: {
     order_reference: string;
     items?: { order_line_id: number }[];
   }) =>
-    apiClient.post<{ success: boolean; message: string; data?: any }>(
+    apiClient.post<OrderLineActionResponse>(
       "/orders/deliver",
-      data
+      data,
     ),
 
-  // =====================================================
-  // DOWNLOAD CSV
-  // =====================================================
-
+  // GET /csv-data
   downloadCsv: () =>
     apiClient.get<Blob>("/csv-data", {
       responseType: "blob",
     }),
 
-  // =====================================================
-  // MARK ORDER LINE AS UNDELIVERED
-  // =====================================================
+  // POST /order-lines/:id/undelivered (the item must currently be shipped)
+  markUndelivered: (orderLineId: number) => {
+    const validOrderLineId = validateOrderLineId(orderLineId);
+    return apiClient.post<OrderLineActionResponse>(
+      `/order-lines/${validOrderLineId}/undelivered`,
+    );
+  },
 
-  markUndelivered: (orderLineId: number) =>
-    apiClient.post<{ success: boolean; message: string; data?: any }>(
-      `/order-lines/${orderLineId}/undelivered`
-    ),
-
-  // =====================================================
-  // TOGGLE CANCEL / RETURN PERMISSION
-  // =====================================================
-
+  // POST /order-lines/:orderReference/cancel-return
   toggleCancelReturnByReference: (
     orderReference: string,
-    isCancelReturnAllowed: boolean
+    isCancelReturnAllowed: boolean,
   ) =>
     apiClient.post<ToggleCancelReturnResponse>(
       `/order-lines/${encodeURIComponent(orderReference)}/cancel-return`,
       {
         is_cancel_return_allowed: isCancelReturnAllowed,
-      }
+      },
     ),
 };
 
