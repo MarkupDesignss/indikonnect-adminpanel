@@ -7,7 +7,6 @@ import {
   FiCheck,
   FiX,
   FiTruck,
-  FiHash,
   FiRefreshCw,
   FiChevronLeft,
   FiChevronRight,
@@ -394,16 +393,38 @@ const formatMethodLabel = (method?: string | null) => {
 };
 
 /* -------------------------------------------------------------------------- */
-/* RETURN METHOD LABEL HELPER                                                 */
+/* RETURN REASON HELPER                                                       */
+/* API: top-level `reason` -> items[].reason -> order_lines_timeline[].return_item.reason */
 /* -------------------------------------------------------------------------- */
 
-function getReturnMethodLabel(returnMethod?: string | null): string {
-  if (!returnMethod) return "Doorstep";
+const getReturnReason = (record: any): string | null => {
+  if (!record) return null;
 
-  return returnMethod
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, (char) => char.toUpperCase());
-}
+  const clean = (value: unknown): string | null =>
+    typeof value === "string" && value.trim() ? value.trim() : null;
+
+  const direct = clean(record.reason) ?? clean(record.cancellation_reason);
+  if (direct) return direct;
+
+  const items: any[] = Array.isArray(record.items)
+    ? record.items
+    : Array.isArray(record.return_items_json)
+      ? record.return_items_json
+      : [];
+
+  const lines: any[] = Array.isArray(record.order_lines_timeline)
+    ? record.order_lines_timeline
+    : [];
+
+  const collected = [
+    ...items.map((item) => clean(item?.reason)),
+    ...lines.map((line) => clean(line?.return_item?.reason)),
+  ].filter((value): value is string => Boolean(value));
+
+  const unique = Array.from(new Set(collected));
+
+  return unique.length > 0 ? unique.join(" • ") : null;
+};
 
 /* -------------------------------------------------------------------------- */
 /* REFUNDED AMOUNT EXTRACTOR                                                  */
@@ -1829,12 +1850,7 @@ const ReturnDetailModal: React.FC<ReturnDetailModalProps> = ({
   const detailUser = getRequestUser(detail);
   const accountType = getRequestAccountType(detail);
 
-  // ✅ Get return method, tracking, courier
   const rawDetail: any = detail;
-  const returnMethod = rawDetail.return_method || null;
-  const trackingId = rawDetail.tracking_id || null;
-  const courier = rawDetail.courier || null;
-  const returnMethodLabel = getReturnMethodLabel(returnMethod);
 
   // ✅ Delivered At (order.delivered_at -> fallback: order_lines_timeline)
   const deliveredAt = getDeliveredAt(rawDetail);
@@ -1853,13 +1869,14 @@ const ReturnDetailModal: React.FC<ReturnDetailModalProps> = ({
 
   return (
     <GlobalModal isOpen={open} onClose={onClose} closeOnOverlayClick={false}>
-      <div className="w-full max-h-[90vh]  max-w-6xl overflow-hidden rounded-2xl border border-[#DCE6F2] bg-white font-poppins shadow-2xl">
-        <div className="h-1 w-full bg-gradient-to-r from-[#4F8FF7] via-[#2D6FE8] to-[#1E40AF]" />
+      {/* ✅ FIX: flex column + max-h-[90dvh] so footer never gets clipped */}
+      <div className="flex max-h-[90dvh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-[#DCE6F2] bg-white font-poppins shadow-2xl">
+        <div className="h-1 w-full shrink-0 bg-gradient-to-r from-[#4F8FF7] via-[#2D6FE8] to-[#1E40AF]" />
 
         {/* ============================================================ */}
         {/* HEADER — WITH TRACKING DETAILS                                */}
         {/* ============================================================ */}
-        <div className="border-b border-[#DCE6F2] px-5 py-3 sm:px-6">
+        <div className="shrink-0 border-b border-[#DCE6F2] px-5 py-3 sm:px-6">
           {/* Top Row: Title + Close */}
           <div className="flex items-start justify-between gap-4">
             <div>
@@ -1893,13 +1910,11 @@ const ReturnDetailModal: React.FC<ReturnDetailModalProps> = ({
               <FiX size={18} />
             </button>
           </div>
-
-        
         </div>
 
-        {/* BODY */}
+        {/* BODY — ✅ FIX: flex-1 + min-h-0 so only the body scrolls */}
 
-        <div className="max-h-[calc(95vh-185px)] overflow-y-auto p-5 sm:p-6">
+        <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
           {/* COMPLETED BANNER */}
 
           {isCompleted && (
@@ -2068,32 +2083,6 @@ const ReturnDetailModal: React.FC<ReturnDetailModalProps> = ({
                   </span>
                 </div>
 
-        
-
-                {/* Courier Row */}
-                {courier && (
-                  <div className="flex items-center justify-between gap-4 border-b border-[#DCE6F2] pb-2.5">
-                    <span className="text-xs text-[#6B7280]">Courier</span>
-
-                    <span className="text-sm font-semibold text-[#111827]">
-                      {courier}
-                    </span>
-                  </div>
-                )}
-
-                {/* Tracking ID Row (UPDATED: Height reduced, tracking wraps) */}
-                {trackingId && (
-                  <div className="flex items-start justify-between gap-4 border-b border-[#DCE6F2] pb-2.5">
-                    <span className="mt-0.5 shrink-0 text-xs text-[#6B7280]">
-                      Tracking ID
-                    </span>
-
-                    <span className="break-all text-right text-[11px] font-semibold leading-tight text-[#111827]">
-                      {trackingId}
-                    </span>
-                  </div>
-                )}
-
                 {/* ✅ Delivered At — order.delivered_at, fallback: line timeline */}
                 <div className="flex justify-between gap-4">
                   <span className="text-xs text-[#6B7280]">Delivered At</span>
@@ -2258,7 +2247,11 @@ const ReturnDetailModal: React.FC<ReturnDetailModalProps> = ({
                               </p>
 
                               <p className="mt-1 whitespace-pre-wrap break-words text-sm font-medium leading-6 text-[#374151]">
-                                {item.reason || "No reason provided."}
+                                {item.reason ||
+                                  getReturnReason(item) ||
+                                  rawDetail.reason ||
+                                  getReturnReason(rawDetail) ||
+                                  "No reason provided."}
                               </p>
                             </div>
                           </div>
@@ -2793,9 +2786,9 @@ const ReturnDetailModal: React.FC<ReturnDetailModalProps> = ({
           )}
         </div>
 
-        {/* FOOTER ACTIONS */}
+        {/* FOOTER ACTIONS — ✅ FIX: shrink-0 so it is always visible */}
 
-        <div className="border-t border-[#DCE6F2] bg-[#F8FBFF] px-5 py-3 sm:px-6">
+        <div className="shrink-0 border-t border-[#DCE6F2] bg-[#F8FBFF] px-5 py-3 sm:px-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <button
               type="button"
@@ -3167,7 +3160,7 @@ const ReturnRefund: React.FC = () => {
           getCustomerName(getRequestUser(request)),
           getRequestUser(request)?.email || "",
           getRequestAccountType(request) || "",
-          request.reason || request.cancellation_reason || "",
+          getReturnReason(request) || "",
           String(request.id),
         ]
           .join(" ")
@@ -3887,307 +3880,271 @@ const ReturnRefund: React.FC = () => {
           {/* DESKTOP TABLE */}
 
           <div className="hidden w-full overflow-hidden rounded-xl lg:block">
-  <table className="w-full table-fixed border-collapse text-[11px]">
-    <thead>
-      <tr className="bg-[#4F8FF7]">
-        <th className="w-[5%] px-2 py-3 text-left text-[12px] font-semibold text-white">
-          S.No.
-        </th>
-        <th className="w-[12%] px-2 py-3 text-left text-[12px] font-semibold text-white">
-          Order Reference
-        </th>
-        <th className="w-[12%] px-2 py-3 text-left text-[12px] font-semibold text-white">
-          Buyer
-        </th>
-        <th className="w-[5%] px-1 py-3 text-center text-[12px] font-semibold text-white">
-          Quantity
-        </th>
-        <th className="w-[9%] px-2 py-3 text-right text-[12px] font-semibold text-white">
-          Return Amount
-        </th>
-        <th className="w-[11%] px-2 py-3 text-left text-[12px] font-semibold text-white">
-          Tracking Details
-        </th>
-        <th className="w-[8%] px-2 py-3 text-left text-[12px] font-semibold text-white">
-          Reason
-        </th>
-        <th className="w-[9%] px-1 py-3 text-center text-[12px] font-semibold text-white">
-          Status
-        </th>
-        <th className="w-[20%] px-2 py-3 text-center text-[12px] font-semibold text-white">
-          Actions
-        </th>
-      </tr>
-    </thead>
+            <table className="w-full table-fixed border-collapse text-[11px]">
+              <thead>
+                <tr className="bg-[#4F8FF7]">
+                  <th className="w-[5%] px-2 py-3 text-left text-[12px] font-semibold text-white">
+                    S.No.
+                  </th>
+                  <th className="w-[13%] px-2 py-3 text-left text-[12px] font-semibold text-white">
+                    Order Reference
+                  </th>
+                  <th className="w-[14%] px-2 py-3 text-left text-[12px] font-semibold text-white">
+                    Buyer
+                  </th>
+                  <th className="w-[6%] px-1 py-3 text-center text-[12px] font-semibold text-white">
+                    Quantity
+                  </th>
+                  <th className="w-[11%] px-2 py-3 text-right text-[12px] font-semibold text-white">
+                    Return Amount
+                  </th>
+                  <th className="w-[20%] px-2 py-3 text-left text-[12px] font-semibold text-white">
+                    Reason
+                  </th>
+                  <th className="w-[11%] px-1 py-3 text-center text-[12px] font-semibold text-white">
+                    Status
+                  </th>
+                  <th className="w-[20%] px-2 py-3 text-center text-[12px] font-semibold text-white">
+                    Actions
+                  </th>
+                </tr>
+              </thead>
 
-    <tbody>
-      {/* ✅ initialReturnsLoading par full spinner — refresh/CRUD par nahi */}
-      {initialReturnsLoading ? (
-        <tr>
-          <td colSpan={9} className="px-3 py-8 text-center">
-            <div className="flex flex-col items-center">
-              <FiRefreshCw
-                size={20}
-                className="animate-spin text-[#2D6FE8]"
-              />
-              <p className="mt-2 text-sm font-semibold text-[#111827]">
-                Loading return requests...
-              </p>
-            </div>
-          </td>
-        </tr>
-      ) : loading && requests.length === 0 ? (
-        <tr>
-          <td colSpan={9} className="px-3 py-8 text-center">
-            <div className="flex flex-col items-center">
-              <FiRefreshCw
-                size={20}
-                className="animate-spin text-[#2D6FE8]"
-              />
-              <p className="mt-2 text-sm font-semibold text-[#111827]">
-                Loading return requests...
-              </p>
-            </div>
-          </td>
-        </tr>
-      ) : paginatedRequests.length === 0 ? (
-        <tr>
-          <td colSpan={9} className="px-3 py-8 text-center">
-            <FiPackage size={22} className="mx-auto text-[#2D6FE8]" />
-            <p className="mt-2 text-sm font-semibold text-[#111827]">
-              No return requests found
-            </p>
-            <p className="mt-1 text-xs text-[#6B7280]">
-              Try changing the search or status filter.
-            </p>
-          </td>
-        </tr>
-      ) : (
-        paginatedRequests.map((request, index) => {
-          const canApprove = request.can_approve && canApproveReturn;
-          const canReject = request.can_reject && canRejectReturn;
-
-          const approveLoading =
-            actionLoading.type === "approve" &&
-            actionLoading.id === request.id;
-
-          const showMarkReceived =
-            request.status === "approved" && canMarkReceived;
-
-          const showComplete =
-            request.status === "received" && canCompleteReturn;
-
-          // ✅ show Move to Inventory only when completed + is_inventory_back === 0
-          const showMoveToInventory = shouldShowMoveToInventory(request);
-
-          const rowRefunded = getRefundedAmount(request);
-          const rowIsRefunded = isRefundProcessed(request);
-          const rowReturnAmount = getReturnAmount(request);
-
-          const rowRaw: any = request;
-          const rowCourier = rowRaw.courier || null;
-          const rowTrackingId = rowRaw.tracking_id || null;
-
-          return (
-            <React.Fragment key={request.id}>
-              <tr className="border-b border-[#DCE6F2] bg-white transition hover:bg-[#F8FBFF]">
-                <td className="px-2 py-3">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[#EAF3FF] text-[11px] font-bold text-[#2D6FE8]">
-                    {startIndex + index + 1}
-                  </span>
-                </td>
-
-                <td className="break-words px-2 py-3">
-                  <span className="inline-block max-w-full break-all rounded-md bg-[#EAF3FF] px-2 py-1 text-[10px] font-bold text-[#2D6FE8]">
-                    {/* ✅ ORDER reference */}
-                    {getOrderReferenceDisplay(request)}
-                  </span>
-                </td>
-
-                <td className="break-words px-2 py-3">
-                  <p className="break-words text-xs font-semibold text-[#111827]">
-                    {getCustomerName(getRequestUser(request))}
-                  </p>
-
-                  <span
-                    className={`mt-1 inline-flex max-w-full items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-bold ${getAccountTypeClass(
-                      getRequestAccountType(request),
-                    )}`}
-                  >
-                    <FiBriefcase size={10} />
-                    {getAccountTypeLabel(getRequestAccountType(request))}
-                  </span>
-                </td>
-
-                <td className="px-1 py-3 text-center">
-                  <span className="inline-flex min-w-[28px] items-center justify-center rounded-full border border-[#DCE6F2] bg-[#F4F8FD] px-2 py-1 text-[11px] font-bold text-[#2D6FE8]">
-                    {request.items_count}
-                  </span>
-                </td>
-
-                <td className="break-words px-2 py-3 text-right">
-                  <div className="inline-flex max-w-full flex-col items-end">
-                    <span className="break-words text-xs font-bold text-[#2D6FE8]">
-                      {formatCurrency(rowReturnAmount)}
-                    </span>
-
-                    {rowIsRefunded && rowRefunded !== null && (
-                      <p className="mt-1 break-words text-[10px] font-bold text-[#4F8FF7]">
-                        Refunded {formatCurrency(rowRefunded)}
-                      </p>
-                    )}
-
-                    {request.status === "completed" &&
-                      request.resolution === "replacement" && (
-                        <p className="mt-1 text-[10px] font-bold text-[#4F8FF7]">
-                          Replaced
+              <tbody>
+                {/* ✅ initialReturnsLoading par full spinner — refresh/CRUD par nahi */}
+                {initialReturnsLoading ? (
+                  <tr>
+                    <td colSpan={8} className="px-3 py-8 text-center">
+                      <div className="flex flex-col items-center">
+                        <FiRefreshCw
+                          size={20}
+                          className="animate-spin text-[#2D6FE8]"
+                        />
+                        <p className="mt-2 text-sm font-semibold text-[#111827]">
+                          Loading return requests...
                         </p>
-                      )}
-                  </div>
-                </td>
+                      </div>
+                    </td>
+                  </tr>
+                ) : loading && requests.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="px-3 py-8 text-center">
+                      <div className="flex flex-col items-center">
+                        <FiRefreshCw
+                          size={20}
+                          className="animate-spin text-[#2D6FE8]"
+                        />
+                        <p className="mt-2 text-sm font-semibold text-[#111827]">
+                          Loading return requests...
+                        </p>
+                      </div>
+                    </td>
+                  </tr>
+                ) : paginatedRequests.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="px-3 py-8 text-center">
+                      <FiPackage size={22} className="mx-auto text-[#2D6FE8]" />
+                      <p className="mt-2 text-sm font-semibold text-[#111827]">
+                        No return requests found
+                      </p>
+                      <p className="mt-1 text-xs text-[#6B7280]">
+                        Try changing the search or status filter.
+                      </p>
+                    </td>
+                  </tr>
+                ) : (
+                  paginatedRequests.map((request, index) => {
+                    const canApprove = request.can_approve && canApproveReturn;
+                    const canReject = request.can_reject && canRejectReturn;
 
-                <td className="break-words px-2 py-3">
-                  {rowCourier || rowTrackingId ? (
-                    <div className="flex min-w-0 flex-col gap-1">
-                      {rowCourier && (
-                        <span className="flex min-w-0 items-start gap-1 text-[10px] font-semibold text-[#111827]">
-                          <FiPackage
-                            size={11}
-                            className="mt-0.5 shrink-0 text-[#4F8FF7]"
-                          />
-                          <span className="break-all">{rowCourier}</span>
-                        </span>
-                      )}
+                    const approveLoading =
+                      actionLoading.type === "approve" &&
+                      actionLoading.id === request.id;
 
-                      {rowTrackingId && (
-                        <span className="flex min-w-0 max-w-[140px] items-center gap-1 text-[10px] font-semibold text-[#6B7280]">
-                          <FiHash
-                            size={11}
-                            className="shrink-0 text-[#4F8FF7]"
-                          />
-                          <span className="truncate">{rowTrackingId}</span>
-                        </span>
-                      )}
-                    </div>
-                  ) : (
-                    <span className="text-[11px] text-[#6B7280]">—</span>
-                  )}
-                </td>
+                    const showMarkReceived =
+                      request.status === "approved" && canMarkReceived;
 
-                <td className="px-2 py-3">
-                  <p
-                    title={request.reason || request.cancellation_reason || ""}
-                    className="max-w-full break-words text-[10px] text-[#4B5563]"
-                  >
-                    {request.reason ||
-                      request.cancellation_reason ||
-                      "No reason provided"}
-                  </p>
-                </td>
+                    const showComplete =
+                      request.status === "received" && canCompleteReturn;
 
-                <td className="px-1 py-3 text-center">
-                  <span
-                    className={`inline-flex max-w-full items-center justify-center gap-1 rounded-md border px-1.5 py-1 text-[9px] font-bold ${getStatusClass(
-                      request.status,
-                    )}`}
-                  >
-                    <span
-                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${getStatusDot(
-                        request.status,
-                      )}`}
-                    />
-                    <span className="break-words">
-                      {getStatusLabel(request.status)}
-                    </span>
-                  </span>
-                </td>
+                    // ✅ show Move to Inventory only when completed + is_inventory_back === 0
+                    const showMoveToInventory = shouldShowMoveToInventory(request);
 
-                <td className="min-w-0 px-1 py-3">
-                  <div className="flex w-full min-w-0 flex-wrap items-center justify-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => handleView(request.id)}
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[#DCE6F2] bg-[#F4F8FD] text-[#2D6FE8] transition hover:bg-[#2D6FE8] hover:text-white focus:outline-none focus:ring-2 focus:ring-[#2D6FE8]/20"
-                      title="View"
-                    >
-                      <FiEye size={13} />
-                    </button>
+                    const rowRefunded = getRefundedAmount(request);
+                    const rowIsRefunded = isRefundProcessed(request);
+                    const rowReturnAmount = getReturnAmount(request);
 
-                    {canApprove && (
-                      <button
-                        type="button"
-                        disabled={approveLoading}
-                        onClick={() => handleOpenApproveFromTable(request.id)}
-                        className="inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md bg-[#2D6FE8] px-2 text-[10px] font-semibold leading-4 text-white transition hover:bg-[#1E40AF] focus:outline-none focus:ring-2 focus:ring-[#2D6FE8]/20 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        {approveLoading ? (
-                          <FiRefreshCw size={11} className="animate-spin" />
-                        ) : (
-                          <FiCheck size={11} />
-                        )}
-                        Approve
-                      </button>
-                    )}
+                    return (
+                      <React.Fragment key={request.id}>
+                        <tr className="border-b border-[#DCE6F2] bg-white transition hover:bg-[#F8FBFF]">
+                          <td className="px-2 py-3">
+                            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[#EAF3FF] text-[11px] font-bold text-[#2D6FE8]">
+                              {startIndex + index + 1}
+                            </span>
+                          </td>
 
-                    {canReject && (
-                      <button
-                        type="button"
-                        onClick={() => handleOpenReject(request.id)}
-                        className="inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-[#C23B32]/25 bg-[#FEF2F2] px-2 text-[10px] font-semibold leading-4 text-[#C23B32] transition hover:bg-[#C23B32] hover:text-white focus:outline-none focus:ring-2 focus:ring-[#C23B32]/20"
-                      >
-                        <FiX size={11} />
-                        Reject
-                      </button>
-                    )}
+                          <td className="break-words px-2 py-3">
+                            <span className="inline-block max-w-full break-all rounded-md bg-[#EAF3FF] px-2 py-1 text-[10px] font-bold text-[#2D6FE8]">
+                              {/* ✅ ORDER reference */}
+                              {getOrderReferenceDisplay(request)}
+                            </span>
+                          </td>
 
-                    {showMarkReceived && (
-                      <button
-                        type="button"
-                        // Directly open Mark Received Popup
-                        onClick={() =>
-                          handleOpenReceivedFromTable(request.id)
-                        }
-                        className="inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md bg-[#2D6FE8] px-2 text-[10px] font-semibold leading-4 text-white transition hover:bg-[#1E40AF] focus:outline-none focus:ring-2 focus:ring-[#2D6FE8]/20"
-                      >
-                        <FiTruck size={11} />
-                        Received
-                      </button>
-                    )}
+                          <td className="break-words px-2 py-3">
+                            <p className="break-words text-xs font-semibold text-[#111827]">
+                              {getCustomerName(getRequestUser(request))}
+                            </p>
 
-                    {showComplete && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleOpenCompleteFromTable(request.id)
-                        }
-                        className="inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md bg-[#2D6FE8] px-2 text-[10px] font-semibold leading-4 text-white transition hover:bg-[#1E40AF] focus:outline-none focus:ring-2 focus:ring-[#2D6FE8]/20"
-                      >
-                        <FiCheckCircle size={11} />
-                        Complete
-                      </button>
-                    )}
+                            <span
+                              className={`mt-1 inline-flex max-w-full items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-bold ${getAccountTypeClass(
+                                getRequestAccountType(request),
+                              )}`}
+                            >
+                              <FiBriefcase size={10} />
+                              {getAccountTypeLabel(getRequestAccountType(request))}
+                            </span>
+                          </td>
 
-                    {/* ✅ Move to Inventory (completed + is_inventory_back === 0) */}
-                    {showMoveToInventory && (
-                      <button
-                        type="button"
-                        onClick={() => handleOpenMoveToInventory(request)}
-                        className="inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md bg-[#1E40AF] px-2 text-[10px] font-semibold leading-4 text-white transition hover:bg-[#2D6FE8] focus:outline-none focus:ring-2 focus:ring-[#2D6FE8]/20"
-                      >
-                        <FiPackage size={11} />
-                        Move to Inventory
-                      </button>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            </React.Fragment>
-          );
-        })
-      )}
-    </tbody>
-  </table>
-</div>
+                          <td className="px-1 py-3 text-center">
+                            <span className="inline-flex min-w-[28px] items-center justify-center rounded-full border border-[#DCE6F2] bg-[#F4F8FD] px-2 py-1 text-[11px] font-bold text-[#2D6FE8]">
+                              {request.items_count}
+                            </span>
+                          </td>
+
+                          <td className="break-words px-2 py-3 text-right">
+                            <div className="inline-flex max-w-full flex-col items-end">
+                              <span className="break-words text-xs font-bold text-[#2D6FE8]">
+                                {formatCurrency(rowReturnAmount)}
+                              </span>
+
+                              {rowIsRefunded && rowRefunded !== null && (
+                                <p className="mt-1 break-words text-[10px] font-bold text-[#4F8FF7]">
+                                  Refunded {formatCurrency(rowRefunded)}
+                                </p>
+                              )}
+
+                              {request.status === "completed" &&
+                                request.resolution === "replacement" && (
+                                  <p className="mt-1 text-[10px] font-bold text-[#4F8FF7]">
+                                    Replaced
+                                  </p>
+                                )}
+                            </div>
+                          </td>
+
+                          <td className="px-2 py-3">
+                            <p
+                              title={getReturnReason(request) || ""}
+                              className="max-w-full whitespace-pre-wrap break-words text-[11px] leading-4 text-[#4B5563]"
+                            >
+                              {getReturnReason(request) || "No reason provided"}
+                            </p>
+                          </td>
+
+                          <td className="px-1 py-3 text-center">
+                            <span
+                              className={`inline-flex max-w-full items-center justify-center gap-1 rounded-md border px-1.5 py-1 text-[9px] font-bold ${getStatusClass(
+                                request.status,
+                              )}`}
+                            >
+                              <span
+                                className={`h-1.5 w-1.5 shrink-0 rounded-full ${getStatusDot(
+                                  request.status,
+                                )}`}
+                              />
+                              <span className="break-words">
+                                {getStatusLabel(request.status)}
+                              </span>
+                            </span>
+                          </td>
+
+                          <td className="min-w-0 px-1 py-3">
+                            <div className="flex w-full min-w-0 flex-wrap items-center justify-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleView(request.id)}
+                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[#DCE6F2] bg-[#F4F8FD] text-[#2D6FE8] transition hover:bg-[#2D6FE8] hover:text-white focus:outline-none focus:ring-2 focus:ring-[#2D6FE8]/20"
+                                title="View"
+                              >
+                                <FiEye size={13} />
+                              </button>
+
+                              {canApprove && (
+                                <button
+                                  type="button"
+                                  disabled={approveLoading}
+                                  onClick={() => handleOpenApproveFromTable(request.id)}
+                                  className="inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md bg-[#2D6FE8] px-2 text-[10px] font-semibold leading-4 text-white transition hover:bg-[#1E40AF] focus:outline-none focus:ring-2 focus:ring-[#2D6FE8]/20 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  {approveLoading ? (
+                                    <FiRefreshCw size={11} className="animate-spin" />
+                                  ) : (
+                                    <FiCheck size={11} />
+                                  )}
+                                  Approve
+                                </button>
+                              )}
+
+                              {canReject && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenReject(request.id)}
+                                  className="inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-[#C23B32]/25 bg-[#FEF2F2] px-2 text-[10px] font-semibold leading-4 text-[#C23B32] transition hover:bg-[#C23B32] hover:text-white focus:outline-none focus:ring-2 focus:ring-[#C23B32]/20"
+                                >
+                                  <FiX size={11} />
+                                  Reject
+                                </button>
+                              )}
+
+                              {showMarkReceived && (
+                                <button
+                                  type="button"
+                                  // Directly open Mark Received Popup
+                                  onClick={() =>
+                                    handleOpenReceivedFromTable(request.id)
+                                  }
+                                  className="inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md bg-[#2D6FE8] px-2 text-[10px] font-semibold leading-4 text-white transition hover:bg-[#1E40AF] focus:outline-none focus:ring-2 focus:ring-[#2D6FE8]/20"
+                                >
+                                  <FiTruck size={11} />
+                                  Received
+                                </button>
+                              )}
+
+                              {showComplete && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleOpenCompleteFromTable(request.id)
+                                  }
+                                  className="inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md bg-[#2D6FE8] px-2 text-[10px] font-semibold leading-4 text-white transition hover:bg-[#1E40AF] focus:outline-none focus:ring-2 focus:ring-[#2D6FE8]/20"
+                                >
+                                  <FiCheckCircle size={11} />
+                                  Complete
+                                </button>
+                              )}
+
+                              {/* ✅ Move to Inventory (completed + is_inventory_back === 0) */}
+                              {showMoveToInventory && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenMoveToInventory(request)}
+                                  className="inline-flex min-h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md bg-[#1E40AF] px-2 text-[10px] font-semibold leading-4 text-white transition hover:bg-[#2D6FE8] focus:outline-none focus:ring-2 focus:ring-[#2D6FE8]/20"
+                                >
+                                  <FiPackage size={11} />
+                                  Move to Inventory
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      </React.Fragment>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
           {/* MOBILE */}
 
           <div className="block lg:hidden">
@@ -4210,14 +4167,6 @@ const ReturnRefund: React.FC = () => {
                 const rowRefunded = getRefundedAmount(request);
                 const rowIsRefunded = isRefundProcessed(request);
                 const rowReturnAmount = getReturnAmount(request);
-
-                // ✅ Tracking info
-                const rowRaw: any = request;
-                const rowReturnMethod = rowRaw.return_method || null;
-                const rowCourier = rowRaw.courier || null;
-                const rowTrackingId = rowRaw.tracking_id || null;
-                const rowReturnMethodLabel =
-                  getReturnMethodLabel(rowReturnMethod);
 
                 return (
                   <div
@@ -4280,7 +4229,6 @@ const ReturnRefund: React.FC = () => {
                       </div>
                     </div>
 
-                  
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                       <span
                         className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[10px] font-bold ${getStatusClass(
@@ -4380,7 +4328,7 @@ const ReturnRefund: React.FC = () => {
 
                     <div className="mt-3 rounded-xl border border-[#DCE6F2] bg-[#F4F8FD] p-3">
                       <p className="text-xs leading-5 text-[#4B5563]">
-                        {request.reason || "No reason provided."}
+                        {getReturnReason(request) || "No reason provided."}
                       </p>
                     </div>
 

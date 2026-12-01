@@ -2276,19 +2276,6 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
                 )}
               </div>
             </div>
-
-            <div>
-              <label className={labelClass}>Expected Delivery (Optional)</label>
-              <input
-                type="date"
-                min={minDate}
-                value={expectedDelivery}
-                onChange={(e) => setExpectedDelivery(e.target.value)}
-                className={inputClass}
-                disabled={loading}
-              />
-            </div>
-
             <div>
               <label className={labelClass}>Notes (Optional)</label>
               <textarea

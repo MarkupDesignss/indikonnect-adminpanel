@@ -159,14 +159,12 @@ export interface RegisteredUser {
   business_profile?: BusinessProfile | null;
   distributor_profile?: DistributorProfile | null;
 
-  // Payout fields may be returned using either key, depending on endpoint/version.
   ignite_payout?: IgnitePayoutSummary | null;
   ignite_payout_summary?: IgnitePayoutSummary | null;
   withdraw_hold?: boolean | number | null;
 
   beneficiaries?: Beneficiary[] | null;
 
-  // Older endpoints may still send additional user/KYC fields.
   complete_pan_card?: string | null;
   complete_aadhar_card?: string | null;
   complete_bank_account?: string | null;
@@ -189,7 +187,6 @@ export interface PaginationMeta {
   prev_page: string | null;
 }
 
-// API now returns stat cards as objects: { label, value, sub }.
 export interface RegisteredUserStatItem {
   label?: string;
   value?: number | string | null;
@@ -210,8 +207,6 @@ export interface RegisteredUsersStats {
   distributors?: RegisteredUserStatValue;
   total_customers?: RegisteredUserStatValue;
   customers?: RegisteredUserStatValue;
-
-  // Backward compatibility with the previous API response.
   total?: number;
   active?: number;
   inactive?: number;
@@ -315,10 +310,14 @@ export interface CreateDistributorRequest {
   date_of_birth: string;
   terms_condition: number;
 
+  // Keep distributor_id. This is the distributor's BA/distributor ID.
   distributor_id: string;
   company_name: string;
   gst_in: string;
+
   sponsor_id: string;
+  preferred_placement_ba_id: string;
+  placement_tracking_centre: string;
   placement_leg: string;
 
   encrypted_aadhaar: string;
@@ -358,10 +357,7 @@ export interface CreateDistributorResponse {
 // =====================================================
 
 const userManagementApi = {
-  /**
-   * Backend search + pagination.
-   * Search is sent to the server (not filtered only on the current page).
-   */
+  /** Backend search + pagination. */
   getRegisteredUsers: (params?: RegisteredUsersParams) => {
     const normalizedParams: RegisteredUsersParams = {
       ...params,
@@ -370,25 +366,25 @@ const userManagementApi = {
 
     return apiClient.get<RegisteredUsersResponse>(
       "/admin/registered-users",
-      { params: normalizedParams },
+      { params: normalizedParams }
     );
   },
 
   getUserById: (id: number) =>
     apiClient.get<RegisteredUserDetailResponse>(
-      `/admin/registered-users/${id}`,
+      `/admin/registered-users/${id}`
     ),
 
   updateUserStatus: (id: number, is_active: boolean) =>
     apiClient.post<UserStatusResponse>(
       `/admin/update-user-status/${id}`,
-      { is_active },
+      { is_active }
     ),
 
   updateDistributorStatus: (id: number, kyc_status: string) =>
     apiClient.post<DistributorStatusResponse>(
       `/admin/distributors/${id}/status`,
-      { kyc_status },
+      { kyc_status }
     ),
 
   createDistributor: (data: CreateDistributorRequest) =>
@@ -396,16 +392,16 @@ const userManagementApi = {
 
   holdDistributorWithdrawals: (
     id: number,
-    payload: WithdrawHoldRequest,
+    payload: WithdrawHoldRequest
   ) =>
     apiClient.post<WithdrawHoldResponse>(
       `/admin/distributors/${id}/withdraw-hold`,
-      payload,
+      payload
     ),
 
   releaseDistributorWithdrawals: (id: number) =>
     apiClient.post<WithdrawReleaseResponse>(
-      `/admin/distributors/${id}/withdraw-release`,
+      `/admin/distributors/${id}/withdraw-release`
     ),
 };
 
