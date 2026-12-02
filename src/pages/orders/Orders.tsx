@@ -3717,6 +3717,7 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
     const status = normalizeItemStatus(item);
     const isDispatchable = status === "confirmed" && canDispatch;
     const isShipable = status === "dispatched" && canShip;
+    
     // For shipped items, show BOTH actions together when the user has delivery access.
     const isDeliverable = (status === "shipped" || status === "undelivered") && canDeliver;
     const isUndeliverable = status === "shipped" && canMarkUndelivered;

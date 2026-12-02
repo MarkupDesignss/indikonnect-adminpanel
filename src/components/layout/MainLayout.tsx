@@ -1,5 +1,5 @@
+
 import { clearPortalSession } from "../../auth/session";
-//laoyot fix 
 
 import {
   Outlet,
@@ -28,6 +28,7 @@ import type {
 import { adminApi } from "../../api/endpoints/Auth";
 import logoApi from "../../api/endpoints/logoApi";
 import type { IconType } from "react-icons";
+
 import {
   FiX,
   FiLogOut,
@@ -60,6 +61,7 @@ import {
   FiArchive,
   FiClipboard,
 } from "react-icons/fi";
+
 import { getPortalLoginUrl } from "../../config/portalConfig";
 
 // =====================================================
@@ -70,88 +72,170 @@ const DEFAULT_LOGO_URL =
   "https://www.markupdesigns.net/indikonnect/storage/logos/MmVFOudCiVU3Y8C0sf2gEEXna5jSKroCDj8xYMo0.png";
 
 // =====================================================
+// HIDDEN SIDEBAR ITEMS
+// =====================================================
+
+const HIDDEN_MENU_LABELS = new Set([
+  "payout",
+  "cool off",
+  "attributes",
+]);
+
+const normalizeMenuLabel = (value: unknown): string =>
+  String(value ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ");
+
+// Recursively remove unwanted items from the menu.
+const filterHiddenMenuItems = (items: any[]): any[] => {
+  if (!Array.isArray(items)) return [];
+
+  return items.reduce((filtered: any[], item: any) => {
+    const label = normalizeMenuLabel(item?.label);
+
+    const path = normalizeMenuLabel(item?.path)
+      .replace(/^\/+/, "");
+
+    const isHidden =
+      HIDDEN_MENU_LABELS.has(label) ||
+      HIDDEN_MENU_LABELS.has(path);
+
+    if (isHidden) {
+      return filtered;
+    }
+
+    const children = Array.isArray(item?.children)
+      ? filterHiddenMenuItems(item.children)
+      : undefined;
+
+    // Hide dropdown parents if all their children were removed.
+    if (
+      Array.isArray(item?.children) &&
+      item.children.length > 0 &&
+      children?.length === 0 &&
+      !item.isHeading
+    ) {
+      return filtered;
+    }
+
+    filtered.push({
+      ...item,
+      ...(Array.isArray(item?.children)
+        ? { children }
+        : {}),
+    });
+
+    return filtered;
+  }, []);
+};
+
+// =====================================================
 // SIDEBAR ICONS
-// Use SVG icons instead of Material Symbols ligature text.
-// This prevents raw values such as "shopping_cart" from
-// flashing/overlapping when a web font loads late or fails.
 // =====================================================
 
 const MENU_ICON_MAP: Record<string, IconType> = {
   dashboard: FiHome,
   home: FiHome,
   space_dashboard: FiHome,
+
   shopping_cart: FiShoppingCart,
   shopping_bag: FiShoppingCart,
   storefront: FiShoppingCart,
   store: FiShoppingCart,
+
   inventory: FiPackage,
   inventory_2: FiPackage,
   package: FiPackage,
   products: FiPackage,
   product: FiPackage,
+
   warehouse: FiArchive,
   warehouse_2: FiArchive,
+
   local_shipping: FiTruck,
   truck: FiTruck,
   delivery_dining: FiTruck,
+
   payments: FiDollarSign,
   paid: FiDollarSign,
   account_balance_wallet: FiCreditCard,
   account_balance: FiCreditCard,
   credit_card: FiCreditCard,
+
   receipt: FiFileText,
   receipt_long: FiFileText,
   description: FiFileText,
   article: FiFileText,
+
   assignment: FiClipboard,
   assignment_turned_in: FiClipboard,
+
   bar_chart: FiBarChart2,
   bar_chart_4_bars: FiBarChart2,
   analytics: FiBarChart2,
+
   monitoring: FiTrendingUp,
   trending_up: FiTrendingUp,
   query_stats: FiTrendingUp,
+
   language: FiGlobe,
   public: FiGlobe,
   web: FiGlobe,
+
   quiz: FiHelpCircle,
   help: FiHelpCircle,
   help_outline: FiHelpCircle,
   faq: FiHelpCircle,
+
   notifications: FiBell,
   notification_important: FiBell,
+
   settings: FiSettings,
   manage_accounts: FiSettings,
   tune: FiSettings,
+
   group: FiUsers,
   groups: FiUsers,
   people: FiUsers,
   people_alt: FiUsers,
+
   person: FiUser,
   person_outline: FiUser,
   account_circle: FiUser,
+
   shield: FiShield,
   security: FiShield,
   verified_user: FiShield,
+
   layers: FiLayers,
   category: FiLayers,
+
   location_on: FiMapPin,
   place: FiMapPin,
+
   image: FiImage,
   photo: FiImage,
   collections: FiImage,
+
   chat: FiMessageSquare,
   message: FiMessageSquare,
   forum: FiMessageSquare,
+
   computer: FiMonitor,
   desktop_windows: FiMonitor,
   monitor: FiMonitor,
+
   business: FiBriefcase,
   business_center: FiBriefcase,
+
   sell: FiTag,
   local_offer: FiTag,
+
   database: FiDatabase,
   storage: FiDatabase,
+
   inventory_management: FiArchive,
 };
 
@@ -169,7 +253,12 @@ const MenuIcon = ({
 
   const Icon = MENU_ICON_MAP[key] ?? FiGrid;
 
-  return <Icon aria-hidden="true" className={className} />;
+  return (
+    <Icon
+      aria-hidden="true"
+      className={className}
+    />
+  );
 };
 
 // =====================================================
@@ -269,11 +358,6 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Sales",
     match: ["sales"],
   },
-
-
-  // ===================================================
-  // OTHER GROUPS — kept after the requested sections
-  // ===================================================
   {
     key: "reports",
     label: "Report",
@@ -331,8 +415,6 @@ const getMenuSignature = (items: any[]): string => {
 // =====================================================
 
 const resolveGroupKey = (item: any): string => {
-  // Respect an API-provided group, while normalizing common display labels
-  // to the internal keys used by NAV_GROUPS.
   if (item?.group && typeof item.group === "string") {
     const explicitGroup = item.group
       .trim()
@@ -340,7 +422,7 @@ const resolveGroupKey = (item: any): string => {
       .replace(/[\s-]+/g, "_");
 
     const groupAliases: Record<string, string> = {
-      "order_finance": "finance",
+      order_finance: "finance",
       finance: "finance",
       administration: "admin",
       admin: "admin",
@@ -359,14 +441,14 @@ const resolveGroupKey = (item: any): string => {
   const haystack =
     `${item?.path ?? ""} ${item?.label ?? ""}`.toLowerCase();
 
-  // Finance terms must be checked before "order" so an item such as
-  // "Order Finance" is not incorrectly placed inside Operations.
   const financeGroup = NAV_GROUPS.find(
     (group) => group.key === "finance",
   );
 
   if (
-    financeGroup?.match.some((match) => haystack.includes(match))
+    financeGroup?.match.some((match) =>
+      haystack.includes(match),
+    )
   ) {
     return financeGroup.key;
   }
@@ -374,7 +456,9 @@ const resolveGroupKey = (item: any): string => {
   const found = NAV_GROUPS.find(
     (group) =>
       group.key !== "finance" &&
-      group.match.some((match) => haystack.includes(match)),
+      group.match.some((match) =>
+        haystack.includes(match),
+      ),
   );
 
   return found ? found.key : FALLBACK_GROUP.key;
@@ -501,7 +585,6 @@ const SidebarSkeleton = ({
       aria-busy="true"
       aria-label="Loading sidebar"
     >
-      {/* BRAND SKELETON */}
       <div
         className={`
           mb-4
@@ -532,7 +615,6 @@ const SidebarSkeleton = ({
         )}
       </div>
 
-      {/* WAREHOUSE SKELETON */}
       {showLabels && (
         <div className="mb-4 flex-shrink-0">
           <div className="flex items-center gap-2.5 rounded-lg border border-[var(--portal-primary)]/10 bg-[var(--portal-soft)] px-2.5 py-2">
@@ -561,7 +643,6 @@ const SidebarSkeleton = ({
         <div className="relative mb-3 h-px w-full flex-shrink-0 bg-[var(--portal-primary)]/10" />
       )}
 
-      {/* NAVIGATION SKELETON */}
       <div
         ref={navRef}
         className={`
@@ -650,7 +731,6 @@ const SidebarSkeleton = ({
           </section>
         ))}
 
-        {/* ACCOUNT SKELETON */}
         {showLabels ? (
           <div className="mt-3">
             <div className="mb-1.5 flex items-center gap-2 px-2">
@@ -709,6 +789,7 @@ const SidebarContent = ({
       <div className="pointer-events-none absolute inset-0 bg-white" />
 
       {/* LOGO / BRAND */}
+
       <div
         className={`
           relative
@@ -754,6 +835,7 @@ const SidebarContent = ({
       </div>
 
       {/* WAREHOUSE CHIP */}
+
       {showLabels && warehouseName && (
         <div className="relative mb-3 flex-shrink-0">
           <div
@@ -787,6 +869,7 @@ const SidebarContent = ({
       )}
 
       {/* NAVIGATION */}
+
       <div
         ref={navRef}
         className={`
@@ -809,6 +892,7 @@ const SidebarContent = ({
         {navContent}
 
         {/* ACCOUNT SECTION */}
+
         <div className="mt-2.5">
           {showLabels ? (
             <h2 className="mb-1 flex items-center gap-2 px-2 text-[10px] font-semibold uppercase tracking-wider text-[#8C97B2]">
@@ -826,6 +910,7 @@ const SidebarContent = ({
           </div>
 
           {/* LOGOUT */}
+
           <button
             type="button"
             onClick={onLogout}
@@ -883,7 +968,6 @@ const MainLayout = () => {
     loading: isMenuLoading,
   } = useMenuItemsState();
 
-  // SINGLE SOURCE OF TRUTH — role + theme + CSS vars
   const {
     role: sidebarRole,
     theme: sidebarTheme,
@@ -940,11 +1024,14 @@ const MainLayout = () => {
   const location = useLocation();
 
   // ===================================================
-  // MENU SIGNATURE
+  // FILTER MENU ITEMS
   // ===================================================
 
   const safeMenuItems = useMemo(
-    () => (Array.isArray(menuItems) ? menuItems : []),
+    () =>
+      filterHiddenMenuItems(
+        Array.isArray(menuItems) ? menuItems : [],
+      ),
     [menuItems],
   );
 
@@ -953,9 +1040,10 @@ const MainLayout = () => {
     [safeMenuItems],
   );
 
-  // Keep the sidebar skeleton visible on the first paint and whenever
-  // permission/menu data changes. The two-frame settle avoids exposing
-  // a half-painted menu during hard refresh and React state hydration.
+  // ===================================================
+  // SIDEBAR LOADING
+  // ===================================================
+
   const [isSidebarSettled, setIsSidebarSettled] = useState(false);
 
   useEffect(() => {
@@ -973,6 +1061,7 @@ const MainLayout = () => {
 
     return () => {
       window.cancelAnimationFrame(firstFrame);
+
       if (secondFrame) {
         window.cancelAnimationFrame(secondFrame);
       }
@@ -1217,7 +1306,6 @@ const MainLayout = () => {
 
       clearPortalSession();
 
-
       setIsLogoutModalOpen(false);
 
       window.location.href = loginUrl;
@@ -1286,7 +1374,6 @@ const MainLayout = () => {
             )
           )}
 
-          {/* Render heading children directly */}
           {hasChildren && shouldShowLabels && (
             <div
               className={
@@ -1395,6 +1482,7 @@ const MainLayout = () => {
           </button>
 
           {/* DROPDOWN CHILDREN */}
+
           {shouldShowLabels && (
             <div
               className={`
@@ -1596,6 +1684,7 @@ const MainLayout = () => {
       className="min-h-screen bg-[var(--portal-soft)] font-sans text-[#0F1B3D]"
     >
       {/* DESKTOP SIDEBAR */}
+
       <nav
         aria-label="Main navigation"
         aria-busy={isSidebarLoading}
@@ -1640,6 +1729,7 @@ const MainLayout = () => {
       </nav>
 
       {/* MOBILE BACKDROP */}
+
       <div
         className={`
           fixed
@@ -1662,6 +1752,7 @@ const MainLayout = () => {
       />
 
       {/* MOBILE SIDEBAR */}
+
       <nav
         aria-label="Main navigation"
         aria-busy={isSidebarLoading}
@@ -1721,6 +1812,7 @@ const MainLayout = () => {
       </nav>
 
       {/* MAIN CONTENT */}
+
       <div
         className={`
           flex
@@ -1756,6 +1848,7 @@ const MainLayout = () => {
       </div>
 
       {/* LOGOUT MODAL */}
+
       {isLogoutModalOpen && (
         <div
           className="fixed inset-0 z-[100000] flex items-center justify-center p-4"
