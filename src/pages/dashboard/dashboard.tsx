@@ -1,3 +1,5 @@
+import { getPortalType } from "../../config/portalConfig";
+import { canAccessRoute } from "../../config/routePermissions";
 import React, {
   useCallback,
   useEffect,
@@ -1748,26 +1750,12 @@ const Dashboard = () => {
   const navigate = useNavigate();
 
   const { portalName, warehouseName, warehouseCode } = usePortalInfo();
-  const { hasModuleAccess, hasPermission, loading: permissionsLoading, roles = [] } = usePermissions() as any;
-
-  const isWarehouseHint = Boolean(
-    portalName?.toLowerCase().includes("warehouse") || (warehouseName && !portalName),
-  );
-
-  // ✅ FIXED ROLE DETECTION — super-admin / sales / finance / support / warehouse / admin sab unique
-  const activeRole: DashboardRole = useMemo(
-    () =>
-      detectDashboardRole({
-        roles,
-        portalName,
-        warehouseName,
-        isWarehouseHint,
-        backendRole: dashboard?._ui_role,
-      }),
-    [dashboard?._ui_role, isWarehouseHint, roles, portalName, warehouseName],
-  );
-
-  const isWarehouseMode = activeRole === "warehouse" || dashboard?._ui_role === "warehouse";
+  const permissions = usePermissions();
+  const { hasModuleAccess, hasPermission, loading: permissionsLoading } = permissions;
+  const portal = getPortalType();
+  // Typed callback preserves the existing dashboard component's role union.
+  const activeRole = useMemo<DashboardRole>(() => portal === 'superadmin' ? 'super-admin' : (portal ?? 'default'), [portal]);
+  const isWarehouseMode = activeRole === 'warehouse';
   const theme = DASHBOARD_THEMES[activeRole];
   const metricTheme = useMemo(() => buildMetricTheme(theme), [theme]);
 
@@ -1776,8 +1764,8 @@ const Dashboard = () => {
   // ===================================================
 
   const canSeeKyc = useMemo(
-    () => !isWarehouseMode && (hasModuleAccess("user") || hasPermission("user.view")),
-    [hasModuleAccess, hasPermission, isWarehouseMode],
+    () => !isWarehouseMode && canAccessRoute(portal, "/UserManagement", permissions),
+    [permissions, portal, isWarehouseMode],
   );
 
   const canSeeInventory = useMemo(
@@ -1786,8 +1774,8 @@ const Dashboard = () => {
   );
 
   const canSeeSupport = useMemo(
-    () => hasModuleAccess("contact_us") || hasPermission("contact_us.view"),
-    [hasModuleAccess, hasPermission],
+    () => canAccessRoute(portal, "/contact", permissions),
+    [portal, permissions],
   );
 
   const showKycPanel = canSeeKyc && !isWarehouseMode;
@@ -2900,7 +2888,7 @@ const Dashboard = () => {
                       />
                     }
                     footer={
-                      <Link to="/warehouse" className="block">
+                      <Link to="/warehouse/inventory" className="block">
                         <span
                           className="flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-[12px] font-bold text-white transition hover:opacity-90"
                           style={{ background: theme.primary }}

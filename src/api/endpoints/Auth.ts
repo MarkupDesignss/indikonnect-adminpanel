@@ -121,6 +121,7 @@ export interface AdminMeData {
    *   }
    * ]
    */
+  roles?: Array<string | { id?: number; name?: string; slug?: string; is_primary?: boolean }>;
   permissions_details: AdminPermission[];
 
   /*
@@ -175,7 +176,8 @@ export interface AdminLoginRequest {
 }
 
 export interface AdminLoginResponse {
-  token: string;
+  token?: string;
+  data?: { token: string; admin?: AdminProfile; roles?: unknown[]; permissions?: unknown };
 
   admin?: {
     id: number;
@@ -413,9 +415,10 @@ export const adminApi = {
   // ke liye use hogi.
   // ===================================================
 
-  me: () =>
+  me: (candidateToken?: string) =>
     apiClient.get<AdminProfileResponse>(
       "/admin/me",
+      candidateToken ? { headers: { Authorization: `Bearer ${candidateToken}` } } : undefined,
     ),
 
   // ===================================================
@@ -423,9 +426,10 @@ export const adminApi = {
   // POST /admin/logout
   // ===================================================
 
-  logout: () =>
+  logout: (candidateToken?: string) =>
     apiClient.post<AdminLogoutResponse>(
-      "/admin/logout",
+      "/admin/logout", undefined,
+      candidateToken ? { headers: { Authorization: `Bearer ${candidateToken}` } } : undefined,
     ),
 
   // ===================================================

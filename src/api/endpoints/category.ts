@@ -1,3 +1,4 @@
+import { getLookup } from "../lookup";
 import apiClient from "../client";
 
 export interface Category {
@@ -45,6 +46,7 @@ export interface DeleteCategoryResponse {
 }
 
 export const categoryApi = {
+  getLookup: () => getLookup<CategoryResponse>("/categories"),
   // GET /api/categories
   getAll: () =>
     apiClient.get<CategoryResponse>(

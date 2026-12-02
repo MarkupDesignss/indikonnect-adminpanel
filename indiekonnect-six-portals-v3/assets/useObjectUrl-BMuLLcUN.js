@@ -1,0 +1,1 @@
+import{i as e}from"./rolldown-runtime-Dd_uD5pT.js";import{un as t}from"./index-CivfPfTc.js";var n=e(t(),1);function r(e){let[t,r]=(0,n.useState)(null);return(0,n.useEffect)(()=>{if(!e){r(null);return}let t=URL.createObjectURL(e);return r({file:e,url:t}),()=>URL.revokeObjectURL(t)},[e]),t?.file===e?t?.url??``:``}export{r as t};

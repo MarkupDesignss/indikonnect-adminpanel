@@ -1,0 +1,1 @@
+import{t as e}from"./client-BRh04vr8.js";var t={getByWarehouse:(t,n)=>e.get(`/warehouse-stocks/${t}`,{params:{page:n?.page??1,per_page:n?.per_page??25,...n?.search?{search:n.search}:{},...n?.sort?{sort:n.sort}:{}}}),updateStock:(t,n)=>e.post(`/warehouses/${t}/update-stock`,{product_id:n.product_id,operation:n.operation,quantity:n.quantity})};export{t};

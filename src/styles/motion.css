@@ -1,0 +1,70 @@
+/* =====================================================
+   ANIMATIONS
+   ===================================================== */
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fade-in 0.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+/* =====================================================
+   DISPATCH STATUS CARD — GLITTER / RIPPLE ANIMATIONS
+   ===================================================== */
+
+@keyframes dispatch-ripple {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.55;
+  }
+  70% {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+}
+
+@keyframes dispatch-shimmer {
+  0% {
+    transform: translateX(-150%) rotate(20deg);
+  }
+  100% {
+    transform: translateX(250%) rotate(20deg);
+  }
+}
+
+@keyframes dispatch-glow {
+  0%, 100% {
+    filter: drop-shadow(0 0 0px rgba(22, 63, 32, 0));
+  }
+  50% {
+    filter: drop-shadow(0 0 12px rgba(22, 63, 32, 0.35));
+  }
+}
+
+.dispatch-ripple {
+  animation: dispatch-ripple 2.6s ease-out infinite;
+}
+
+.dispatch-shimmer {
+  animation: dispatch-shimmer 3s ease-in-out infinite;
+}
+
+.dispatch-glow {
+  animation: dispatch-glow 3s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in, .dispatch-ripple, .dispatch-shimmer, .dispatch-glow, .ik-spinner { animation: none !important; }
+}

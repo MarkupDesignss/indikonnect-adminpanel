@@ -1,3 +1,4 @@
+import { clearPortalSession, savePortalProfile, getStoredPortalProfile } from "../../auth/session";
 
 import {
   useState,
@@ -41,7 +42,8 @@ import {
 
 import { HiOutlineChevronDown } from "react-icons/hi";
 import { Link, useNavigate } from "react-router-dom";
-import { getPortalLoginUrl } from "@/config/portalConfig";
+import { getPortalLoginUrl, getPortalType } from "@/config/portalConfig";
+import { canAccessRoute } from "@/config/routePermissions";
 import { usePortalInfo } from "../../pages/permissions/usePortalInfo";
 import { usePermissions } from "../../pages/permissions/usePermissions";
 
@@ -126,14 +128,15 @@ const Header = ({
   // PERMISSIONS
   // ===================================================
 
-  const {
-    primaryRole,
-    roles: adminRoles,
-    hasPermission,
-  } = usePermissions();
-
-  // Settings visibility permission
-  const canViewAdminSettings = hasPermission("settings.view");
+  const permissions = usePermissions();
+  const { primaryRole, roles: adminRoles } = permissions;
+  const portal = getPortalType();
+  const canViewAdminSettings = canAccessRoute(portal, '/SettingsManagement', permissions);
+  const canViewNotifications = canAccessRoute(portal, '/notifications', permissions);
+  const canSearchProducts = canAccessRoute(portal, '/inventory/products', permissions);
+  const canSearchAdmins = canAccessRoute(portal, '/RoleManagement/addmember', permissions);
+  const canSearchUsers = canAccessRoute(portal, '/UserManagement', permissions);
+  const canSearchOrders = canAccessRoute(portal, '/orders', permissions);
 
   const roleLabel = useMemo(() => {
     if (primaryRole && adminRoles.length > 0) {
@@ -207,15 +210,12 @@ const Header = ({
       if (adminData) {
         setAdmin(adminData);
 
-        localStorage.setItem(
-          "adminData",
-          JSON.stringify(adminData)
-        );
+        savePortalProfile(adminData);
       }
     } catch (error) {
       console.error("Failed to fetch admin profile:", error);
 
-      const storedAdmin = localStorage.getItem("adminData");
+      const storedAdmin = getStoredPortalProfile();
 
       if (storedAdmin) {
         try {
@@ -315,6 +315,7 @@ const Header = ({
         return;
       }
 
+      if (!canSearchProducts && !canSearchAdmins && !canSearchUsers && !canSearchOrders) return;
       const requestId = ++searchRequestRef.current;
 
       try {
@@ -329,13 +330,12 @@ const Header = ({
 
         const data = response.data?.data;
 
-        setSearchResults({
-          products: data?.products || [],
-          admins: data?.admins || [],
-          users: data?.users || [],
-          orders: data?.orders || [],
-          total_results: data?.total_results || 0,
-        });
+        const products = canSearchProducts ? data?.products || [] : [];
+        const admins = canSearchAdmins ? data?.admins || [] : [];
+        const users = canSearchUsers ? data?.users || [] : [];
+        const orders = canSearchOrders ? data?.orders || [] : [];
+        setSearchResults({ products, admins, users, orders,
+          total_results: products.length + admins.length + users.length + orders.length });
       } catch (error) {
         console.error("Global search failed:", error);
 
@@ -352,7 +352,7 @@ const Header = ({
         }
       }
     },
-    []
+    [canSearchProducts, canSearchAdmins, canSearchUsers, canSearchOrders]
   );
 
   // ===================================================
@@ -479,18 +479,8 @@ const Header = ({
         console.error("Logout API failed:", error);
       }
 
-      localStorage.clear();
-      sessionStorage.clear();
+      clearPortalSession();
 
-      document.cookie.split(";").forEach((cookie) => {
-        const cookieName = cookie.split("=")[0].trim();
-
-        if (cookieName) {
-          document.cookie = `${cookieName}=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/`;
-
-          document.cookie = `${cookieName}=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=${window.location.pathname}`;
-        }
-      });
 
       setIsDropdownOpen(false);
       setSearch("");
@@ -508,8 +498,7 @@ const Header = ({
     } catch (error) {
       console.error("Logout failed:", error);
 
-      localStorage.clear();
-      sessionStorage.clear();
+      clearPortalSession();
 
       window.location.href = getPortalLoginUrl();
     }
@@ -1105,7 +1094,7 @@ const Header = ({
 
         {/* NOTIFICATIONS */}
 
-        <Link to="/notifications">
+        {canViewNotifications && <Link to="/notifications">
           <button
             type="button"
             className="
@@ -1125,7 +1114,7 @@ const Header = ({
               "
             />
           </button>
-        </Link>
+        </Link>}
 
         {/* SETTINGS ICON - PERMISSION BASED */}
 

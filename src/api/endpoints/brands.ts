@@ -1,3 +1,4 @@
+import { getLookup } from "../lookup";
 import apiClient from "../client";
 
 export interface Brand {
@@ -58,6 +59,7 @@ const buildFormData = (payload: BrandPayload): FormData => {
 };
 
 const brandsApi = {
+  getLookup: () => getLookup<BrandsResponse>("/brands"),
   // GET ALL
   getAll: () => {
     return apiClient.get<BrandsResponse>("/brands");

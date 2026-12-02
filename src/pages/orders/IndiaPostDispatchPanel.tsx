@@ -23,7 +23,7 @@ import type {
 } from "../../api/endpoints/indiaPostApi";
 /**
  *  Mount this inside the admin order page or on a standalone route.
- *  Example route: /indiekonnect-admin/indiapost-dispatch/:orderReference
+ *  Example route: /orders/:orderReference/dispatch
  *
  *  Auth is handled by apiClient (Bearer token injected automatically).
  *  Never expose x-internal-api-key or India Post credentials in the browser.

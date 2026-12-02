@@ -1,3 +1,4 @@
+import { getLookup } from "../lookup";
 import apiClient from "../client";
 
 export interface TaxCategory {
@@ -35,6 +36,7 @@ export interface TaxCategoryAddUpdateResponse {
 }
 
 export const taxApi = {
+  getLookup: () => getLookup<TaxCategoryResponse>("/tax-categories"),
   // GET /api/tax-categories
   getAll: () =>
     apiClient.get<TaxCategoryResponse>(

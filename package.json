@@ -5,11 +5,35 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:finance": "vite --config vite.finance.config.js",
-    "dev:warehouse": "vite --config vite.warehouse.config.js",
-    "build": "vite build",
-    "build:finance": "vite build --config vite.finance.config.js",
-    "build:warehouse": "vite build --config vite.warehouse.config.js"
+    "dev:finance": "vite --open http://finance.localhost:5173",
+    "dev:warehouse": "vite --open http://warehouse.localhost:5173",
+    "build": "node --max-old-space-size=4096 node_modules/vite/bin/vite.js build",
+    "build:finance": "npm run build",
+    "build:warehouse": "npm run build",
+    "dev:sales": "vite --open http://sales.localhost:5173",
+    "dev:admin": "vite --open http://admin.localhost:5173",
+    "dev:superadmin": "vite --open http://superadmin.localhost:5173",
+    "build:sales": "npm run build",
+    "build:superadmin": "npm run build",
+    "test:portals": "node --experimental-strip-types --test scripts/portal-policy.test.mjs",
+    "build:large": "node --max-old-space-size=6144 node_modules/vite/bin/vite.js build",
+    "preview": "vite preview --host localhost --strictPort",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src vite.config.ts scripts",
+    "lint:fix": "eslint src vite.config.ts scripts --fix",
+    "lint:report": "eslint src vite.config.ts scripts --format json --output-file eslint-report.json",
+    "lint:core": "eslint src/shared src/auth src/routes src/config/portalPolicy.ts src/api/client.ts src/api/lookup.ts src/pages/orders/orderMoney.ts src/pages/Report/salesReportHelpers.ts src/pages/permissions/usePermissions.ts src/components/common/GlobalModal.tsx vite.config.ts scripts --max-warnings 0",
+    "format": "prettier --write src",
+    "format:check": "prettier --check src",
+    "test:cache": "node --experimental-strip-types --test scripts/cache.test.mjs",
+    "test": "node --experimental-strip-types --test scripts/*.test.mjs",
+    "quality": "npm run lint && npm run typecheck && npm test",
+    "build:checked": "npm run quality && npm run build",
+    "hooks:install": "node scripts/install-hooks.mjs",
+    "build:admin": "npm run build",
+    "bundle:report": "node scripts/bundle-report.mjs",
+    "dev:support": "vite --open http://support.localhost:5173",
+    "build:support": "npm run build"
   },
   "dependencies": {
     "@recharts/devtools": "^0.0.18",
@@ -48,6 +72,10 @@
     "eslint-plugin-react": "^7.37.5",
     "oxlint": "^1.75.0",
     "prettier": "^3.9.6",
+    "typescript": "6.0.3",
     "vite": "^8.2.0"
+  },
+  "engines": {
+    "node": ">=22.12.0"
   }
 }

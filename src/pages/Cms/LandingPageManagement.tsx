@@ -1,3 +1,4 @@
+import { useObjectUrl } from "@/shared/hooks/useObjectUrl";
 import React, {
   useCallback,
   useEffect,
@@ -164,12 +165,7 @@ const NewImagePreview: React.FC<{
   file: File;
   onRemove: () => void;
 }> = ({ file, onRemove }) => {
-  const previewUrl = useMemo(() => URL.createObjectURL(file), [file]);
-
-  useEffect(
-    () => () => URL.revokeObjectURL(previewUrl),
-    [previewUrl]
-  );
+  const previewUrl = useObjectUrl(file);
 
   return (
     <div className="group relative aspect-video overflow-hidden rounded-lg border border-[#DCE6F2] bg-white">

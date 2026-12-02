@@ -1,3 +1,4 @@
+import { useObjectUrl } from "@/shared/hooks/useObjectUrl";
 import React, { useEffect, useState } from "react";
 import { FiUploadCloud, FiX } from "react-icons/fi";
 import { toast } from 'react-toastify';
@@ -24,7 +25,9 @@ const AddCategoryModal: React.FC<AddCategoryModalProps> = ({
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState<CategoryStatus>("active");
   const [image, setImage] = useState<File | null>(null);
-  const [preview, setPreview] = useState("");
+  const [savedPreview, setPreview] = useState("");
+  const filePreview = useObjectUrl(open ? image : null);
+  const preview = filePreview || savedPreview;
 
   useEffect(() => {
     if (!open) {
@@ -57,7 +60,7 @@ const AddCategoryModal: React.FC<AddCategoryModalProps> = ({
     }
 
     setImage(file);
-    setPreview(URL.createObjectURL(file));
+
     toast.success(`Image "${file.name}" uploaded successfully`);
   };
 

@@ -1060,9 +1060,9 @@ const AddProductModal: React.FC<AddProductModalProps> = ({
       setFetchingOptions(true);
       try {
         const [categoriesResponse, brandsResponse, taxesResponse] = await Promise.all([
-          categoryApi.getAll(),
-          brandsApi.getAll(),
-          taxApi.getAll(),
+          categoryApi.getLookup(),
+          brandsApi.getLookup(),
+          taxApi.getLookup(),
         ]);
         if (cancelled) return;
 

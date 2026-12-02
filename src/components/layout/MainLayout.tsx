@@ -1,3 +1,4 @@
+import { clearPortalSession } from "../../auth/session";
 //laoyot fix 
 
 import {
@@ -697,7 +698,7 @@ const SidebarContent = ({
         isMobile={isMobile}
         showLabels={showLabels}
         navRef={navRef}
-        warehouseName={warehouseName}
+        warehouseName={warehouseName ?? undefined}
         logoUrl={logoUrl}
       />
     );
@@ -987,7 +988,8 @@ const MainLayout = () => {
   const isPathActive = (path?: string) => {
     if (!path) return false;
 
-    const current = location.pathname;
+    const current = location.pathname.toLowerCase();
+    path = path.toLowerCase();
 
     if (current === path) return true;
 
@@ -1213,17 +1215,8 @@ const MainLayout = () => {
         console.error("Logout API failed:", error);
       }
 
-      localStorage.clear();
-      sessionStorage.clear();
+      clearPortalSession();
 
-      document.cookie.split(";").forEach((cookie) => {
-        const cookieName = cookie.split("=")[0].trim();
-
-        if (cookieName) {
-          document.cookie =
-            `${cookieName}=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/`;
-        }
-      });
 
       setIsLogoutModalOpen(false);
 
@@ -1231,8 +1224,7 @@ const MainLayout = () => {
     } catch (error) {
       console.error("Logout failed:", error);
 
-      localStorage.clear();
-      sessionStorage.clear();
+      clearPortalSession();
 
       window.location.href = getPortalLoginUrl();
     } finally {

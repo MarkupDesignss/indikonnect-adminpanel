@@ -1,0 +1,1 @@
+import{t as e}from"./client-BRh04vr8.js";import{t}from"./lookup-CbK3eops.js";var n={getLookup:()=>t(`/tax-categories`),getAll:()=>e.get(`/tax-categories`),add:t=>e.post(`/tax-categories`,t),update:(t,n)=>e.post(`/tax-categories/update/${t}`,n)};export{n as t};

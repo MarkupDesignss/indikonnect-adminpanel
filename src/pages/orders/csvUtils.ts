@@ -293,7 +293,7 @@ type AnyObject = Record<string, any>;
 type RGB = [number, number, number];
 
 const ORDER_HISTORY_URL =
-  "https://www.markupdesigns.net/indiekonnect-admin/orders";
+  "https://admin.indiekonnect.com/orders";
 
 const DISPLAY_SELLER_NAME = "INDIEKONNECT ENTERPRISE PRIVATE LIMITED";
 

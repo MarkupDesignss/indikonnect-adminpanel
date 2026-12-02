@@ -1,3 +1,4 @@
+import { clearPortalSession } from "../../auth/session";
 import { Outlet, NavLink, useLocation } from "react-router-dom";
 
 import { financeMenuItems as menuItems } from "../../config/Financemenu";
@@ -392,7 +393,7 @@ const FinanceLayout = () => {
     // ===================================================
 
     try {
-      localStorage.clear();
+      clearPortalSession();
     } catch (error) {
       console.error(
         "Failed to clear localStorage:",
@@ -405,7 +406,7 @@ const FinanceLayout = () => {
     // ===================================================
 
     try {
-      sessionStorage.clear();
+      clearPortalSession();
     } catch (error) {
       console.error(
         "Failed to clear sessionStorage:",

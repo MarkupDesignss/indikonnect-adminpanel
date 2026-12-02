@@ -1,0 +1,13 @@
+/* Shared foundations; existing portal-specific theme utilities remain intact. */
+:root {
+  --ik-font: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --ik-primary: #2d6fe8;
+  --ik-focus: #2d6fe8;
+  --ik-text: #111827;
+  --ik-muted: #64748b;
+  --ik-danger: #b91c1c;
+  --ik-surface: #fff;
+  --ik-border: #dce6f2;
+  --ik-radius: 12px;
+  --ik-space: 4px;
+}

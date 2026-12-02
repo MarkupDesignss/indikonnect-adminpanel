@@ -1,5 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import { useBodyScrollLock } from "@/shared/hooks/useBodyScrollLock";
+import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+
+const modalStack: symbol[] = [];
 
 interface GlobalModalProps {
   isOpen: boolean;
@@ -20,15 +23,13 @@ const GlobalModal: React.FC<GlobalModalProps> = ({
     setMounted(true);
   }, []);
 
+  useBodyScrollLock(isOpen);
+  const identity = useRef(Symbol('modal'));
   useEffect(() => {
     if (!isOpen) return;
-
-    const originalOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    return () => {
-      document.body.style.overflow = originalOverflow;
-    };
+    const id = identity.current;
+    modalStack.push(id);
+    return () => { const index = modalStack.indexOf(id); if (index >= 0) modalStack.splice(index, 1); };
   }, [isOpen]);
 
   // Handle ESC key to close modal
@@ -36,7 +37,7 @@ const GlobalModal: React.FC<GlobalModalProps> = ({
     if (!isOpen || !onClose) return;
 
     const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && modalStack[modalStack.length - 1] === identity.current) {
         onClose();
       }
     };
@@ -60,6 +61,7 @@ const GlobalModal: React.FC<GlobalModalProps> = ({
 
   return createPortal(
     <div
+      role="dialog" aria-modal="true"
       className="fixed inset-0 flex items-center justify-center"
       style={{
         position: "fixed",
@@ -69,7 +71,7 @@ const GlobalModal: React.FC<GlobalModalProps> = ({
       onClick={handleOverlayClick}
     >
       <div
-        className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+        className="pointer-events-none absolute inset-0 bg-black/60 backdrop-blur-sm"
       />
 
       <div

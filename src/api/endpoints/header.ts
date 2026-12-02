@@ -68,6 +68,7 @@ export interface GlobalSearchData {
   products: GlobalSearchProduct[];
   admins: GlobalSearchAdmin[];
   users: GlobalSearchUser[];
+  orders?: GlobalSearchOrder[];
   total_results: number;
 }
 
@@ -87,17 +88,6 @@ export interface GlobalSearchOrder {
   tracking_number?: string | null;
   created_at?: string;
   // ... other fields as needed
-}
-
-export interface GlobalSearchResponse {
-  success: boolean;
-  data: {
-    products: GlobalSearchProduct[];
-    admins: GlobalSearchAdmin[];
-    users: GlobalSearchUser[];
-    orders?: GlobalSearchOrder[]; // ✅ NEW
-    total_results: number;
-  };
 }
 
 // =====================================================

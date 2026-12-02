@@ -1,3 +1,4 @@
+import { useObjectUrl } from "@/shared/hooks/useObjectUrl";
 import React, {
   ChangeEvent,
   useCallback,
@@ -240,7 +241,9 @@ const SubcategoryFormModal: React.FC<
   const [slug, setSlug] = useState("");
   const [status, setStatus] = useState<boolean>(true);
   const [image, setImage] = useState<File | null>(null);
-  const [preview, setPreview] = useState("");
+  const [savedPreview, setPreview] = useState("");
+  const filePreview = useObjectUrl(open ? image : null);
+  const preview = filePreview || savedPreview;
   const [imageKey, setImageKey] = useState(0);
 
   // ===================================================
@@ -314,7 +317,7 @@ const SubcategoryFormModal: React.FC<
     }
 
     setImage(file);
-    setPreview(URL.createObjectURL(file));
+
   };
 
   // ===================================================

@@ -1,3 +1,4 @@
+import { getPortalType } from "../../config/portalConfig";
 // src/pages/permissions/useRoleTheme.ts
 //
 // SINGLE SOURCE OF TRUTH for role-based sidebar/dashboard theme.
@@ -5,8 +6,6 @@
 
 import { useMemo } from "react";
 
-import { usePortalInfo } from "./usePortalInfo";
-import { usePermissions } from "./usePermissions";
 
 // =====================================================
 // TYPES
@@ -189,24 +188,8 @@ export function detectRole(opts: DetectRoleOptions): SidebarRole {
 // =====================================================
 
 export function useRoleTheme() {
-  const permissions = (usePermissions() as any) ?? {};
-  const roles = permissions.roles ?? [];
-  const { portalName, warehouseName } = usePortalInfo();
-
-  const pathname =
-    typeof window !== "undefined" ? window.location.pathname : "";
-
-  const role = useMemo<SidebarRole>(
-    () =>
-      detectRole({
-        roles,
-        portalName,
-        warehouseName,
-        pathname,
-        hasWarehouseAccess: false,
-      }),
-    [roles, portalName, warehouseName, pathname],
-  );
+  const portal = getPortalType();
+  const role: SidebarRole = portal === 'superadmin' ? 'super-admin' : (portal ?? 'default');
 
   const theme = SIDEBAR_THEMES[role];
 

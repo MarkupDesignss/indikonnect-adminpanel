@@ -51,7 +51,7 @@ import GlobalModal from "@/components/common/GlobalModal";
 import { categoryApi } from "../../api/endpoints/category";
 import brandsApi from "../../api/endpoints/brands";
 import logoApi from "../../api/endpoints/logoApi";
-import { downloadOrdersCsv, openInvoicePdfInNewTab } from "./csvUtils";
+import { moneyPaise, formatMoney, normalizeName, refundStatus, toNum, getRefundSummary, getLegacyInvoiceNumber } from "./orderMoney";
 import { usePermissions } from "../../pages/permissions/usePermissions";
 import PermissionLoadingState from "@/components/common/PermissionLoadingState";
 
@@ -67,107 +67,6 @@ const itemVariants = {
 
 const DEFAULT_LOGO_URL =
   "https://www.markupdesigns.net/indiekonnect/storage/logos/MmVFOudCiVU3Y8C0sf2gEEXna5jSKroCDj8xYMo0.png";
-
-/* =====================================================
-   MONEY / REFUND HELPERS
-   ===================================================== */
-
-// Financial values are calculated in paise to avoid floating-point drift.
-const moneyPaise = (value: unknown): number | null => {
-  if (
-    value == null ||
-    (typeof value !== "number" && typeof value !== "string") ||
-    String(value).trim() === ""
-  )
-    return null;
-  const number = Number(value);
-  const paise = Math.round(number * 100);
-  return Number.isSafeInteger(paise) && paise >= 0 ? paise : null;
-};
-const formatMoney = (value: number) =>
-  Number(value || 0).toLocaleString("en-IN", {
-    style: "currency",
-    currency: "INR",
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-const normalizeName = (value: unknown) =>
-  String(value ?? "")
-    .trim()
-    .replace(/\s+/g, " ")
-    .toLowerCase();
-const refundStatus = (value: unknown) => /refund/.test(normalizeName(value));
-const toNum = (value: unknown) => {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
-};
-
-// Do not guess missing legacy refunds or apply a blanket deduction.
-// Each completed return is counted once at ORDER level, not once per item.
-const getRefundSummary = (order: any) => {
-  const paid = moneyPaise(order?.amount_paid);
-  const records: any[] = Array.isArray(order?.returns) ? order.returns : [];
-  const seen = new Set<string>();
-  const refundedLines = new Set<string>();
-  let refunded = 0;
-  let completed = 0;
-  let missing = false;
-  for (const record of records) {
-    if (normalizeName(record?.refund_status) !== "completed") continue;
-    const key = record.id == null ? null : String(record.id);
-    if (key !== null && seen.has(key)) continue;
-    if (key !== null) seen.add(key);
-    completed++;
-    const amount = moneyPaise(record.total_refund_amount);
-    if (amount === null) missing = true;
-    else refunded += amount;
-    for (const item of Array.isArray(record.items) ? record.items : []) {
-      if (item.order_line_id != null)
-        refundedLines.add(String(item.order_line_id));
-    }
-  }
-  const affectedItems = (Array.isArray(order?.items) ? order.items : []).filter(
-    (item: any) => refundStatus(item.delivery_status),
-  );
-  const hasRefund =
-    completed > 0 ||
-    refundStatus(order?.order_status) ||
-    refundStatus(order?.payment_status) ||
-    affectedItems.length > 0;
-  if (hasRefund && completed === 0) missing = true;
-  if (
-    affectedItems.some(
-      (item: any) => !refundedLines.has(String(item.line_id ?? item.id)),
-    )
-  )
-    missing = true;
-  if (hasRefund && (paid === null || refunded > paid)) missing = true;
-  const refundAmount = missing ? null : refunded / 100;
-  const netAmount = missing || paid === null ? null : (paid - refunded) / 100;
-  return { hasRefund, refundAmount, netAmount, missing };
-};
-
-// Legacy invoice numbers are references only; never use them as evidence that
-// the current item invoice PDF endpoint has an invoice.
-const getLegacyInvoiceNumber = (item: any): string | undefined => {
-  try {
-    const notes = item?.shipping_details?.delivery_notes;
-    const parsed = typeof notes === "string" ? JSON.parse(notes) : notes;
-    const delivery = parsed?.legacy_delivery;
-    if (normalizeName(delivery?.invoice_status) !== "generated")
-      return undefined;
-    const line = parsed?.legacy_delivery_item;
-    if (
-      line?.product_code_sku &&
-      item?.product_code &&
-      String(line.product_code_sku) !== String(item.product_code)
-    )
-      return undefined;
-    return String(delivery?.invoice_number ?? "").trim() || undefined;
-  } catch {
-    return undefined;
-  }
-};
 
 /* =====================================================
    STATUS HELPERS (shared by table + popup)
@@ -2820,18 +2719,19 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
 
   // Statuses / categories / brands only once (on mount)
   useEffect(() => {
+    let cancelled = false;
     (async () => {
       try {
         const response = await orderApi.getOrderStatuses();
-        if (response.data.success) setAvailableStatuses(response.data.data || []);
+        if (!cancelled && response.data.success) setAvailableStatuses(response.data.data || []);
       } catch (err) {
         console.error("Failed to fetch order statuses:", err);
       }
     })();
     (async () => {
       try {
-        const response = await categoryApi.getAll();
-        if (response.data.success) {
+        const response = await categoryApi.getLookup();
+        if (!cancelled && response.data.success) {
           setCategories(
             (response.data.data || []).map((c: any) => ({ id: c.id, title: c.title })),
           );
@@ -2842,8 +2742,8 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
     })();
     (async () => {
       try {
-        const response = await brandsApi.getAll();
-        if (response.data.success) {
+        const response = await brandsApi.getLookup();
+        if (!cancelled && response.data.success) {
           setBrands(
             (response.data.data || []).map((b: any) => ({ id: b.id, title: b.title })),
           );
@@ -2852,6 +2752,7 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
         console.error("Failed to fetch brands:", err);
       }
     })();
+    return () => { cancelled = true; };
   }, []);
 
   // DEBOUNCE: raw `search` -> `debouncedSearch`
@@ -2957,6 +2858,7 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-+|-+$/g, "");
+      const { downloadOrdersCsv } = await import("./csvUtils");
       downloadOrdersCsv(all.map(convertToOrderGroup), `orders-${slug || "filtered"}`);
       toast.success(`Exported ${all.length} orders`, { id: toastId });
     } catch (err: any) {
@@ -3410,6 +3312,7 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
         console.warn("Order details request failed; using invoice response", detailsResult.reason);
       }
 
+      const { openInvoicePdfInNewTab } = await import("./csvUtils");
       await openInvoicePdfInNewTab({ ...payload, order: mergedOrder }, itemId, pdfWindow);
     } catch (err: any) {
       pdfWindow?.close();

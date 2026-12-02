@@ -3,11 +3,11 @@
 import { useMemo } from "react";
 
 import {
-  menuItems,
   type MenuItem,
 } from "../../config/menu";
 
-import { filterMenuByPermissions } from "./filterMenuByPermissions";
+import { filterPortalMenu, menuWithAllRoutes } from "../../config/routePermissions";
+import { getPortalType } from "../../config/portalConfig";
 import usePermissions from "./usePermissions";
 
 // Stable empty array: loading ke time full menu kabhi return nahi hoga.
@@ -35,7 +35,7 @@ export const useMenuItemsState = (): MenuItemsState => {
     }
 
     // Permissions resolve hone ke baad sirf authorized menu return karo.
-    return filterMenuByPermissions(menuItems, {
+    return filterPortalMenu(menuWithAllRoutes, getPortalType(), {
       hasPermission,
       hasAnyPermission,
       hasAllPermissions,

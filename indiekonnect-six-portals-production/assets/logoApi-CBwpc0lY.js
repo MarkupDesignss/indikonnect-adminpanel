@@ -1,0 +1,1 @@
+import{t as e}from"./client-BRh04vr8.js";var t={getLogo:()=>e.get(`/logo?_t=${Date.now()}`)};export{t};

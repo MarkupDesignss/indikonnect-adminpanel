@@ -1,3 +1,4 @@
+import { clearPortalSession } from "../../auth/session";
 import { Outlet, NavLink, useLocation } from "react-router-dom";
 
 import {
@@ -441,7 +442,7 @@ const WarehouseLayout = () => {
     // =================================================
 
     try {
-      localStorage.clear();
+      clearPortalSession();
     } catch (error) {
       console.error(
         "Failed to clear localStorage:",
@@ -454,7 +455,7 @@ const WarehouseLayout = () => {
     // =================================================
 
     try {
-      sessionStorage.clear();
+      clearPortalSession();
     } catch (error) {
       console.error(
         "Failed to clear sessionStorage:",

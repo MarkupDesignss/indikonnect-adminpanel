@@ -1,3 +1,4 @@
+import { getSessionToken } from "../../auth/session";
 
 import {
   useCallback,
@@ -7,6 +8,8 @@ import {
 } from "react";
 
 import { adminApi } from "../../api/endpoints/Auth";
+import { profileRoles, roleSlug, canEnterPortal } from "../../config/portalPolicy";
+import { getPortalType } from "../../config/portalConfig";
 
 // =====================================================
 // ROLES
@@ -37,8 +40,8 @@ export interface AdminDetails {
   profile_image?: string | null;
   warehouse_name?: string | null;
   warehouse_code?: string | null;
-  created_at?: string;
-  updated_at?: string;
+  created_at?: string | null;
+  updated_at?: string | null;
 }
 
 export interface AdminRole {
@@ -60,7 +63,7 @@ export interface WarehouseAssignment {
     id?: number;
     name?: string;
     code?: string;
-  };
+  } | null;
   is_primary?: boolean;
 }
 
@@ -154,7 +157,7 @@ const normalizeAction = (value: unknown): string =>
  * Normalizes role names.
  */
 const getRoleSlug = (role: AdminRole): string =>
-  normalize(role?.slug || role?.name || "");
+  normalize(roleSlug(role));
 
 /**
  * Splits a permission into module and action.
@@ -277,6 +280,8 @@ let snapshot: PermissionsSnapshot = initialSnapshot;
 let requestPromise: Promise<void> | null = null;
 
 let hasCompletedInitialRequest = false;
+let requestToken: string | null = null;
+let requestGeneration = 0;
 
 const listeners = new Set<() => void>();
 
@@ -321,6 +326,17 @@ const publish = (
 const fetchPermissions = (
   force = false
 ): Promise<void> => {
+  const token = getSessionToken();
+  if (requestToken !== token) {
+    requestGeneration++;
+    requestToken = token;
+    requestPromise = null;
+    hasCompletedInitialRequest = false;
+    publish(initialSnapshot);
+  }
+  if (!token) { publish({ data: null, loading: false, error: "Authentication required" }); return Promise.resolve(); }
+  const generation = requestGeneration;
+  const isCurrent = () => requestGeneration === generation && getSessionToken() === token;
   // Prevent duplicate simultaneous API requests.
   if (requestPromise) {
     return requestPromise;
@@ -332,13 +348,16 @@ const fetchPermissions = (
   }
 
   publish({
-    loading: true,
+    // Keep the current verified view mounted during a background focus refresh.
+    // A rejected /me response clears it and blocks all protected pages.
+    loading: snapshot.data === null,
     error: null,
   });
 
   const currentRequest = (async () => {
     try {
       const response = await adminApi.me();
+      if (!isCurrent()) return;
 
       /**
        * Supports Axios response:
@@ -351,7 +370,7 @@ const fetchPermissions = (
        */
       const responseBody = response?.data ?? response;
 
-      if (responseBody?.success === true) {
+      if (responseBody?.success === true && canEnterPortal(getPortalType(), responseBody.data)) {
         const responseData = responseBody?.data ?? {};
 
         const nextData: PermissionsData = {
@@ -362,9 +381,7 @@ const fetchPermissions = (
               responseData?.permissions_grouped
             ),
 
-          roles: Array.isArray(responseData?.roles)
-            ? responseData.roles
-            : [],
+          roles: profileRoles(responseData).map(role => typeof role === "string" ? { slug: role, name: role } : role) as AdminRole[],
 
           warehouse_assignments: Array.isArray(
             responseData?.warehouse_assignments
@@ -386,10 +403,11 @@ const fetchPermissions = (
           data: null,
           error:
             responseBody?.message ||
-            "Failed to fetch admin permissions",
+            "This account is not authorized for the current portal.",
         });
       }
     } catch (err: any) {
+      if (!isCurrent()) return;
       console.error(
         "Failed to fetch admin permissions:",
         err
@@ -403,12 +421,11 @@ const fetchPermissions = (
           "Failed to fetch admin permissions",
       });
     } finally {
-      hasCompletedInitialRequest = true;
-      requestPromise = null;
-
-      publish({
-        loading: false,
-      });
+      if (isCurrent()) {
+        hasCompletedInitialRequest = true;
+        requestPromise = null;
+        publish({ loading: false });
+      }
     }
   })();
 
@@ -538,9 +555,7 @@ export const usePermissions = (): UsePermissionsReturn => {
 
   const isSuperAdmin = useMemo<boolean>(
     () =>
-      roleSlugs.includes(
-        normalize(ROLES.SUPER_ADMIN)
-      ),
+      getPortalType() === "superadmin" && (roleSlugs.includes(normalize(ROLES.SUPER_ADMIN)) || roleSlugs.includes("superadmin")),
     [roleSlugs]
   );
 

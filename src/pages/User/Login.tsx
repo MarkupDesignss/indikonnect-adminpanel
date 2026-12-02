@@ -1,12 +1,13 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { adminApi } from "../../api/endpoints/Auth";
 import { toast } from "react-toastify";
-import { getPortalName } from "../../utils/getPortalName";
+import { getPortalName, getPortalType } from "../../utils/getPortalName";
+import { canEnterPortal } from "../../config/portalPolicy";
+import { clearPortalSession, savePortalSession } from "../../auth/session";
 
 const Login = () => {
-  const navigate = useNavigate();
   const portalName = getPortalName();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -19,52 +20,31 @@ const Login = () => {
     setIsLoading(true);
     setError("");
 
+    let candidateToken: string | undefined;
     try {
-      const response = await adminApi.login({
-        email: email.trim(),
-        password: password.trim(),
-      });
-
-      if (response.data.success) {
-        const token = response.data.data.token;
-        localStorage.setItem("adminToken", token);
-
-        if (response.data.data.admin) {
-          localStorage.setItem("adminData", JSON.stringify(response.data.data.admin));
-        }
-        if (response.data.data.permissions) {
-          localStorage.setItem("adminPermissions", JSON.stringify(response.data.data.permissions));
-        }
-        if (response.data.data.roles) {
-          localStorage.setItem("adminRoles", JSON.stringify(response.data.data.roles));
-        }
-
-        toast.success(response.data.message || "Login successful! Welcome back!", {
-          position: "top-right",
-          autoClose: 3000,
-          hideProgressBar: false,
-          closeOnClick: true,
-          pauseOnHover: true,
-          draggable: true,
-          progress: undefined,
-          theme: "light",
-        });
-
-        setTimeout(() => {
-          setIsLoading(false);
-          navigate("/dashboard", { replace: true });
-        }, 1000);
-      } else {
-        setError(response.data.message || "Invalid email or password");
-        setIsLoading(false);
+      clearPortalSession();
+      const response = await adminApi.login({ email: email.trim(), password });
+      const body = response.data;
+      candidateToken = body.data?.token ?? body.token;
+      if (body.success === false || !candidateToken) {
+        throw new Error(body.message || "Invalid email or password.");
       }
+      const me = await adminApi.me(candidateToken);
+      if (me.data.success !== true || !canEnterPortal(getPortalType(), me.data.data)) {
+        throw new Error(`These credentials are not authorized for the ${portalName}.`);
+      }
+      savePortalSession(candidateToken, me.data.data.admin);
+      candidateToken = undefined;
+      toast.success("Login successful! Welcome back!");
+      // Fresh document prevents a previous user's permissions cache being reused.
+      window.location.replace("/dashboard");
     } catch (err: any) {
-      console.error("Login error:", err);
-      const errorMessage =
-        err.response?.data?.message ||
-        err.response?.data?.error ||
-        "Invalid email or password. Please try again.";
-      setError(errorMessage);
+      if (candidateToken) {
+        try { await adminApi.logout(candidateToken); } catch { /* best-effort token revocation */ }
+      }
+      clearPortalSession();
+      setError(err.response?.data?.message || err.message || "Unable to sign in. Please try again.");
+    } finally {
       setIsLoading(false);
     }
   };
