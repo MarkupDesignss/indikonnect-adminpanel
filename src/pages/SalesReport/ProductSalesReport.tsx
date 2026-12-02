@@ -69,6 +69,10 @@ const DEFAULT_LOGO_URL =
 const TIME_ZONE = "Asia/Kolkata";
 const DAY = 86400000;
 const PAGE_SIZE = 10;
+/* Server fetch settings: every server page is loaded so the report is complete. */
+const FETCH_PER_PAGE = 100;
+const FETCH_CONCURRENCY = 4;
+const FETCH_MAX_PAGES = 500;
 const integer = new Intl.NumberFormat("en-IN");
 const inr = new Intl.NumberFormat("en-IN", {
   style: "currency",
@@ -190,6 +194,21 @@ function downloadCsv(rows: unknown[][], filename: string) {
   a.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/* ================= FETCH ALL SERVER PAGES ================= */
+async function fetchOrdersPage(page: number): Promise<any> {
+  const response = await orderApi.getOrders({ page, perPage: FETCH_PER_PAGE });
+  const payload: any = response.data;
+  if (payload?.success !== true || !Array.isArray(payload.data))
+    throw new Error(
+      payload?.message ||
+        "Invalid orders response. Expected an array of orders.",
+    );
+  return payload;
+}
+const pageMeta = (payload: any) =>
+  payload.pagination ?? payload.meta ?? payload;
+
 function Status({ value }: { value?: string }) {
   const status = (value || "").toLowerCase();
   const color = ["paid", "delivered", "completed"].includes(status)
@@ -317,6 +336,10 @@ const ProductSalesReport = () => {
   }));
   const [orders, setOrders] = useState<ReportOrder[]>([]);
   const [loading, setLoading] = useState(true);
+  const [progress, setProgress] = useState<{
+    loaded: number;
+    total: number;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -355,28 +378,39 @@ const ProductSalesReport = () => {
     setLoading(true);
     setError(null);
     setOrders([]);
+    setProgress(null);
     try {
-      const response = await orderApi.getOrders();
-      const payload: any = response.data;
-      if (payload?.success !== true || !Array.isArray(payload.data))
+      // 1) First page tells us how many server pages exist.
+      const first = await fetchOrdersPage(1);
+      if (id !== requestId.current) return;
+      const meta = pageMeta(first);
+      const lastPage = Math.max(1, num(meta.last_page) || 1);
+      if (lastPage > FETCH_MAX_PAGES)
         throw new Error(
-          payload?.message ||
-            "Invalid orders response. Expected an array of orders.",
+          `Too many pages (${lastPage}). Please narrow the data set.`,
         );
-      // Existing API contract is an unpaginated array. Never silently report just one server page.
-      const meta = payload.meta ?? payload.pagination ?? payload;
-      if (
-        num(meta.last_page) > 1 ||
-        meta.next_page_url ||
-        payload.links?.next ||
-        (meta.total != null && num(meta.total) > payload.data.length)
-      ) {
-        throw new Error(
-          "Orders API returned a partial page. Load every server page before generating this report.",
-        );
+
+      const records: any[] = [...first.data];
+      setProgress({ loaded: 1, total: lastPage });
+
+      // 2) Remaining pages, a few at a time, kept in page order.
+      for (let start = 2; start <= lastPage; start += FETCH_CONCURRENCY) {
+        const batch: number[] = [];
+        for (
+          let p = start;
+          p < start + FETCH_CONCURRENCY && p <= lastPage;
+          p++
+        )
+          batch.push(p);
+        const results = await Promise.all(batch.map((p) => fetchOrdersPage(p)));
+        if (id !== requestId.current) return;
+        results.forEach((r) => records.push(...r.data));
+        setProgress({ loaded: batch[batch.length - 1], total: lastPage });
       }
+
+      // 3) Normalise + dedupe by order id (merge items by line id).
       const map = new Map<string, ReportOrder>();
-      for (const record of payload.data) {
+      for (const record of records) {
         const order = record?.order ?? record;
         if (!order || order.id == null || !Array.isArray(order.items))
           throw new Error(
@@ -395,6 +429,14 @@ const ProductSalesReport = () => {
         }
         map.set(String(order.id), { ...order, items: [...items.values()] });
       }
+
+      // 4) Completeness check against the server-reported total.
+      const serverTotal = num(meta.total);
+      if (serverTotal > 0 && map.size < serverTotal)
+        throw new Error(
+          `Only ${map.size} of ${serverTotal} orders could be loaded. Please refresh and try again.`,
+        );
+
       if (id !== requestId.current) return;
       setOrders([...map.values()]);
       setPage(1);
@@ -407,7 +449,10 @@ const ProductSalesReport = () => {
       setOrders([]);
       toast.error(message);
     } finally {
-      if (id === requestId.current) setLoading(false);
+      if (id === requestId.current) {
+        setLoading(false);
+        setProgress(null);
+      }
     }
   }, []);
 
@@ -533,7 +578,7 @@ const ProductSalesReport = () => {
       return;
     const rows: unknown[][] = [
       [
-      
+        "Order ID",
         "Order Reference",
         "Order Date",
         "Customer",
@@ -726,8 +771,13 @@ const ProductSalesReport = () => {
 
       {loading ? (
         <div className="flex min-h-[260px] flex-col items-center justify-center gap-3 rounded-xl border border-[#DCE6F2] bg-white text-sm text-slate-500">
-          <Loader2 className="animate-spin text-[#2D6FE8]" size={30} /> Loading
-          orders…
+          <Loader2 className="animate-spin text-[#2D6FE8]" size={30} />
+          <span>
+            Loading orders…
+            {progress
+              ? ` (page ${progress.loaded} of ${progress.total})`
+              : ""}
+          </span>
         </div>
       ) : error ? (
         <div
