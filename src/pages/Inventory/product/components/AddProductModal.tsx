@@ -47,6 +47,8 @@ interface CategoryProductOption extends SelectOption {
   image_url?: string;
   category_id?: number | string;
   category_name?: string;
+  retail_combo_discount?: string | number | null;
+  distributor_combo_discount?: string | number | null;
 }
 
 interface VariantItem {
@@ -130,6 +132,13 @@ const formatINR = (amount: number): string =>
   new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 }).format(
     Number.isFinite(amount) ? amount : 0,
   );
+
+// Combo-picker discounts are always displayed with two decimal places.
+const formatINRFixed = (amount: number): string =>
+  new Intl.NumberFormat("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number.isFinite(amount) ? amount : 0);
 
 const parseSpecification = (spec: string | Record<string, any>): SpecItem[] => {
   let parsed: any = {};
@@ -490,6 +499,7 @@ const ComboProductPicker: React.FC<{
   loading?: boolean;
 }> = ({ products, selectedIds, onToggle, onSaveClose, disabled, loading }) => {
   const [search, setSearch] = useState("");
+
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     if (!query) return products;
@@ -512,6 +522,7 @@ const ComboProductPicker: React.FC<{
           className={inputCls(false, "!h-10")}
         />
       </div>
+
       <div className="max-h-[280px] overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/60 p-2">
         {loading ? (
           <p className="px-2 py-4 text-center text-xs text-slate-500">Loading products...</p>
@@ -521,13 +532,20 @@ const ComboProductPicker: React.FC<{
           <ul className="space-y-1.5">
             {filtered.map((product) => {
               const isSelected = selectedIds.includes(product.id);
+              const retailAmount = Number(product.retail_combo_discount ?? 0);
+              const distributorAmount = Number(product.distributor_combo_discount ?? 0);
+              const retailDiscount = Number.isFinite(retailAmount) ? retailAmount : 0;
+              const distributorDiscount = Number.isFinite(distributorAmount)
+                ? distributorAmount
+                : 0;
+
               return (
                 <li key={product.id}>
                   <button
                     type="button"
                     disabled={disabled}
                     onClick={() => onToggle(product.id)}
-                    className={`flex w-full items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                    className={`flex w-full flex-wrap items-center gap-2.5 rounded-xl border px-2.5 py-2.5 text-left transition disabled:cursor-not-allowed disabled:opacity-60 sm:flex-nowrap ${
                       isSelected
                         ? "border-blue-300 bg-blue-50/70"
                         : "border-transparent bg-white hover:border-slate-200 hover:bg-slate-50"
@@ -544,6 +562,7 @@ const ComboProductPicker: React.FC<{
                         <FiImage size={14} />
                       </span>
                     )}
+
                     <div className="min-w-0 flex-1">
                       <p
                         className={`truncate text-sm ${
@@ -564,8 +583,29 @@ const ComboProductPicker: React.FC<{
                         )}
                       </p>
                     </div>
+
+                    {/* Both individual-product combo discounts are shown for easy comparison. */}
+                    <div className="order-3 grid w-full grid-cols-2 gap-2 sm:order-2 sm:w-auto sm:min-w-[224px] sm:flex-shrink-0">
+                      <div className="min-w-0 rounded-lg border border-emerald-100 bg-emerald-50/60 px-2 py-1.5 text-right">
+                        <p className="truncate text-[9px] font-semibold leading-tight text-slate-500 sm:text-[10px]">
+                          Retail combo
+                        </p>
+                        <p className="mt-0.5 whitespace-nowrap text-xs font-bold tabular-nums text-emerald-700 sm:text-sm">
+                          ₹{formatINRFixed(retailDiscount)}
+                        </p>
+                      </div>
+                      <div className="min-w-0 rounded-lg border border-indigo-100 bg-indigo-50/60 px-2 py-1.5 text-right">
+                        <p className="truncate text-[9px] font-semibold leading-tight text-slate-500 sm:text-[10px]">
+                          Distributor combo
+                        </p>
+                        <p className="mt-0.5 whitespace-nowrap text-xs font-bold tabular-nums text-indigo-700 sm:text-sm">
+                          ₹{formatINRFixed(distributorDiscount)}
+                        </p>
+                      </div>
+                    </div>
+
                     <span
-                      className={`flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-md border transition ${
+                      className={`order-2 ml-auto flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-md border transition sm:order-3 sm:ml-0 ${
                         isSelected
                           ? "border-blue-600 bg-blue-600 text-white"
                           : "border-slate-300 bg-white text-transparent"
@@ -580,6 +620,7 @@ const ComboProductPicker: React.FC<{
           </ul>
         )}
       </div>
+
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex items-center gap-1 text-xs text-slate-500">
           <FiInfo size={12} />
@@ -687,15 +728,23 @@ const ComboSelectedModal: React.FC<{
                       </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => onRemove(product.id)}
-                    className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
-                    aria-label="Remove from combo"
-                  >
-                    <FiTrash2 size={15} />
-                  </button>
+                  <div className="flex flex-shrink-0 items-center gap-3">
+                    <div className="text-right">
+                      <p className="text-[10px] text-slate-400">Retail Combo Discount</p>
+                      <p className="text-xs font-bold tabular-nums text-emerald-600">
+                        ₹{formatINRFixed(Number(product.retail_combo_discount ?? 0))}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => onRemove(product.id)}
+                      className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
+                      aria-label="Remove from combo"
+                    >
+                      <FiTrash2 size={15} />
+                    </button>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -791,7 +840,7 @@ const AddProductModal: React.FC<AddProductModalProps> = ({
   const [distributorMrp, setDistributorMrp] = useState("");
   const [distributorDiscountValue, setDistributorDiscountValue] = useState("");
 
-  // NEW: Combo discount amounts (fixed currency values, not percentages).
+  // Fixed combo discount values are editable for Individual products only.
   const [retailComboDiscount, setRetailComboDiscount] = useState("");
   const [distributorComboDiscount, setDistributorComboDiscount] = useState("");
 
@@ -1085,6 +1134,10 @@ const AddProductModal: React.FC<AddProductModalProps> = ({
             category_id: item?.category_id ?? item?.category?.id ?? undefined,
             category_name:
               item?.category?.name || item?.category?.title || item?.category_name || "",
+            // These discounts belong to the individual product and are shown
+            // beside its checkbox while building a combo product.
+            retail_combo_discount: item?.retail_combo_discount ?? 0,
+            distributor_combo_discount: item?.distributor_combo_discount ?? 0,
           })),
         );
       } catch (error) {
@@ -1254,14 +1307,15 @@ const AddProductModal: React.FC<AddProductModalProps> = ({
       distributorDiscount != null ? String(distributorDiscount) : "",
     );
 
-    // NEW: Load combo discount values returned by product GET API.
+    // Only Individual products own editable combo-discount fields.
+    // Combo products display the discounts of their selected component products.
     setRetailComboDiscount(
-      product?.retail_combo_discount != null
+      incomingType === "single" && product?.retail_combo_discount != null
         ? String(product.retail_combo_discount)
         : "",
     );
     setDistributorComboDiscount(
-      product?.distributor_combo_discount != null
+      incomingType === "single" && product?.distributor_combo_discount != null
         ? String(product.distributor_combo_discount)
         : "",
     );
@@ -1440,15 +1494,18 @@ const AddProductModal: React.FC<AddProductModalProps> = ({
   const handleProductTypeChange = (next: ProductType) => {
     setProductType(next);
     setShowComboPicker(true);
+
     if (next === "combo") {
+      // Combo products do not have their own combo-discount inputs.
+      // Their selected individual products carry the discount values.
+      setRetailComboDiscount("");
+      setDistributorComboDiscount("");
       setErrors((previous) => ({ ...previous, tax_category_id: undefined }));
     }
+
     if (next === "single") {
       setComboProductIds([]);
       setShowComboPreview(false);
-      // Clear combo discount values when switching to single so stale values cannot be submitted.
-      setRetailComboDiscount("");
-      setDistributorComboDiscount("");
       if (isEdit && originalComboIds.length) {
         setRemovedComboProductIds((previous) =>
           Array.from(new Set<number>([...previous, ...originalComboIds])),
@@ -1733,15 +1790,11 @@ const AddProductModal: React.FC<AddProductModalProps> = ({
     if (isElectronicsCategory) {
       if (!serviceCharge.trim()) {
         nextErrors.service_charge = "Service charge is required for Electronics products";
-      } else if (
-        Number.isNaN(Number(serviceCharge)) ||
-        Number(serviceCharge) < 0
-      ) {
+      } else if (Number.isNaN(Number(serviceCharge)) || Number(serviceCharge) < 0) {
         nextErrors.service_charge = "Please enter a valid service charge";
       }
     }
     if (images.length === 0) nextErrors.images = "At least one product image is required";
-
 
     if (isEdit) {
       const quantityFilled = stockAdjustmentQty.trim() !== "";
@@ -1801,9 +1854,9 @@ const AddProductModal: React.FC<AddProductModalProps> = ({
     formData.append("distributor_discount_type", "percentage");
     formData.append("distributor_discount_value", String(distributorDiscountValue || 0));
 
-    // NEW: Send both combo discount values for combo products on ADD and UPDATE.
-    // Use nullish/empty checks rather than truthiness so the value "0" is preserved.
-    if (productType === "combo") {
+    // Only Individual products submit their own fixed combo-discount values.
+    // For a Combo product, the discount is read from each selected component product.
+    if (productType === "single") {
       formData.append(
         "retail_combo_discount",
         retailComboDiscount.trim() === "" ? "0" : retailComboDiscount.trim(),
@@ -2693,8 +2746,8 @@ const AddProductModal: React.FC<AddProductModalProps> = ({
                         </Field>
                       </div>
 
-                      {/* NEW: COMBO DISCOUNT FIELDS — visible only for combo products */}
-                      {productType === "combo" && (
+                      {/* COMBO DISCOUNT FIELDS: INDIVIDUAL PRODUCTS ONLY */}
+                      {productType === "single" && (
                         <div className="space-y-3 rounded-xl border border-purple-200 bg-purple-50/40 p-4">
                           <div className="flex items-center gap-2">
                             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-purple-100 text-purple-600">

@@ -19,8 +19,8 @@ import {
   FiSearch,
   FiTrash2,
   FiUpload,
-  FiX,
   FiVideo,
+  FiX,
 } from "react-icons/fi";
 
 import { motion } from "framer-motion";
@@ -29,26 +29,23 @@ import ReactQuill from "react-quill-new";
 import "react-quill-new/dist/quill.snow.css";
 
 import GlobalModal from "@/components/common/GlobalModal";
+import PermissionLoadingState from "@/components/common/PermissionLoadingState";
 
 import contentsApi, {
-  ContentBlockPayload,
-  ContentPage,
-  ContentPayload,
+  type ContentPage,
+  type ContentPayload,
 } from "../../api/endpoints/contents";
-
 import { usePermissions } from "../../pages/permissions/usePermissions";
 import logoApi from "../../api/endpoints/logoApi";
-import PermissionLoadingState from "@/components/common/PermissionLoadingState";
 
 // =====================================================
 // DEFAULT LOGO
 // =====================================================
-
 const DEFAULT_LOGO_URL =
   "https://www.markupdesigns.net/indikonnect/storage/logos/MmVFOudCiVU3Y8C0sf2gEEXna5jSKroCDj8xYMo0.png";
 
 // =====================================================
-// PERMISSION KEYS
+// PERMISSIONS
 // =====================================================
 const VIEW_PERMISSION_KEYS = [
   "contents.view",
@@ -70,8 +67,16 @@ const UPDATE_PERMISSION_KEYS = [
   "Content.edit",
 ];
 
-// Delete Permissions removed as delete action is removed from UI
-const DELETE_PERMISSION_KEYS: string[] = [];
+const DELETE_MEDIA_PERMISSION_KEYS = [
+  "contents.media.delete",
+  "content.media.delete",
+  "contents.delete_media",
+  "content.delete_media",
+  "contents.delete-media",
+  "content.delete-media",
+  "contents.media.remove",
+  "content.media.remove",
+];
 
 // =====================================================
 // ANIMATION
@@ -116,6 +121,9 @@ interface ExistingImage {
 interface ExistingVideo {
   id?: number;
   url: string;
+  alt_text?: string | null;
+  thumbnail?: string | null;
+  is_primary?: boolean;
 }
 
 interface FormBlock {
@@ -129,8 +137,15 @@ interface FormBlock {
   existingVideos: ExistingVideo[];
 }
 
+interface UploadProgressState {
+  status: "uploading" | "complete" | "error";
+  percent: number | null;
+  loaded?: number;
+  total?: number;
+}
+
 // =====================================================
-// QUILL CONFIG (compact toolbar)
+// QUILL CONFIG
 // =====================================================
 const SK_EDITOR_MODULES = {
   toolbar: [
@@ -182,7 +197,7 @@ const initials = (title: string) => {
 };
 
 const isVideoFile = (file: File) => {
-  const mimeType = file.type.toLowerCase();
+  const mimeType = file.type?.toLowerCase() || "";
   const extension = file.name.split(".").pop()?.toLowerCase() || "";
   return (
     mimeType.startsWith("video/") ||
@@ -191,33 +206,40 @@ const isVideoFile = (file: File) => {
 };
 
 const isSupportedMediaFile = (file: File) => {
-  const mimeType = file.type.toLowerCase();
+  const mimeType = file.type?.toLowerCase() || "";
   const extension = file.name.split(".").pop()?.toLowerCase() || "";
   return (
     mimeType.startsWith("image/") ||
     mimeType.startsWith("video/") ||
-    ["png", "jpg", "jpeg", "webp", "avif", "mp4", "webm", "ogg", "ogv", "mov", "m4v"].includes(extension)
+    [
+      "png",
+      "jpg",
+      "jpeg",
+      "webp",
+      "avif",
+      "mp4",
+      "webm",
+      "ogg",
+      "ogv",
+      "mov",
+      "m4v",
+    ].includes(extension)
   );
 };
 
 const isVideoUrl = (url?: string | null) => {
   if (!url) return false;
   const cleanUrl = url.split("?")[0].split("#")[0].toLowerCase();
-  return (
-    cleanUrl.endsWith(".mp4") ||
-    cleanUrl.endsWith(".webm") ||
-    cleanUrl.endsWith(".ogg") ||
-    cleanUrl.endsWith(".ogv") ||
-    cleanUrl.endsWith(".mov") ||
-    cleanUrl.endsWith(".m4v")
+  return [".mp4", ".webm", ".ogg", ".ogv", ".mov", ".m4v"].some(
+    (extension) => cleanUrl.endsWith(extension),
   );
 };
 
-const isExistingVideo = (image: ExistingImage) => {
+const isExistingVideo = (media: ExistingImage) => {
   const mediaType = String(
-    image.media_type || image.mime_type || image.type || "",
+    media.media_type || media.mime_type || media.type || "",
   ).toLowerCase();
-  return mediaType.includes("video") || isVideoUrl(image.url);
+  return mediaType.includes("video") || isVideoUrl(media.url);
 };
 
 const formatFileSize = (bytes: number) => {
@@ -226,23 +248,16 @@ const formatFileSize = (bytes: number) => {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
 
-interface UploadProgressState {
-  status: "uploading" | "complete" | "error";
-  percent: number | null;
-  loaded?: number;
-  total?: number;
-}
-
-
+// =====================================================
+// ACCESS DENIED
+// =====================================================
 const AccessDeniedState: React.FC = () => (
   <div className="flex min-h-[60vh] w-full items-center justify-center bg-[#F4F8FD] p-6 font-poppins">
     <div className="w-full max-w-md rounded-2xl border border-[#DCE6F2] bg-white p-8 text-center shadow-sm">
       <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FEF2F2] text-[#C23B32]">
         <FiFileText size={24} />
       </div>
-      <h2 className="mt-5 text-lg font-bold text-[#111827]">
-        Access Denied
-      </h2>
+      <h2 className="mt-5 text-lg font-bold text-[#111827]">Access Denied</h2>
       <p className="mt-2 text-sm leading-6 text-[#6B7280]">
         You do not have permission to view website content.
       </p>
@@ -251,7 +266,7 @@ const AccessDeniedState: React.FC = () => (
 );
 
 // =====================================================
-// MEDIA PREVIEW (NEW)
+// NEW MEDIA PREVIEW
 // =====================================================
 interface NewMediaPreviewProps {
   file: File;
@@ -330,16 +345,19 @@ const NewMediaPreview: React.FC<NewMediaPreviewProps> = ({
           type="button"
           onClick={onRemove}
           disabled={disabled}
-          className="absolute right-1.5 top-1.5 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white shadow-lg transition hover:bg-[#C23B32] disabled:cursor-not-allowed disabled:opacity-40"
-          title="Remove media"
+          className="absolute right-1.5 top-1.5 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-[#C23B32] text-white shadow-lg transition hover:bg-[#A62F27] disabled:cursor-not-allowed disabled:opacity-40"
+          title="Remove newly selected media"
           aria-label={`Remove ${file.name}`}
         >
-          <FiX size={11} />
+          <FiX size={13} />
         </button>
       </div>
 
       <div className="flex min-w-0 items-center justify-between gap-2 px-2 py-1.5">
-        <p className="min-w-0 flex-1 truncate text-[9px] font-semibold text-[#344054]" title={file.name}>
+        <p
+          className="min-w-0 flex-1 truncate text-[9px] font-semibold text-[#344054]"
+          title={file.name}
+        >
           {file.name}
         </p>
         <span className="shrink-0 text-[8px] font-medium text-[#98A2B3]">
@@ -351,70 +369,82 @@ const NewMediaPreview: React.FC<NewMediaPreviewProps> = ({
 };
 
 // =====================================================
-// MEDIA PREVIEW (EXISTING)
+// EXISTING MEDIA PREVIEW
+// Each existing image/banner/video gets its own delete button.
+// The media ID is passed to DELETE /contents/content-media/{id}.
 // =====================================================
 interface ExistingMediaPreviewProps {
-  image: ExistingImage;
-  index: number;
-  blockIndex: number;
+  media: ExistingImage;
   canDelete: boolean;
+  deleting?: boolean;
   onRemove: () => void;
 }
 
 const ExistingMediaPreview: React.FC<ExistingMediaPreviewProps> = ({
-  image,
-  index,
-  blockIndex,
+  media,
   canDelete,
+  deleting = false,
   onRemove,
 }) => {
-  const video = isExistingVideo(image);
+  const video = isExistingVideo(media);
+  const hasMediaId = media.id !== undefined && media.id !== null;
 
   return (
-    <div className="group relative aspect-video overflow-hidden rounded-lg border border-[#DCE6F2] bg-white">
-      {video ? (
-        <video
-          src={image.url}
-          className="h-full w-full object-cover"
-          controls
-          playsInline
-          preload="metadata"
-        />
-      ) : (
-        <img
-          src={image.url}
-          alt={image.alt_text || `Block ${blockIndex + 1} media`}
-          className="h-full w-full object-cover"
-        />
-      )}
+    <div className="group relative min-w-0 overflow-hidden rounded-lg border border-[#DCE6F2] bg-white shadow-sm">
+      <div className="relative aspect-video w-full overflow-hidden bg-[#F4F8FD]">
+        {video ? (
+          <video
+            src={media.url}
+            className="h-full w-full bg-black object-contain"
+            controls
+            playsInline
+            preload="metadata"
+          />
+        ) : (
+          <img
+            src={media.url}
+            alt={media.alt_text || "Existing content media"}
+            className="h-full w-full object-cover"
+            loading="lazy"
+          />
+        )}
 
-      {image.is_primary && (
-        <span className="absolute bottom-1.5 left-1.5 rounded-full bg-black/60 px-1.5 py-0.5 text-[7px] font-bold text-white">
-          Primary
+        <span className="absolute left-1.5 top-1.5 flex items-center gap-1 rounded-full bg-[#2D6FE8]/95 px-2 py-1 text-[8px] font-bold uppercase text-white shadow-sm">
+          {video ? <FiVideo size={9} /> : null}
+          {video ? "Video" : "Existing"}
         </span>
-      )}
 
-      <span className="absolute left-1.5 top-1.5 flex items-center gap-1 rounded-full bg-[#2D6FE8]/90 px-1.5 py-0.5 text-[7px] font-bold uppercase text-white">
-        {video ? <FiVideo size={8} /> : null}
-        {video ? "Video" : "Existing"}
-      </span>
+        {canDelete && hasMediaId && (
+          <button
+            type="button"
+            onClick={onRemove}
+            disabled={deleting}
+            className="absolute right-1.5 top-1.5 z-20 flex h-6 w-6 items-center justify-center rounded-full border border-white/70 bg-black text-white shadow-lg transition hover:scale-105 hover:bg-neutral-800 disabled:cursor-wait disabled:opacity-70"
+            title={`Delete ${video ? "video" : "image/banner"} (ID: ${media.id})`}
+            aria-label={`Delete media ${media.id}`}
+          >
+            {deleting ? (
+              <FiRefreshCw size={13} className="animate-spin" />
+            ) : (
+              <FiX size={16} strokeWidth={1} />
+            )}
+          </button>
+        )}
 
-      {canDelete && (
-        <button
-          type="button"
-          onClick={onRemove}
-          className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/65 text-white shadow-lg transition hover:bg-[#C23B32]"
-          title="Remove media"
-        >
-          <FiX size={11} />
-        </button>
-      )}
+        {media.is_primary && (
+          <span className="absolute bottom-1.5 left-1.5 rounded-full bg-black/65 px-2 py-1 text-[8px] font-bold text-white">
+            Primary
+          </span>
+        )}
+      </div>
+
+
     </div>
   );
 };
 
 // =====================================================
-// BLOCK EDITOR (compact)
+// BLOCK EDITOR
 // =====================================================
 interface BlockEditorProps {
   block: FormBlock;
@@ -426,6 +456,7 @@ interface BlockEditorProps {
   onRemoveExistingVideo: (blockIndex: number, videoIndex: number) => void;
   canRemove: boolean;
   canDeleteMedia: boolean;
+  deletingMediaIds: Set<number>;
   disabled?: boolean;
 }
 
@@ -439,6 +470,7 @@ const BlockEditor: React.FC<BlockEditorProps> = ({
   onRemoveExistingVideo,
   canRemove,
   canDeleteMedia,
+  deletingMediaIds,
   disabled = false,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -449,15 +481,12 @@ const BlockEditor: React.FC<BlockEditorProps> = ({
 
   return (
     <div className="rounded-xl border border-[#DCE6F2] bg-white p-3.5">
-      {/* HEADER */}
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#EAF3FF] text-[#2D6FE8]">
             <FiList size={13} />
           </div>
-          <h4 className="text-xs font-bold text-[#111827]">
-            Block {index + 1}
-          </h4>
+          <h4 className="text-xs font-bold text-[#111827]">Block {index + 1}</h4>
         </div>
 
         {canRemove && (
@@ -465,7 +494,7 @@ const BlockEditor: React.FC<BlockEditorProps> = ({
             type="button"
             onClick={() => onRemove(index)}
             disabled={disabled}
-            className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#C23B32]/20 bg-[#FEF2F2] text-[#C23B32] transition hover:bg-[#C23B32] hover:text-white"
+            className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#C23B32]/20 bg-[#FEF2F2] text-[#C23B32] transition hover:bg-[#C23B32] hover:text-white disabled:opacity-50"
             title="Remove block"
           >
             <FiTrash2 size={12} />
@@ -474,7 +503,6 @@ const BlockEditor: React.FC<BlockEditorProps> = ({
       </div>
 
       <div className="space-y-3">
-        {/* HEADING */}
         <div>
           <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">
             Heading
@@ -482,29 +510,29 @@ const BlockEditor: React.FC<BlockEditorProps> = ({
           <input
             type="text"
             value={block.heading}
-            onChange={(e) => onChange(index, "heading", e.target.value)}
+            disabled={disabled}
+            onChange={(event) => onChange(index, "heading", event.target.value)}
             placeholder="<h1>Your heading</h1>"
-            className="h-9 w-full rounded-lg border border-[#DCE6F2] bg-white px-3 text-xs text-[#111827] outline-none transition placeholder:text-[#9CA3AF] focus:border-[#2D6FE8] focus:ring-1 focus:ring-[#2D6FE8]/20"
+            className="h-9 w-full rounded-lg border border-[#DCE6F2] bg-white px-3 text-xs text-[#111827] outline-none transition placeholder:text-[#9CA3AF] focus:border-[#2D6FE8] focus:ring-1 focus:ring-[#2D6FE8]/20 disabled:bg-[#F8FAFC]"
           />
         </div>
 
-        {/* SHORT DESCRIPTION */}
         <div>
           <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">
             Short Description
           </label>
           <textarea
             value={block.short_description}
-            onChange={(e) =>
-              onChange(index, "short_description", e.target.value)
+            disabled={disabled}
+            onChange={(event) =>
+              onChange(index, "short_description", event.target.value)
             }
             rows={2}
             placeholder="<p>Short description...</p>"
-            className="w-full resize-none rounded-lg border border-[#DCE6F2] bg-white px-3 py-2 text-xs leading-5 text-[#111827] outline-none transition placeholder:text-[#9CA3AF] focus:border-[#2D6FE8] focus:ring-1 focus:ring-[#2D6FE8]/20"
+            className="w-full resize-none rounded-lg border border-[#DCE6F2] bg-white px-3 py-2 text-xs leading-5 text-[#111827] outline-none transition placeholder:text-[#9CA3AF] focus:border-[#2D6FE8] focus:ring-1 focus:ring-[#2D6FE8]/20 disabled:bg-[#F8FAFC]"
           />
         </div>
 
-        {/* DESCRIPTION */}
         <div>
           <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">
             Description
@@ -513,6 +541,7 @@ const BlockEditor: React.FC<BlockEditorProps> = ({
             <ReactQuill
               theme="snow"
               value={block.description}
+              readOnly={disabled}
               onChange={(value) => onChange(index, "description", value)}
               modules={SK_EDITOR_MODULES}
               formats={SK_EDITOR_FORMATS}
@@ -521,7 +550,6 @@ const BlockEditor: React.FC<BlockEditorProps> = ({
           </div>
         </div>
 
-        {/* MEDIA */}
         <div>
           <div className="mb-1 flex items-center justify-between">
             <label className="block text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">
@@ -539,17 +567,15 @@ const BlockEditor: React.FC<BlockEditorProps> = ({
             multiple
             disabled={disabled}
             className="hidden"
-            onChange={(e) => {
-              const selectedFiles = Array.from(e.target.files || []);
-              e.target.value = "";
+            onChange={(event) => {
+              const selectedFiles = Array.from(event.target.files || []);
+              event.target.value = "";
               if (!selectedFiles.length) return;
 
               const validFiles = selectedFiles.filter(isSupportedMediaFile);
-
               if (validFiles.length !== selectedFiles.length) {
                 toast.error("Please select valid image or video files only.");
               }
-
               if (!validFiles.length) return;
 
               const existingKeys = new Set(
@@ -583,50 +609,52 @@ const BlockEditor: React.FC<BlockEditorProps> = ({
             Choose images / videos
           </button>
 
-          {/* EXISTING MEDIA */}
           {(block.existingImages.length > 0 ||
             block.existingVideos.length > 0) && (
-            <div className="mt-3">
-              <p className="mb-1.5 text-[10px] font-semibold uppercase text-[#6B7280]">
-                Existing
-              </p>
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                {block.existingImages.map((image, imageIndex) => (
-                  <ExistingMediaPreview
-                    key={image.id ?? `${index}-img-${imageIndex}`}
-                    image={image}
-                    index={imageIndex}
-                    blockIndex={index}
-                    canDelete={canDeleteMedia && !disabled}
-                    onRemove={() => onRemoveExistingImage(index, imageIndex)}
-                  />
-                ))}
-
-                {block.existingVideos.map((video, videoIndex) => (
-                  <ExistingMediaPreview
-                    key={video.id ?? `${index}-vid-${videoIndex}`}
-                    image={{
-                      id: video.id,
-                      url: video.url,
-                      media_type: "video/mp4",
-                    }}
-                    index={videoIndex}
-                    blockIndex={index}
-                    canDelete={canDeleteMedia && !disabled}
-                    onRemove={() => onRemoveExistingVideo(index, videoIndex)}
-                  />
-                ))}
-              </div>
-
-              {!canDeleteMedia && (
-                <p className="mt-2 text-[10px] text-[#6B7280]">
-                  You do not have permission to remove existing media.
+              <div className="mt-3">
+                <p className="mb-1.5 text-[10px] font-semibold uppercase text-[#6B7280]">
+                  Existing media
                 </p>
-              )}
-            </div>
-          )}
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {block.existingImages.map((image, imageIndex) => (
+                    <ExistingMediaPreview
+                      key={image.id ?? `${index}-img-${imageIndex}`}
+                      media={image}
+                      canDelete={canDeleteMedia && !disabled}
+                      deleting={
+                        image.id != null && deletingMediaIds.has(image.id)
+                      }
+                      onRemove={() => onRemoveExistingImage(index, imageIndex)}
+                    />
+                  ))}
 
-          {/* NEW MEDIA */}
+                  {block.existingVideos.map((video, videoIndex) => (
+                    <ExistingMediaPreview
+                      key={video.id ?? `${index}-vid-${videoIndex}`}
+                      media={{
+                        id: video.id,
+                        url: video.url,
+                        alt_text: video.alt_text,
+                        is_primary: video.is_primary,
+                        media_type: "video/mp4",
+                      }}
+                      canDelete={canDeleteMedia && !disabled}
+                      deleting={
+                        video.id != null && deletingMediaIds.has(video.id)
+                      }
+                      onRemove={() => onRemoveExistingVideo(index, videoIndex)}
+                    />
+                  ))}
+                </div>
+
+                {!canDeleteMedia && (
+                  <p className="mt-2 text-[10px] text-[#6B7280]">
+                    You do not have permission to remove existing media.
+                  </p>
+                )}
+              </div>
+            )}
+
           {block.imageFiles.length > 0 && (
             <div className="mt-3">
               <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
@@ -637,7 +665,7 @@ const BlockEditor: React.FC<BlockEditorProps> = ({
                   Upload starts when you save the page
                 </p>
               </div>
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {block.imageFiles.map((file, fileIndex) => (
                   <NewMediaPreview
                     key={`${file.name}-${file.lastModified}-${fileIndex}`}
@@ -687,13 +715,11 @@ const ViewPageModal: React.FC<ViewPageModalProps> = ({
       <div className="w-full max-w-[1000px] overflow-hidden rounded-[22px] border border-[#DCE6F2] bg-white font-poppins shadow-2xl">
         <div className="h-[3px] w-full bg-gradient-to-r from-[#4F8FF7] via-[#2D6FE8] to-[#2D6FE8]" />
 
-        {/* HEADER */}
         <div className="flex items-start justify-between gap-4 border-b border-[#DCE6F2] px-5 py-5 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-sm font-bold text-white">
               {initials(page.title)}
             </div>
-
             <div className="min-w-0">
               <h2 className="truncate text-[20px] font-bold text-[#111827]">
                 {page.title}
@@ -708,6 +734,7 @@ const ViewPageModal: React.FC<ViewPageModalProps> = ({
             type="button"
             onClick={onClose}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F4F8FD] text-[#2D6FE8] transition hover:bg-[#EAF3FF]"
+            aria-label="Close view page"
           >
             <FiX size={18} />
           </button>
@@ -715,7 +742,6 @@ const ViewPageModal: React.FC<ViewPageModalProps> = ({
 
         <div className="max-h-[78vh] overflow-y-auto">
           <div className="grid grid-cols-1 xl:grid-cols-[240px_1fr]">
-            {/* VERSION SIDEBAR */}
             <aside className="border-b border-[#DCE6F2] bg-[#F8FBFF] p-4 xl:border-b-0 xl:border-r">
               <div className="mb-3">
                 <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6B7280]">
@@ -740,17 +766,14 @@ const ViewPageModal: React.FC<ViewPageModalProps> = ({
                         key={version.id}
                         type="button"
                         onClick={() => setActiveVersionId(version.id)}
-                        className={`w-full rounded-xl border p-3 text-left transition ${
-                          selected
+                        className={`w-full rounded-xl border p-3 text-left transition ${selected
                             ? "border-[#2D6FE8]/30 bg-white shadow-sm"
                             : "border-[#DCE6F2] bg-transparent hover:bg-white"
-                        }`}
+                          }`}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold text-[#111827]">
-                            v{version.version}
-                          </span>
-                        </div>
+                        <span className="text-xs font-bold text-[#111827]">
+                          v{version.version}
+                        </span>
                         <p className="mt-2 flex items-center gap-1 text-[10px] text-[#6B7280]">
                           <FiClock size={10} />
                           {formatDate(version.created_at)}
@@ -761,7 +784,6 @@ const ViewPageModal: React.FC<ViewPageModalProps> = ({
               </div>
             </aside>
 
-            {/* CONTENT */}
             <div className="p-5 sm:p-6">
               <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -772,7 +794,6 @@ const ViewPageModal: React.FC<ViewPageModalProps> = ({
                     Updated {formatDate(activePage.updated_at)}
                   </p>
                 </div>
-
                 <span className="rounded-lg bg-[#EAF3FF] px-3 py-2 text-[10px] font-bold text-[#2D6FE8]">
                   {activePage.blocks.length} block
                   {activePage.blocks.length !== 1 ? "s" : ""}
@@ -793,11 +814,9 @@ const ViewPageModal: React.FC<ViewPageModalProps> = ({
                       key={block.id ?? index}
                       className="rounded-[18px] border border-[#DCE6F2] bg-[#F8FBFF] p-4 sm:p-5"
                     >
-                      <div className="mb-4">
-                        <p className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
-                          Block {index + 1}
-                        </p>
-                      </div>
+                      <p className="mb-4 text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
+                        Block {index + 1}
+                      </p>
 
                       {block.heading && (
                         <div className="mb-4">
@@ -832,82 +851,79 @@ const ViewPageModal: React.FC<ViewPageModalProps> = ({
                           </p>
                           <div
                             className="sk-answer-preview prose prose-sm max-w-none text-[#6B7280]"
-                            dangerouslySetInnerHTML={{ __html: block.description }}
+                            dangerouslySetInnerHTML={{
+                              __html: block.description,
+                            }}
                           />
                         </div>
                       )}
 
                       {((block.images && block.images.length > 0) ||
                         (block.videos && block.videos.length > 0)) && (
-                        <div>
-                          <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
-                            Media
-                          </p>
+                          <div>
+                            <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
+                              Media
+                            </p>
+                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                              {block.images?.map((image, imageIndex) => {
+                                const video = isExistingVideo(image);
+                                return (
+                                  <div
+                                    key={image.id ?? `img-${imageIndex}`}
+                                    className="group relative aspect-video overflow-hidden rounded-xl border border-[#DCE6F2] bg-white"
+                                  >
+                                    {video ? (
+                                      <video
+                                        src={image.url}
+                                        className="h-full w-full object-cover"
+                                        controls
+                                        playsInline
+                                        preload="metadata"
+                                      />
+                                    ) : (
+                                      <img
+                                        src={image.url}
+                                        alt={
+                                          image.alt_text ||
+                                          `Block ${index + 1} media`
+                                        }
+                                        className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                                      />
+                                    )}
+                                    {image.is_primary && (
+                                      <span className="absolute left-2 top-2 rounded-full bg-black/55 px-2 py-1 text-[8px] font-bold text-white">
+                                        Primary
+                                      </span>
+                                    )}
+                                    {video && (
+                                      <span className="absolute right-2 top-2 flex items-center gap-1 rounded-full bg-[#2D6FE8]/90 px-2 py-1 text-[8px] font-bold text-white">
+                                        <FiVideo size={9} /> Video
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })}
 
-                          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                            {block.images?.map((image, imageIndex) => {
-                              const video = isExistingVideo(image);
-                              return (
+                              {block.videos?.map((video, videoIndex) => (
                                 <div
-                                  key={image.id ?? `img-${imageIndex}`}
+                                  key={video.id ?? `vid-${videoIndex}`}
                                   className="group relative aspect-video overflow-hidden rounded-xl border border-[#DCE6F2] bg-white"
                                 >
-                                  {video ? (
-                                    <video
-                                      src={image.url}
-                                      className="h-full w-full object-cover"
-                                      controls
-                                      playsInline
-                                      preload="metadata"
-                                    />
-                                  ) : (
-                                    <img
-                                      src={image.url}
-                                      alt={
-                                        image.alt_text ||
-                                        `Block ${index + 1} media`
-                                      }
-                                      className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                                    />
-                                  )}
-
-                                  {image.is_primary && (
-                                    <span className="absolute left-2 top-2 rounded-full bg-black/55 px-2 py-1 text-[8px] font-bold text-white">
-                                      Primary
-                                    </span>
-                                  )}
-
-                                  {video && (
-                                    <span className="absolute right-2 top-2 flex items-center gap-1 rounded-full bg-[#2D6FE8]/90 px-2 py-1 text-[8px] font-bold text-white">
-                                      <FiVideo size={9} />
-                                      Video
-                                    </span>
-                                  )}
+                                  <video
+                                    src={video.url}
+                                    className="h-full w-full object-cover"
+                                    controls
+                                    playsInline
+                                    preload="metadata"
+                                  />
+                                  <span className="absolute right-2 top-2 flex items-center gap-1 rounded-full bg-[#2D6FE8]/90 px-2 py-1 text-[8px] font-bold text-white">
+                                    <FiVideo size={9} /> Video
+                                  </span>
                                 </div>
-                              );
-                            })}
-
-                            {block.videos?.map((video, videoIndex) => (
-                              <div
-                                key={video.id ?? `vid-${videoIndex}`}
-                                className="group relative aspect-video overflow-hidden rounded-xl border border-[#DCE6F2] bg-white"
-                              >
-                                <video
-                                  src={video.url}
-                                  className="h-full w-full object-cover"
-                                  controls
-                                  playsInline
-                                  preload="metadata"
-                                />
-                                <span className="absolute right-2 top-2 flex items-center gap-1 rounded-full bg-[#2D6FE8]/90 px-2 py-1 text-[8px] font-bold text-white">
-                                  <FiVideo size={9} />
-                                  Video
-                                </span>
-                              </div>
-                            ))}
+                              ))}
+                            </div>
                           </div>
-                        </div>
-                      )}
+                        )}
                     </div>
                   ))
                 )}
@@ -916,7 +932,7 @@ const ViewPageModal: React.FC<ViewPageModalProps> = ({
           </div>
         </div>
 
-        <div className="flex justify-end border-t border-[#DCE6F2] bg-[#F8FBFF] px-5  py-3.5 sm:px-6">
+        <div className="flex justify-end border-t border-[#DCE6F2] bg-[#F8FBFF] px-5 py-3.5 sm:px-6">
           <button
             type="button"
             onClick={onClose}
@@ -931,7 +947,7 @@ const ViewPageModal: React.FC<ViewPageModalProps> = ({
 };
 
 // =====================================================
-// PAGE FORM MODAL (compact form-type UI) — EDIT ONLY
+// PAGE FORM MODAL — EDIT PAGE
 // =====================================================
 interface PageFormModalProps {
   open: boolean;
@@ -954,22 +970,24 @@ const PageFormModal: React.FC<PageFormModalProps> = ({
 }) => {
   const [title, setTitle] = useState("");
   const [blocks, setBlocks] = useState<FormBlock[]>([]);
+  const [deletingMediaIds, setDeletingMediaIds] = useState<Set<number>>(
+    () => new Set(),
+  );
 
   useEffect(() => {
     if (!open) return;
 
+    setDeletingMediaIds(new Set());
+
     if (page) {
       setTitle(page.title || "");
-
       const mappedBlocks = (page.blocks || []).map(
         (block): FormBlock => ({
           id: block.id,
           sort_order: block.sort_order,
-
           heading: block.heading || "",
           short_description: block.short_description || "",
           description: block.description || "",
-
           existingImages: (block.images || []).map((image) => ({
             id: image.id,
             url: image.url,
@@ -979,12 +997,13 @@ const PageFormModal: React.FC<PageFormModalProps> = ({
             mime_type: (image as any).mime_type || null,
             type: (image as any).type || null,
           })),
-
           existingVideos: (block.videos || []).map((video) => ({
             id: video.id,
             url: video.url,
+            alt_text: video.alt_text,
+            thumbnail: video.thumbnail,
+            is_primary: video.is_primary,
           })),
-
           imageFiles: [],
         }),
       );
@@ -993,15 +1012,15 @@ const PageFormModal: React.FC<PageFormModalProps> = ({
         mappedBlocks.length > 0
           ? mappedBlocks
           : [
-              {
-                heading: "",
-                short_description: "",
-                description: "",
-                imageFiles: [],
-                existingImages: [],
-                existingVideos: [],
-              },
-            ],
+            {
+              heading: "",
+              short_description: "",
+              description: "",
+              imageFiles: [],
+              existingImages: [],
+              existingVideos: [],
+            },
+          ],
       );
     } else {
       setTitle("");
@@ -1064,131 +1083,108 @@ const PageFormModal: React.FC<PageFormModalProps> = ({
     );
   };
 
-  const removeExistingImage = async (
+  // ---------------------------------------------------
+  // DELETE EXISTING MEDIA
+  // Sends the actual image/video ID from the GET response.
+  // Example: DELETE /contents/content-media/206
+  // ---------------------------------------------------
+  const deleteExistingMedia = async (
     blockIndex: number,
-    imageIndex: number,
+    mediaIndex: number,
+    mediaType: "image" | "video",
   ) => {
     if (loading) return;
+
     if (!canDeleteMedia) {
       toast.error("You do not have permission to remove media.");
       return;
     }
 
     const block = blocks[blockIndex];
-    const image = block?.existingImages?.[imageIndex];
+    const media =
+      mediaType === "image"
+        ? block?.existingImages?.[mediaIndex]
+        : block?.existingVideos?.[mediaIndex];
 
-    if (!image) {
+    if (!media) {
       toast.error("Media not found.");
       return;
     }
 
-    if (!image.id) {
-      setBlocks((previous) =>
-        previous.map((currentBlock, currentIndex) => {
-          if (currentIndex !== blockIndex) return currentBlock;
-          return {
-            ...currentBlock,
-            existingImages: currentBlock.existingImages.filter(
-              (_, currentImageIndex) => currentImageIndex !== imageIndex,
-            ),
-          };
-        }),
-      );
+    const mediaId = media.id;
+    if (mediaId === undefined || mediaId === null) {
+      toast.error("Media ID is missing. This media cannot be deleted.");
       return;
     }
 
-    try {
-      const response = await contentsApi.deleteMedia(image.id);
+    if (deletingMediaIds.has(mediaId)) return;
 
-      if (response.data?.success) {
-        setBlocks((previous) =>
-          previous.map((currentBlock, currentIndex) => {
-            if (currentIndex !== blockIndex) return currentBlock;
+    setDeletingMediaIds((previous) => {
+      const next = new Set(previous);
+      next.add(mediaId);
+      return next;
+    });
+
+    try {
+      // Important: pass image.id / video.id, not block.id or page.id.
+      const response = await contentsApi.deleteMedia(mediaId);
+
+      if (response.data?.success === false) {
+        toast.error(response.data?.message || "Unable to delete media.");
+        return;
+      }
+
+      setBlocks((previous) =>
+        previous.map((currentBlock, currentIndex) => {
+          if (currentIndex !== blockIndex) return currentBlock;
+
+          if (mediaType === "image") {
             return {
               ...currentBlock,
               existingImages: currentBlock.existingImages.filter(
-                (_, currentImageIndex) => currentImageIndex !== imageIndex,
+                (image) => image.id !== mediaId,
               ),
             };
-          }),
-        );
+          }
 
-        toast.success(
-          response.data?.message || "Media deleted successfully.",
-        );
-      } else {
-        toast.error(response.data?.message || "Unable to delete media.");
-      }
-    } catch (error: any) {
-      console.error("Delete media error:", error);
-      toast.error(
-        error?.response?.data?.message || "Unable to delete media.",
-      );
-    }
-  };
-
-  const removeExistingVideo = async (
-    blockIndex: number,
-    videoIndex: number,
-  ) => {
-    if (loading) return;
-    if (!canDeleteMedia) {
-      toast.error("You do not have permission to remove media.");
-      return;
-    }
-
-    const block = blocks[blockIndex];
-    const video = block?.existingVideos?.[videoIndex];
-
-    if (!video) {
-      toast.error("Video not found.");
-      return;
-    }
-
-    if (!video.id) {
-      setBlocks((previous) =>
-        previous.map((currentBlock, currentIndex) => {
-          if (currentIndex !== blockIndex) return currentBlock;
           return {
             ...currentBlock,
             existingVideos: currentBlock.existingVideos.filter(
-              (_, currentVideoIndex) => currentVideoIndex !== videoIndex,
+              (video) => video.id !== mediaId,
             ),
           };
         }),
       );
-      return;
-    }
 
-    try {
-      const response = await contentsApi.deleteMedia(video.id);
-
-      if (response.data?.success) {
-        setBlocks((previous) =>
-          previous.map((currentBlock, currentIndex) => {
-            if (currentIndex !== blockIndex) return currentBlock;
-            return {
-              ...currentBlock,
-              existingVideos: currentBlock.existingVideos.filter(
-                (_, currentVideoIndex) => currentVideoIndex !== videoIndex,
-              ),
-            };
-          }),
-        );
-
-        toast.success(
-          response.data?.message || "Video deleted successfully.",
-        );
-      } else {
-        toast.error(response.data?.message || "Unable to delete video.");
-      }
-    } catch (error: any) {
-      console.error("Delete video error:", error);
-      toast.error(
-        error?.response?.data?.message || "Unable to delete video.",
+      toast.success(
+        response.data?.message ||
+        `${mediaType === "video" ? "Video" : "Image / banner"} deleted successfully.`,
       );
+    } catch (error: any) {
+      console.error("Delete content media error:", {
+        mediaId,
+        mediaType,
+        error,
+      });
+      toast.error(
+        error?.response?.data?.message ||
+        error?.message ||
+        "Unable to delete media.",
+      );
+    } finally {
+      setDeletingMediaIds((previous) => {
+        const next = new Set(previous);
+        next.delete(mediaId);
+        return next;
+      });
     }
   };
+
+  const removeExistingImage = (blockIndex: number, imageIndex: number) =>
+    deleteExistingMedia(blockIndex, imageIndex, "image");
+
+  const removeExistingVideo = (blockIndex: number, videoIndex: number) =>
+    deleteExistingMedia(blockIndex, videoIndex, "video");
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -1205,30 +1201,28 @@ const PageFormModal: React.FC<PageFormModalProps> = ({
 
     const payload: ContentPayload = {
       title: title.trim(),
-
       status: page?.status ? page.status : "published",
-
       blocks: blocks.map((block, blockIndex) => ({
         ...(block.id !== undefined && block.id !== null
           ? { id: block.id }
           : {}),
-
         heading: block.heading,
         short_description: block.short_description,
         description: block.description,
-
         sort_order: block.sort_order ?? blockIndex + 1,
-
         imageFiles: block.imageFiles,
-
+        // Keep the IDs of every existing image/banner that remains.
         existingImages: block.existingImages.map((image) => ({
           id: image.id,
           alt_text: image.alt_text,
           is_primary: image.is_primary,
         })),
-
+        // Keep the IDs of every existing video that remains.
         existingVideos: block.existingVideos.map((video) => ({
           id: video.id,
+          alt_text: video.alt_text,
+          thumbnail: video.thumbnail,
+          is_primary: video.is_primary,
         })),
       })),
     };
@@ -1242,15 +1236,13 @@ const PageFormModal: React.FC<PageFormModalProps> = ({
     <GlobalModal
       isOpen={open}
       onClose={() => {
-        if (!loading) onClose();
+        if (!loading && deletingMediaIds.size === 0) onClose();
       }}
-      closeOnOverlayClick={!loading}
+      closeOnOverlayClick={!loading && deletingMediaIds.size === 0}
     >
       <div className="flex max-h-[88vh] w-full max-w-[720px] flex-col overflow-hidden rounded-2xl border border-[#DCE6F2] bg-white font-poppins shadow-2xl">
-        {/* TOP BAR */}
         <div className="h-[3px] w-full shrink-0 bg-gradient-to-r from-[#4F8FF7] to-[#2D6FE8]" />
 
-        {/* HEADER */}
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#DCE6F2] bg-white px-5 py-3.5">
           <div className="flex min-w-0 items-center gap-2.5">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EAF3FF] text-[#2D6FE8]">
@@ -1271,21 +1263,16 @@ const PageFormModal: React.FC<PageFormModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            disabled={loading}
+            disabled={loading || deletingMediaIds.size > 0}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F4F8FD] text-[#6B7280] transition hover:bg-[#EAF3FF] hover:text-[#2D6FE8] disabled:opacity-50"
+            aria-label="Close edit page"
           >
             <FiX size={16} />
           </button>
         </div>
 
-        {/* FORM */}
-        <form
-          onSubmit={handleSubmit}
-          className="flex min-h-0 flex-1 flex-col"
-        >
-          {/* SCROLLABLE BODY */}
-          <div className="min-h-0 flex-1 overflow-y-auto bg-[#F8FBFF] px-5  py-3.5">
-            {/* PAGE TITLE */}
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto bg-[#F8FBFF] px-5 py-3.5">
             <div className="mb-4">
               <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">
                 Page Title <span className="text-[#C23B32]">*</span>
@@ -1293,13 +1280,13 @@ const PageFormModal: React.FC<PageFormModalProps> = ({
               <input
                 type="text"
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                disabled={loading}
+                onChange={(event) => setTitle(event.target.value)}
                 placeholder="e.g. Home"
-                className="h-9 w-full rounded-lg border border-[#DCE6F2] bg-white px-3 text-xs text-[#111827] outline-none transition placeholder:text-[#9CA3AF] focus:border-[#2D6FE8] focus:ring-1 focus:ring-[#2D6FE8]/20"
+                className="h-9 w-full rounded-lg border border-[#DCE6F2] bg-white px-3 text-xs text-[#111827] outline-none transition placeholder:text-[#9CA3AF] focus:border-[#2D6FE8] focus:ring-1 focus:ring-[#2D6FE8]/20 disabled:bg-[#F8FAFC]"
               />
             </div>
 
-            {/* BLOCKS HEADER */}
             <div className="mb-2 flex items-center justify-between">
               <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">
                 Content Blocks ({blocks.length})
@@ -1308,17 +1295,16 @@ const PageFormModal: React.FC<PageFormModalProps> = ({
                 type="button"
                 onClick={addBlock}
                 disabled={loading}
-                className="flex h-7 items-center gap-1 rounded-lg border border-[#2D6FE8]/20 bg-[#EAF3FF] px-2.5 text-[10px] font-bold text-[#2D6FE8] transition hover:bg-[#2D6FE8] hover:text-white"
+                className="flex h-7 items-center gap-1 rounded-lg border border-[#2D6FE8]/20 bg-[#EAF3FF] px-2.5 text-[10px] font-bold text-[#2D6FE8] transition hover:bg-[#2D6FE8] hover:text-white disabled:opacity-50"
               >
                 + Add Block
               </button>
             </div>
 
-            {/* BLOCKS */}
             <div className="space-y-3">
               {blocks.map((block, index) => (
                 <BlockEditor
-                  key={`block-${index}`}
+                  key={`block-${block.id ?? index}`}
                   block={block}
                   index={index}
                   onChange={updateBlock}
@@ -1328,19 +1314,22 @@ const PageFormModal: React.FC<PageFormModalProps> = ({
                   onRemoveExistingVideo={removeExistingVideo}
                   canRemove={blocks.length > 1}
                   canDeleteMedia={canDeleteMedia}
+                  deletingMediaIds={deletingMediaIds}
                   disabled={loading}
                 />
               ))}
             </div>
           </div>
 
-          {/* UPLOAD PROGRESS */}
           {uploadProgress && (
             <div className="shrink-0 border-t border-[#DCE6F2] bg-white px-5 pt-3">
               <div className="mb-2 flex items-center justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-2">
                   {uploadProgress.status === "uploading" ? (
-                    <FiRefreshCw size={13} className="shrink-0 animate-spin text-[#2D6FE8]" />
+                    <FiRefreshCw
+                      size={13}
+                      className="shrink-0 animate-spin text-[#2D6FE8]"
+                    />
                   ) : uploadProgress.status === "complete" ? (
                     <span className="h-2 w-2 shrink-0 rounded-full bg-[#1F9D6B]" />
                   ) : (
@@ -1378,32 +1367,36 @@ const PageFormModal: React.FC<PageFormModalProps> = ({
                   <div className="sk-upload-indeterminate h-full rounded-full bg-[#2D6FE8]" />
                 ) : (
                   <div
-                    className={`h-full rounded-full transition-[width] duration-200 ${
-                      uploadProgress.status === "complete"
+                    className={`h-full rounded-full transition-[width] duration-200 ${uploadProgress.status === "complete"
                         ? "bg-[#1F9D6B]"
                         : uploadProgress.status === "error"
                           ? "bg-[#C23B32]"
                           : "bg-[#2D6FE8]"
-                    }`}
-                    style={{ width: `${Math.max(0, Math.min(100, uploadProgress.percent))}%` }}
+                      }`}
+                    style={{
+                      width: `${Math.max(
+                        0,
+                        Math.min(100, uploadProgress.percent),
+                      )}%`,
+                    }}
                   />
                 )}
               </div>
 
               {uploadProgress.total && uploadProgress.total > 0 && (
                 <p className="mt-1 text-right text-[9px] text-[#98A2B3]">
-                  {formatFileSize(uploadProgress.loaded || 0)} of {formatFileSize(uploadProgress.total)}
+                  {formatFileSize(uploadProgress.loaded || 0)} of{" "}
+                  {formatFileSize(uploadProgress.total)}
                 </p>
               )}
             </div>
           )}
 
-          {/* STICKY FOOTER */}
           <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-[#DCE6F2] bg-white px-5 py-3 sm:flex-row sm:justify-end">
             <button
               type="button"
               onClick={onClose}
-              disabled={loading}
+              disabled={loading || deletingMediaIds.size > 0}
               className="h-9 rounded-lg border border-[#DCE6F2] bg-white px-4 text-xs font-bold text-[#6B7280] transition hover:bg-[#F4F8FD] disabled:opacity-50"
             >
               Cancel
@@ -1411,15 +1404,19 @@ const PageFormModal: React.FC<PageFormModalProps> = ({
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || deletingMediaIds.size > 0}
               className="flex h-9 items-center justify-center gap-2 rounded-lg bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] px-4 text-xs font-bold text-white shadow-[0_6px_14px_-6px_rgba(45,111,232,0.6)] transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {loading ? (
+              {loading || deletingMediaIds.size > 0 ? (
                 <FiRefreshCw size={13} className="animate-spin" />
               ) : (
                 <FiSave size={13} />
               )}
-              {loading ? "Saving..." : "Save Page"}
+              {deletingMediaIds.size > 0
+                ? "Deleting media..."
+                : loading
+                  ? "Saving..."
+                  : "Save Page"}
             </button>
           </div>
         </form>
@@ -1429,102 +1426,9 @@ const PageFormModal: React.FC<PageFormModalProps> = ({
 };
 
 // =====================================================
-// DELETE MODAL
-// =====================================================
-interface DeletePageModalProps {
-  open: boolean;
-  loading: boolean;
-  page: ContentPage | null;
-  onClose: () => void;
-  onConfirm: () => void;
-}
-
-const DeletePageModal: React.FC<DeletePageModalProps> = ({
-  open,
-  loading,
-  page,
-  onClose,
-  onConfirm,
-}) => {
-  if (!open || !page) return null;
-
-  return (
-    <GlobalModal
-      isOpen={open}
-      onClose={onClose}
-      closeOnOverlayClick={!loading}
-    >
-      <div className="w-full max-w-[450px] overflow-hidden rounded-[22px] border border-[#DCE6F2] bg-white font-poppins shadow-2xl">
-        <div className="h-[3px] w-full bg-gradient-to-r from-[#2D6FE8] to-[#C23B32]" />
-
-        <div className="p-5 sm:p-6">
-          <div className="flex items-start gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#FEF2F2] text-[#C23B32]">
-              <FiTrash2 size={21} />
-            </div>
-
-            <div>
-              <h2 className="text-lg font-bold text-[#111827]">Delete Page</h2>
-              <p className="mt-1 text-sm leading-6 text-[#6B7280]">
-                Are you sure you want to delete this page version?
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-5 rounded-xl border border-[#DCE6F2] bg-[#F4F8FD] p-4">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-xs font-bold text-[#2D6FE8]">
-                {initials(page.title)}
-              </div>
-
-              <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-[#111827]">
-                  {page.title}
-                </p>
-                <p className="mt-1 truncate text-[10px] text-[#6B7280]">
-                  /{page.slug} • Version {page.version}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={loading}
-              className="rounded-xl border border-[#DCE6F2] bg-white px-5 py-2.5 text-sm font-bold text-[#6B7280] transition hover:bg-[#F4F8FD] disabled:opacity-50"
-            >
-              Cancel
-            </button>
-
-            <button
-              type="button"
-              onClick={onConfirm}
-              disabled={loading}
-              className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-[#C23B32] to-[#A62F27] px-5 py-2.5 text-sm font-bold text-white shadow-[0_8px_18px_-8px_rgba(194,59,50,0.6)] transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {loading ? (
-                <FiRefreshCw size={15} className="animate-spin" />
-              ) : (
-                <FiTrash2 size={15} />
-              )}
-              {loading ? "Deleting..." : "Delete Page"}
-            </button>
-          </div>
-        </div>
-      </div>
-    </GlobalModal>
-  );
-};
-
-// =====================================================
 // MAIN PAGE
 // =====================================================
 const ContentsManagement: React.FC = () => {
-  // ===================================================
-  // PERMISSIONS
-  // ===================================================
   const {
     hasPermission,
     hasModuleAccess,
@@ -1557,12 +1461,19 @@ const ContentsManagement: React.FC = () => {
     [isSuperAdmin, hasModuleAccess, hasAnyPermission],
   );
 
-  // Note: Delete functionality removed from UI as requested
+  // Media removal is available to content editors, super admins, or users
+  // carrying an explicit media-delete permission. The API still validates it.
+  const canDeleteContentsMedia = useMemo(
+    () =>
+      isSuperAdmin ||
+      canUpdateContents ||
+      hasAnyPermission(DELETE_MEDIA_PERMISSION_KEYS),
+    [isSuperAdmin, canUpdateContents, hasAnyPermission],
+  );
 
   // ===================================================
-  // LOGO STATE (same pattern as Orders / ReturnRefund / CreditNotes / Payment)
+  // LOGO
   // ===================================================
-
   const [logoUrl, setLogoUrl] = useState<string | null>(DEFAULT_LOGO_URL);
   const [logoLoading, setLogoLoading] = useState(true);
 
@@ -1570,13 +1481,11 @@ const ContentsManagement: React.FC = () => {
   // STATE
   // ===================================================
   const [pages, setPages] = useState<ContentPage[]>([]);
-
-  // ✅ first load only — subsequent fetches don't block page
   const [initialContentsLoading, setInitialContentsLoading] = useState(true);
   const [loading, setLoading] = useState(false);
-
   const [saveLoading, setSaveLoading] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState<UploadProgressState | null>(null);
+  const [uploadProgress, setUploadProgress] =
+    useState<UploadProgressState | null>(null);
   const [search, setSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [viewOpen, setViewOpen] = useState(false);
@@ -1592,16 +1501,14 @@ const ContentsManagement: React.FC = () => {
   const hasInitialFetchRef = useRef(false);
 
   // ===================================================
-  // LOGO FETCH (same as Orders / ReturnRefund / CreditNotes / Payment)
+  // LOGO FETCH
   // ===================================================
-
   useEffect(() => {
     let cancelled = false;
 
     const fetchLogo = async () => {
       try {
         const response: any = await logoApi.getLogo();
-
         const possibleLogos: unknown[] = [
           response?.data?.data?.logo,
           response?.data?.logo,
@@ -1616,28 +1523,22 @@ const ContentsManagement: React.FC = () => {
             typeof value === "string" && /^https?:\/\//i.test(value.trim()),
         );
 
-        if (!cancelled && resolvedLogo) {
-          setLogoUrl(resolvedLogo.trim());
-        }
+        if (!cancelled && resolvedLogo) setLogoUrl(resolvedLogo.trim());
       } catch (error) {
         console.error("Logo API error:", error);
       } finally {
-        if (!cancelled) {
-          setLogoLoading(false);
-        }
+        if (!cancelled) setLogoLoading(false);
       }
     };
 
     void fetchLogo();
-
     return () => {
       cancelled = true;
     };
   }, []);
 
   // ===================================================
-  // FETCH
-  // isInitialLoad = true ONLY FOR THE FIRST LOAD
+  // FETCH CONTENTS
   // ===================================================
   const fetchContents = useCallback(
     async (force = false, isInitialLoad = false) => {
@@ -1649,7 +1550,6 @@ const ContentsManagement: React.FC = () => {
         try {
           setLoading(true);
           const response = await contentsApi.getAll();
-
           if (response.data.success) {
             setPages(response.data.data || []);
             hasInitialFetchRef.current = true;
@@ -1663,15 +1563,11 @@ const ContentsManagement: React.FC = () => {
           );
         } finally {
           setLoading(false);
-
-          if (isInitialLoad) {
-            setInitialContentsLoading(false);
-          }
+          if (isInitialLoad) setInitialContentsLoading(false);
         }
       })();
 
       fetchInFlightRef.current = request;
-
       try {
         await request;
       } finally {
@@ -1683,10 +1579,6 @@ const ContentsManagement: React.FC = () => {
     [canViewContents],
   );
 
-  // ===================================================
-  // INITIAL FETCH
-  // WAIT FOR PERMISSIONS BEFORE REQUESTING CONTENTS
-  // ===================================================
   useEffect(() => {
     if (permissionsLoading) return;
 
@@ -1699,24 +1591,17 @@ const ContentsManagement: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [permissionsLoading, canViewContents]);
 
-  // ===================================================
-  // COMBINED INITIAL LOADING
-  // ===================================================
-
   const pageLoading =
-    permissionsLoading ||
-    logoLoading ||
-    initialContentsLoading;
+    permissionsLoading || logoLoading || initialContentsLoading;
 
   // ===================================================
-  // GROUP PAGES
+  // GROUP PAGE VERSIONS
   // ===================================================
   const groupedPages = useMemo(() => {
     const map = new Map<string, PageGroup>();
 
     pages.forEach((page) => {
       const key = page.slug || page.title.trim().toLowerCase();
-
       if (!map.has(key)) {
         map.set(key, {
           slug: page.slug,
@@ -1727,7 +1612,6 @@ const ContentsManagement: React.FC = () => {
       } else {
         const group = map.get(key)!;
         group.versions.push(page);
-
         const currentVersion = versionNumber(group.latest.version);
         const incomingVersion = versionNumber(page.version);
 
@@ -1735,7 +1619,7 @@ const ContentsManagement: React.FC = () => {
           incomingVersion > currentVersion ||
           (incomingVersion === currentVersion &&
             new Date(page.updated_at).getTime() >
-              new Date(group.latest.updated_at).getTime())
+            new Date(group.latest.updated_at).getTime())
         ) {
           group.latest = page;
           group.title = page.title;
@@ -1755,7 +1639,6 @@ const ContentsManagement: React.FC = () => {
   // ===================================================
   const filteredGroups = useMemo(() => {
     const query = search.trim().toLowerCase();
-
     return groupedPages.filter((group) => {
       const page = group.latest;
       return (
@@ -1775,7 +1658,6 @@ const ContentsManagement: React.FC = () => {
     1,
     Math.ceil(filteredGroups.length / ITEMS_PER_PAGE),
   );
-
   const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
   const visibleGroups = filteredGroups.slice(
     startIndex,
@@ -1842,6 +1724,9 @@ const ContentsManagement: React.FC = () => {
     [canUpdateContents],
   );
 
+  // ===================================================
+  // SAVE PAGE
+  // ===================================================
   const handleSave = useCallback(
     async (payload: ContentPayload) => {
       if (!canUpdateContents) {
@@ -1851,7 +1736,8 @@ const ContentsManagement: React.FC = () => {
       if (saveLoading) return;
 
       const hasNewMedia = (payload.blocks || []).some(
-        (block: any) => Array.isArray(block.imageFiles) && block.imageFiles.length > 0,
+        (block) =>
+          Array.isArray(block.imageFiles) && block.imageFiles.length > 0,
       );
 
       setUploadProgress(
@@ -1862,27 +1748,26 @@ const ContentsManagement: React.FC = () => {
 
       const requestConfig = hasNewMedia
         ? {
-            onUploadProgress: (event: any) => {
-              const loaded = Number(event?.loaded || 0);
-              const total = Number(event?.total || 0);
-              const measurable = Number.isFinite(total) && total > 0;
-              const percent = measurable
-                ? Math.max(0, Math.min(99, Math.round((loaded / total) * 100)))
-                : null;
+          onUploadProgress: (event: any) => {
+            const loaded = Number(event?.loaded || 0);
+            const total = Number(event?.total || 0);
+            const measurable = Number.isFinite(total) && total > 0;
+            const percent = measurable
+              ? Math.max(0, Math.min(99, Math.round((loaded / total) * 100)))
+              : null;
 
-              setUploadProgress({
-                status: "uploading",
-                percent,
-                loaded,
-                total: measurable ? total : 0,
-              });
-            },
-          }
+            setUploadProgress({
+              status: "uploading",
+              percent,
+              loaded,
+              total: measurable ? total : 0,
+            });
+          },
+        }
         : undefined;
 
       try {
         setSaveLoading(true);
-
         if (!selectedPage) {
           toast.error("No page selected for update.");
           return;
@@ -1904,9 +1789,7 @@ const ContentsManagement: React.FC = () => {
             });
           }
 
-          toast.success(
-            response.data.message || "Page updated successfully.",
-          );
+          toast.success(response.data.message || "Page updated successfully.");
           setAddEditOpen(false);
           setSelectedPage(null);
           await fetchContents(true);
@@ -1920,9 +1803,7 @@ const ContentsManagement: React.FC = () => {
               total: previous?.total ?? 0,
             }));
           }
-          toast.error(
-            response?.data?.message || "Unable to update page.",
-          );
+          toast.error(response?.data?.message || "Unable to update page.");
         }
       } catch (error: any) {
         console.error("Save page error:", error);
@@ -1935,18 +1816,15 @@ const ContentsManagement: React.FC = () => {
           }));
         }
         toast.error(
-          error?.response?.data?.message || error?.message || "Unable to save page.",
+          error?.response?.data?.message ||
+          error?.message ||
+          "Unable to save page.",
         );
       } finally {
         setSaveLoading(false);
       }
     },
-    [
-      canUpdateContents,
-      saveLoading,
-      selectedPage,
-      fetchContents,
-    ],
+    [canUpdateContents, saveLoading, selectedPage, fetchContents],
   );
 
   const handleRefresh = useCallback(() => {
@@ -1957,16 +1835,11 @@ const ContentsManagement: React.FC = () => {
     void fetchContents(true);
   }, [canViewContents, fetchContents]);
 
-
-  if (pageLoading) {
-    return <PermissionLoadingState logoUrl={logoUrl} />;
-  }
-
+  if (pageLoading) return <PermissionLoadingState logoUrl={logoUrl} />;
   if (!canViewContents) return <AccessDeniedState />;
 
   return (
     <>
-      {/* QUILL STYLES */}
       <style>{`
         @keyframes sk-upload-indeterminate {
           0% { transform: translateX(-120%); }
@@ -1976,7 +1849,6 @@ const ContentsManagement: React.FC = () => {
           width: 28%;
           animation: sk-upload-indeterminate 1.25s ease-in-out infinite;
         }
-
         .sk-editor-wrapper .ql-toolbar.ql-snow {
           border: 1px solid #DCE6F2;
           border-bottom: none;
@@ -1985,7 +1857,6 @@ const ContentsManagement: React.FC = () => {
           background: #F4F8FD;
           padding: 4px 8px;
         }
-
         .sk-editor-wrapper .ql-container.ql-snow {
           border: 1px solid #DCE6F2;
           border-bottom-left-radius: 10px;
@@ -1994,7 +1865,6 @@ const ContentsManagement: React.FC = () => {
           font-family: inherit;
           font-size: 13px;
         }
-
         .sk-editor-wrapper .ql-editor {
           min-height: 110px;
           max-height: 220px;
@@ -2003,71 +1873,48 @@ const ContentsManagement: React.FC = () => {
           font-size: 13px;
           color: #111827;
         }
-
         .sk-editor-wrapper .ql-editor.ql-blank::before {
           color: #9CA3AF;
           font-style: normal;
           font-size: 12px;
         }
-
-        .sk-editor-wrapper .ql-snow .ql-stroke {
-          stroke: #2D6FE8;
-        }
-
-        .sk-editor-wrapper .ql-snow .ql-fill {
-          fill: #2D6FE8;
-        }
-
-        .sk-editor-wrapper .ql-snow .ql-picker {
-          color: #2D6FE8;
-        }
-
+        .sk-editor-wrapper .ql-snow .ql-stroke { stroke: #2D6FE8; }
+        .sk-editor-wrapper .ql-snow .ql-fill { fill: #2D6FE8; }
+        .sk-editor-wrapper .ql-snow .ql-picker { color: #2D6FE8; }
         .sk-editor-wrapper .ql-snow .ql-picker-options {
           background: #FFFFFF;
           border: 1px solid #DCE6F2;
           border-radius: 8px;
           box-shadow: 0 8px 20px rgba(45, 111, 232, 0.12);
         }
-
         .sk-editor-wrapper .ql-snow.ql-toolbar button:hover,
         .sk-editor-wrapper .ql-snow.ql-toolbar button.ql-active {
           background: #EAF3FF;
           border-radius: 6px;
         }
-
         .sk-editor-wrapper .ql-snow.ql-toolbar button:hover .ql-stroke,
         .sk-editor-wrapper .ql-snow.ql-toolbar button.ql-active .ql-stroke {
           stroke: #2D6FE8;
         }
-
         .sk-editor-wrapper .ql-snow .ql-tooltip {
           border-radius: 8px;
           border: 1px solid #DCE6F2;
           box-shadow: 0 8px 20px rgba(45, 111, 232, 0.12);
         }
-
         .sk-editor-wrapper .ql-editor h1,
         .sk-editor-wrapper .ql-editor h2,
-        .sk-editor-wrapper .ql-editor h3 {
-          color: #111827;
-        }
-
+        .sk-editor-wrapper .ql-editor h3 { color: #111827; }
         .sk-editor-wrapper .ql-editor ul,
-        .sk-editor-wrapper .ql-editor ol {
-          padding-left: 22px;
-        }
-
+        .sk-editor-wrapper .ql-editor ol { padding-left: 22px; }
         .sk-editor-wrapper .ql-editor blockquote {
           border-left: 3px solid #2D6FE8;
           padding-left: 12px;
           color: #6B7280;
         }
-
         .sk-editor-wrapper .ql-editor a {
           color: #2D6FE8;
           text-decoration: underline;
         }
-
         .sk-answer-preview ul,
         .sk-answer-preview ol {
           padding-left: 22px;
@@ -2109,7 +1956,6 @@ const ContentsManagement: React.FC = () => {
         animate="visible"
         className="min-h-screen bg-white p-4 font-poppins sm:p-5 lg:p-7"
       >
-        {/* HEADER */}
         <motion.div
           variants={itemVariants}
           className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center"
@@ -2123,11 +1969,9 @@ const ContentsManagement: React.FC = () => {
                 Website Content
               </span>
             </div>
-
             <h1 className="text-[20px] font-medium tracking-tight text-[#111827] sm:text-[22px]">
               Pages
             </h1>
-
             <p className="mt-0.5 text-sm text-[#111827]">
               Manage website pages, content blocks, images, videos and
               published versions from one place.
@@ -2150,12 +1994,10 @@ const ContentsManagement: React.FC = () => {
           </div>
         </motion.div>
 
-        {/* MAIN CARD */}
         <motion.div
           variants={itemVariants}
           className="relative mt-6 overflow-hidden rounded-[22px] border border-[#DCE6F2] bg-white shadow-[0_8px_30px_rgba(45,111,232,0.06)]"
         >
-          {/* TOOLBAR */}
           <div className="border-b border-[#DCE6F2] p-4 sm:p-5">
             <div className="flex flex-wrap items-center gap-3">
               <div className="relative min-w-[200px] flex-1">
@@ -2190,42 +2032,29 @@ const ContentsManagement: React.FC = () => {
               </colgroup>
               <thead>
                 <tr className="bg-[#4F8FF7]">
-                  <th className="rounded-tl-2xl px-3  py-3.5 text-left text-[10px] font-bold uppercase tracking-[0.1em] text-white">
+                  <th className="rounded-tl-2xl px-3 py-3.5 text-left text-[10px] font-bold uppercase tracking-[0.1em] text-white">
                     S.No.
                   </th>
-                  <th className="px-3  py-3.5 text-left text-[10px] font-bold uppercase tracking-[0.1em] text-white">
+                  <th className="px-3 py-3.5 text-left text-[10px] font-bold uppercase tracking-[0.1em] text-white">
                     Page
                   </th>
-                  <th className="px-3  py-3.5 text-left text-[10px] font-bold uppercase tracking-[0.1em] text-white">
+                  <th className="px-3 py-3.5 text-left text-[10px] font-bold uppercase tracking-[0.1em] text-white">
                     Slug
                   </th>
-                  <th className="px-3  py-3.5 text-center text-[10px] font-bold uppercase tracking-[0.1em] text-white">
+                  <th className="px-3 py-3.5 text-center text-[10px] font-bold uppercase tracking-[0.1em] text-white">
                     Latest Version
                   </th>
-                  <th className="px-3  py-3.5 text-center text-[10px] font-bold uppercase tracking-[0.1em] text-white">
+                  <th className="px-3 py-3.5 text-center text-[10px] font-bold uppercase tracking-[0.1em] text-white">
                     Versions
                   </th>
-                  <th className="rounded-tr-2xl px-3  py-3.5 text-center text-[10px] font-bold uppercase tracking-[0.1em] text-white">
+                  <th className="rounded-tr-2xl px-3 py-3.5 text-center text-[10px] font-bold uppercase tracking-[0.1em] text-white">
                     Actions
                   </th>
                 </tr>
               </thead>
 
               <tbody>
-                {initialContentsLoading ? (
-                  <tr>
-                    <td colSpan={6} className="px-5 py-16 text-center">
-                      <div className="flex flex-col items-center">
-                        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EAF3FF] text-[#2D6FE8]">
-                          <FiRefreshCw size={22} className="animate-spin" />
-                        </div>
-                        <p className="mt-4 text-sm font-bold text-[#111827]">
-                          Loading pages...
-                        </p>
-                      </div>
-                    </td>
-                  </tr>
-                ) : loading && pages.length === 0 ? (
+                {initialContentsLoading || (loading && pages.length === 0) ? (
                   <tr>
                     <td colSpan={6} className="px-5 py-16 text-center">
                       <div className="flex flex-col items-center">
@@ -2265,13 +2094,12 @@ const ContentsManagement: React.FC = () => {
                         transition={{ delay: index * 0.03 }}
                         className="border-b border-[#DCE6F2] bg-white transition hover:bg-[#F8FBFF]"
                       >
-                        <td className="px-3  py-3.5">
+                        <td className="px-3 py-3.5">
                           <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#EAF3FF] text-[11px] font-bold text-[#2D6FE8]">
                             {startIndex + index + 1}
                           </span>
                         </td>
-
-                        <td className="px-3  py-3.5">
+                        <td className="px-3 py-3.5">
                           <div className="flex items-center gap-2">
                             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-[10px] font-bold text-white">
                               {initials(page.title)}
@@ -2290,27 +2118,23 @@ const ContentsManagement: React.FC = () => {
                             </div>
                           </div>
                         </td>
-
-                        <td className="px-3  py-3.5">
+                        <td className="px-3 py-3.5">
                           <span className="inline-block max-w-full truncate rounded-lg bg-[#F4F8FD] px-2 py-1.5 font-mono text-[10px] font-semibold text-[#6B7280]">
                             /{page.slug}
                           </span>
                         </td>
-
-                        <td className="px-3  py-3.5 text-center">
+                        <td className="px-3 py-3.5 text-center">
                           <span className="inline-flex items-center rounded-lg border border-[#2D6FE8]/15 bg-[#EAF3FF] px-2.5 py-1 text-[10px] font-bold text-[#2D6FE8]">
                             v{page.version}
                           </span>
                         </td>
-
-                        <td className="px-3  py-3.5 text-center">
+                        <td className="px-3 py-3.5 text-center">
                           <span className="inline-flex items-center gap-1 rounded-lg bg-[#F4F8FD] px-2.5 py-1 text-[10px] font-bold text-[#6B7280]">
                             <FiList size={11} />
                             {group.versions.length}
                           </span>
                         </td>
-
-                        <td className="px-3  py-3.5">
+                        <td className="px-3 py-3.5">
                           <div className="flex items-center justify-center gap-1.5">
                             <button
                               type="button"
@@ -2320,7 +2144,6 @@ const ContentsManagement: React.FC = () => {
                             >
                               <FiEye size={14} />
                             </button>
-
                             {canUpdateContents && (
                               <button
                                 type="button"
@@ -2331,8 +2154,6 @@ const ContentsManagement: React.FC = () => {
                                 <FiEdit2 size={14} />
                               </button>
                             )}
-                            
-                            {/* DELETE ICON HAS BEEN REMOVED FROM HERE AS REQUESTED */}
                           </div>
                         </td>
                       </motion.tr>
@@ -2345,16 +2166,7 @@ const ContentsManagement: React.FC = () => {
 
           {/* MOBILE CARDS */}
           <div className="block lg:hidden">
-            {initialContentsLoading ? (
-              <div className="flex flex-col items-center px-5 py-16 text-center">
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EAF3FF] text-[#2D6FE8]">
-                  <FiRefreshCw size={22} className="animate-spin" />
-                </div>
-                <p className="mt-4 text-sm font-bold text-[#111827]">
-                  Loading pages...
-                </p>
-              </div>
-            ) : loading && pages.length === 0 ? (
+            {initialContentsLoading || (loading && pages.length === 0) ? (
               <div className="flex flex-col items-center px-5 py-16 text-center">
                 <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EAF3FF] text-[#2D6FE8]">
                   <FiRefreshCw size={22} className="animate-spin" />
@@ -2398,7 +2210,6 @@ const ContentsManagement: React.FC = () => {
                           v{page.version}
                         </p>
                       </div>
-
                       <div className="rounded-xl border border-[#DCE6F2] bg-[#F4F8FD] p-3">
                         <p className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
                           Versions
@@ -2424,7 +2235,6 @@ const ContentsManagement: React.FC = () => {
                       >
                         <FiEye size={14} />
                       </button>
-
                       {canUpdateContents && (
                         <button
                           type="button"
@@ -2435,8 +2245,6 @@ const ContentsManagement: React.FC = () => {
                           <FiEdit2 size={14} />
                         </button>
                       )}
-
-                      {/* DELETE ICON HAS BEEN REMOVED FROM HERE AS REQUESTED */}
                     </div>
                   </motion.div>
                 );
@@ -2449,24 +2257,19 @@ const ContentsManagement: React.FC = () => {
                 <p className="mt-4 text-sm font-bold text-[#111827]">
                   No pages found
                 </p>
-                <p className="mt-1 text-xs text-[#6B7280]">
-                  Try another search.
-                </p>
+                <p className="mt-1 text-xs text-[#6B7280]">Try another search.</p>
               </div>
             )}
           </div>
 
           {/* PAGINATION */}
           {!pageLoading && filteredGroups.length > 0 && (
-            <div className="border-t border-[#DCE6F2] bg-[#F8FBFF] px-4  py-3.5 sm:px-5">
+            <div className="border-t border-[#DCE6F2] bg-[#F8FBFF] px-4 py-3.5 sm:px-5">
               <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
                 <p className="text-xs text-[#6B7280]">
                   Showing{" "}
-                  <span className="font-bold text-[#111827]">
-                    {startEntry}
-                  </span>{" "}
-                  to{" "}
-                  <span className="font-bold text-[#111827]">{endEntry}</span>{" "}
+                  <span className="font-bold text-[#111827]">{startEntry}</span>{" "}
+                  to <span className="font-bold text-[#111827]">{endEntry}</span>{" "}
                   of{" "}
                   <span className="font-bold text-[#111827]">
                     {filteredGroups.length}
@@ -2477,33 +2280,34 @@ const ContentsManagement: React.FC = () => {
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => setCurrentPage((page) => page - 1)}
+                    onClick={() => setCurrentPage((pageNumber) => pageNumber - 1)}
                     disabled={currentPage === 1}
                     className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#DCE6F2] bg-white text-[#2D6FE8] transition hover:bg-[#EAF3FF] disabled:cursor-not-allowed disabled:opacity-30"
+                    aria-label="Previous page"
                   >
                     <FiChevronLeft size={17} />
                   </button>
 
-                  {paginationPages.map((page) => (
+                  {paginationPages.map((pageNumber) => (
                     <button
-                      key={page}
+                      key={pageNumber}
                       type="button"
-                      onClick={() => setCurrentPage(page)}
-                      className={`flex h-9 min-w-9 items-center justify-center rounded-lg px-3 text-xs font-bold ${
-                        currentPage === page
+                      onClick={() => setCurrentPage(pageNumber)}
+                      className={`flex h-9 min-w-9 items-center justify-center rounded-lg px-3 text-xs font-bold ${currentPage === pageNumber
                           ? "bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-white shadow-[0_6px_14px_-6px_rgba(45,111,232,0.5)]"
                           : "text-[#6B7280] hover:bg-[#EAF3FF] hover:text-[#2D6FE8]"
-                      }`}
+                        }`}
                     >
-                      {page}
+                      {pageNumber}
                     </button>
                   ))}
 
                   <button
                     type="button"
-                    onClick={() => setCurrentPage((page) => page + 1)}
+                    onClick={() => setCurrentPage((pageNumber) => pageNumber + 1)}
                     disabled={currentPage === totalPages}
                     className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#DCE6F2] bg-white text-[#2D6FE8] transition hover:bg-[#EAF3FF] disabled:cursor-not-allowed disabled:opacity-30"
+                    aria-label="Next page"
                   >
                     <FiChevronRight size={17} />
                   </button>
@@ -2516,7 +2320,6 @@ const ContentsManagement: React.FC = () => {
         <div className="h-4" />
       </motion.div>
 
-      {/* VIEW */}
       <ViewPageModal
         open={viewOpen}
         page={selectedGroup}
@@ -2526,13 +2329,13 @@ const ContentsManagement: React.FC = () => {
         }}
       />
 
-      {/* EDIT (only path now) */}
       {canUpdateContents && (
         <PageFormModal
           open={addEditOpen}
           loading={saveLoading}
           page={selectedPage}
-          canDeleteMedia={false} // Media deletion permission passed as false since delete UI removed
+          // Content editors can remove media inside a page they are allowed to edit.
+          canDeleteMedia={canDeleteContentsMedia}
           uploadProgress={uploadProgress}
           onClose={() => {
             if (!saveLoading) {
@@ -2544,8 +2347,6 @@ const ContentsManagement: React.FC = () => {
           onSubmit={handleSave}
         />
       )}
-
-      {/* Note: Delete Modals and related functions have been completely removed */}
     </>
   );
 };
