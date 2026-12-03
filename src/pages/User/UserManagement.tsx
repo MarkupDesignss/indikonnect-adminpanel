@@ -126,6 +126,18 @@ const getUserName = (user: RegisteredUser) => {
   return "Unknown User";
 };
 
+// Display a maximum of two name words on each line.
+const getNameLines = (name: string): string[] => {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+
+  for (let index = 0; index < words.length; index += 2) {
+    lines.push(words.slice(index, index + 2).join(" "));
+  }
+
+  return lines;
+};
+
 const getInitials = (user: RegisteredUser) => {
   const parts = getUserName(user).trim().split(/\s+/).filter(Boolean);
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
@@ -1493,8 +1505,8 @@ const UserManagement: React.FC = () => {
                   const kycUpdated = getKycStatusUpdatedAt(user);
                   const gstin = getUserGstin(user);
                   return <tr key={user.id} className={`border-b border-[#2D6FE8]/10 transition-all duration-300 ${highlightedUserId === user.id ? "border-l-4 border-l-[#2D6FE8] bg-[#EAF3FF]/70 shadow-inner" : "bg-white hover:bg-[#F4F8FD]"}`}>
-                    <td className="px-3 py-4"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F4F8FD] text-xs font-bold text-[#111827]">{startIndex + index + 1}</span></td>
-                    <td className="px-3 py-4"><div className="flex items-center gap-3"><div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-xs font-bold text-white">{user.profile_picture ? <img src={user.profile_picture} alt={getUserName(user)} className="h-full w-full object-cover" /> : getInitials(user)}</div><div className="min-w-0"><p className="truncate text-sm font-bold text-[#111827]">{getUserName(user)}</p></div></div></td>
+                    <td className="px-3 py-4"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F4F8FD] text-xs font-medium text-[#111827]">{startIndex + index + 1}</span></td>
+                    <td className="px-3 py-4"><div className="flex items-center gap-3"><div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-xs font-bold text-white">{user.profile_picture ? <img src={user.profile_picture} alt={getUserName(user)} className="h-full w-full object-cover" /> : getInitials(user)}</div><div className="min-w-0 max-w-[170px]"><p className="whitespace-normal break-words text-sm font-bold leading-snug text-[#111827]">{getNameLines(getUserName(user)).map((line, lineIndex) => <span key={lineIndex} className="block">{line}</span>)}</p></div></div></td>
                     <td className="px-3 py-4"><div className="max-w-[220px]"><p className="truncate text-xs font-semibold text-[#111827]">{user.email}</p><p className="mt-1 truncate text-xs text-[#6B7280]">{user.phone || "No phone"}</p></div></td>
                     <td className="px-3 py-4 text-center"><span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[10px] font-bold ${distributor ? "border-[#2D6FE8]/25 bg-[#EAF3FF] text-[#111827]" : "border-[#D6E2F0] bg-[#F2F6FA] text-[#111827]"}`}>{distributor ? <FiBriefcase size={12} /> : <FiUser size={12} />}{getAccountLabel(user.account_type)}</span></td>
                     <td className="px-3 py-4 text-center"><span title={gstin} className={`inline-flex max-w-[145px] items-center justify-center truncate rounded-lg border px-3 py-1.5 text-[10px] font-bold ${gstin === "N/A" ? "border-[#D6E2F0] bg-[#F3F4F6] text-[#6B7280]" : "border-[#2D6FE8]/25 bg-[#EAF3FF] text-[#2D6FE8]"}`}>{gstin}</span></td>
@@ -1519,7 +1531,7 @@ const UserManagement: React.FC = () => {
               const kycUpdated = getKycStatusUpdatedAt(user);
               const gstin = getUserGstin(user);
               return <div key={user.id} className={`border-b border-[#2D6FE8]/10 p-4 transition-all duration-300 ${highlightedUserId === user.id ? "border-l-4 border-l-[#2D6FE8] bg-[#EAF3FF]/70" : ""}`}>
-                <div className="flex items-start justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-xs font-bold text-white">{user.profile_picture ? <img src={user.profile_picture} alt={getUserName(user)} className="h-full w-full object-cover" /> : getInitials(user)}</div><div className="min-w-0"><p className="truncate text-sm font-bold text-[#111827]">{getUserName(user)}</p><p className="mt-1 truncate text-xs text-[#6B7280]">{user.email}</p></div></div><span className="text-[10px] font-bold text-[#6B7280]">#{startIndex + index + 1}</span></div>
+                <div className="flex items-start justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-xs font-bold text-white">{user.profile_picture ? <img src={user.profile_picture} alt={getUserName(user)} className="h-full w-full object-cover" /> : getInitials(user)}</div><div className="min-w-0"><p className="whitespace-normal break-words text-sm font-bold leading-snug text-[#111827]">{getNameLines(getUserName(user)).map((line, lineIndex) => <span key={lineIndex} className="block">{line}</span>)}</p><p className="mt-1 truncate text-xs text-[#6B7280]">{user.email}</p></div></div><span className="text-[10px] font-bold text-[#6B7280]">#{startIndex + index + 1}</span></div>
                 <div className="mt-4 grid grid-cols-2 gap-3">
                   <div className="rounded-xl border border-[#2D6FE8]/10 bg-[#F4F8FD] p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">Type</p><p className="mt-1 text-xs font-bold capitalize text-[#111827]">{user.account_type}</p></div>
                   <div className="rounded-xl border border-[#2D6FE8]/10 bg-[#F4F8FD] p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">Registered</p><p className="mt-1 truncate text-xs font-bold text-[#111827]">{formatDateOnly(registered)}</p></div>
