@@ -108,6 +108,34 @@ const itemVariants = {
 const inputClass =
   "h-11 w-full rounded-xl border border-[#DCE6F2] bg-[#F4F8FD] px-4 text-sm text-[#111827] outline-none transition placeholder:text-[#6B7280] focus:border-[#2D6FE8] focus:bg-white focus:ring-2 focus:ring-[#2D6FE8]/10 disabled:cursor-not-allowed disabled:bg-[#EAF3FF]";
 
+/**
+ * Keep the API response untouched. The form displays this response directly
+ * whenever the update endpoint rejects the request.
+ */
+const getApiResponseMessage = (payload: any): string | null => {
+  const candidates = [
+    payload?.errors?.profile_image,
+    payload?.data?.errors?.profile_image,
+    payload?.errors && Object.values(payload.errors).flat(),
+    payload?.data?.errors && Object.values(payload.data.errors).flat(),
+    payload?.message,
+    payload?.data?.message,
+  ];
+
+  for (const candidate of candidates) {
+    if (Array.isArray(candidate)) {
+      const message = candidate.find(
+        (item) => typeof item === "string" && item.trim().length > 0,
+      );
+      if (message) return message;
+    } else if (typeof candidate === "string" && candidate.trim()) {
+      return candidate;
+    }
+  }
+
+  return null;
+};
+
 // =====================================================
 // COMPONENT
 // =====================================================
@@ -119,6 +147,7 @@ const UpdateProfile: FC = () => {
 
   const [profilePicture, setProfilePicture] = useState<File | null>(null);
   const [profilePreview, setProfilePreview] = useState<string>("");
+  const [apiErrorResponse, setApiErrorResponse] = useState<any>(null);
 
   const profileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -227,18 +256,9 @@ const UpdateProfile: FC = () => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith("image/")) {
-      toast.error("Please select a valid image.");
-      e.target.value = "";
-      return;
-    }
-
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error("Image size should be less than 5MB.");
-      e.target.value = "";
-      return;
-    }
-
+    // Do not create client-side validation messages. Send the selected file
+    // to the update API and display the API response if it rejects the file.
+    setApiErrorResponse(null);
     setProfilePicture(file);
     const previewUrl = URL.createObjectURL(file);
     setProfilePreview(previewUrl);
@@ -249,6 +269,7 @@ const UpdateProfile: FC = () => {
   // ===================================================
   const handleRemoveProfilePicture = () => {
     setProfilePicture(null);
+    setApiErrorResponse(null);
 
     if (profileInputRef.current) {
       profileInputRef.current.value = "";
@@ -264,25 +285,9 @@ const UpdateProfile: FC = () => {
   // SUBMIT / UPDATE PROFILE
   // ===================================================
   const handleSubmit = async () => {
-    if (!form.name.trim()) {
-      toast.error("Please enter your name.");
-      return;
-    }
-
-    if (!form.email.trim()) {
-      toast.error("Please enter your email.");
-      return;
-    }
-
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-    if (!emailRegex.test(form.email.trim())) {
-      toast.error("Please enter a valid email address.");
-      return;
-    }
-
     try {
       setSaving(true);
+      setApiErrorResponse(null);
 
       const payload = {
         name: form.name.trim(),
@@ -291,14 +296,21 @@ const UpdateProfile: FC = () => {
       };
 
       const response = await adminApi.updateProfile(payload);
+      const responseData = response?.data ?? response;
 
-      if (response?.data?.success === false) {
-        toast.error(response?.data?.message || "Unable to update profile.");
+      if (
+        responseData?.success === false ||
+        responseData?.errors ||
+        responseData?.data?.errors
+      ) {
+        // Preserve and display the exact response body returned by the API.
+        setApiErrorResponse(responseData);
+        const apiMessage = getApiResponseMessage(responseData);
+        if (apiMessage) toast.error(apiMessage);
         return;
       }
 
-      toast.success(response?.data?.message || "Profile updated successfully.");
-
+      toast.success(responseData?.message || "Profile updated successfully.");
       setProfilePicture(null);
 
       if (profileInputRef.current) {
@@ -308,9 +320,16 @@ const UpdateProfile: FC = () => {
       await fetchProfile();
     } catch (error: any) {
       console.error("Update profile error:", error);
-      toast.error(
-        error?.response?.data?.message || "Unable to update profile.",
-      );
+
+      // Axios exposes the backend response body here for non-2xx responses.
+      const errorPayload = error?.response?.data ?? error?.data ?? null;
+      if (errorPayload) {
+        setApiErrorResponse(errorPayload);
+        const apiMessage = getApiResponseMessage(errorPayload);
+        if (apiMessage) toast.error(apiMessage);
+      }
+      // No locally invented error text is shown when the server did not
+      // return an error response body.
     } finally {
       setSaving(false);
     }
@@ -691,11 +710,7 @@ const UpdateProfile: FC = () => {
                     </div>
                   )}
 
-                  <div className="mt-2">
-                    <p className="text-[9px] text-[#6B7280]">
-                      Maximum file size: 5MB
-                    </p>
-                  </div>
+                 
                 </div>
 
                 {/* ROLE INFORMATION */}

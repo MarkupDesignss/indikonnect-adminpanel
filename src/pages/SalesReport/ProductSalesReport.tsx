@@ -63,16 +63,27 @@ interface ReportOrder {
   user?: { name?: string; ba_id?: string } | null;
   items: ReportItem[];
 }
-type WeekRange = { from: string; to: string };
+type DateRange = { from: string; to: string };
+interface ReportPagination {
+  current_page: number;
+  per_page: number;
+  total: number;
+  last_page: number;
+  from: number | null;
+  to: number | null;
+}
+interface DateRangeSummary {
+  orders: number;
+  lines: number;
+  quantity: number;
+  value: number;
+}
 const DEFAULT_LOGO_URL =
   "https://www.markupdesigns.net/indikonnect/storage/logos/MmVFOudCiVU3Y8C0sf2gEEXna5jSKroCDj8xYMo0.png";
 const TIME_ZONE = "Asia/Kolkata";
-const DAY = 86400000;
-const PAGE_SIZE = 10;
-/* Server fetch settings: every server page is loaded so the report is complete. */
-const FETCH_PER_PAGE = 100;
-const FETCH_CONCURRENCY = 4;
-const FETCH_MAX_PAGES = 500;
+const PAGE_SIZE = 50;
+const SUMMARY_FETCH_CONCURRENCY = 4;
+const SUMMARY_MAX_PAGES = 500;
 const integer = new Intl.NumberFormat("en-IN");
 const inr = new Intl.NumberFormat("en-IN", {
   style: "currency",
@@ -96,7 +107,7 @@ const dateFormat = new Intl.DateTimeFormat("en-IN", {
   timeZone: "UTC",
 });
 
-/* ISO weeks, Monday through Sunday. UTC here is used as a calendar-day coordinate. */
+/* Date inputs and API filters use YYYY-MM-DD in India business time. */
 function indiaDateKey(date: Date): string {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: TIME_ZONE,
@@ -116,63 +127,19 @@ function orderDay(value: string): string | null {
   if (typeof value !== "string" || !value) return null;
   const s = value.trim();
   // Laravel timestamps without an offset are assumed to be India business time.
-  const local =
-    /^(\d{4}-\d{2}-\d{2})(?:[ T](?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?)?$/.exec(
-      s,
-    );
+  const local = /^(\d{4}-\d{2}-\d{2})(?:[ T](?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?)?$/.exec(s);
   if (local) return dateKeyValid(local[1]) ? local[1] : null;
   // Only explicitly zoned timestamps are interpreted as instants.
-  if (!/(?:Z|[+-]\d{2}:?\d{2})$/i.test(s) || !dateKeyValid(s.slice(0, 10)))
-    return null;
+  if (!/(?:Z|[+-]\d{2}:?\d{2})$/i.test(s) || !dateKeyValid(s.slice(0, 10))) return null;
   const d = new Date(s.replace(" ", "T"));
   return Number.isFinite(d.getTime()) ? indiaDateKey(d) : null;
 }
-function weekOne(year: number) {
-  const jan4 = new Date(Date.UTC(year, 0, 4));
-  return jan4.getTime() - ((jan4.getUTCDay() + 6) % 7) * DAY;
+function formatDateKey(key: string): string {
+  if (!dateKeyValid(key)) return key;
+  return dateFormat.format(new Date(`${key}T00:00:00Z`));
 }
-function isoWeek(day: string): string {
-  const date = new Date(`${day}T00:00:00Z`);
-  const monday = date.getTime() - ((date.getUTCDay() + 6) % 7) * DAY;
-  const year = new Date(monday + 3 * DAY).getUTCFullYear();
-  return `${year}-W${String(Math.floor((monday - weekOne(year)) / (7 * DAY)) + 1).padStart(2, "0")}`;
-}
-function weekStart(key: string): number | null {
-  const m = /^(\d{4})-W(\d{2})$/.exec(key);
-  if (!m) return null;
-  const year = Number(m[1]);
-  const week = Number(m[2]);
-  const start = weekOne(year) + (week - 1) * 7 * DAY;
-  return week >= 1 && start < weekOne(year + 1) ? start : null;
-}
-function toDay(t: number) {
-  return new Date(t).toISOString().slice(0, 10);
-}
-function bounds(range: WeekRange) {
-  const from = weekStart(range.from);
-  const to = weekStart(range.to);
-  if (from == null || to == null || from > to) return null;
-  return {
-    from: toDay(from),
-    until: toDay(to + 7 * DAY),
-    end: toDay(to + 6 * DAY),
-    text: `${dateFormat.format(from)} – ${dateFormat.format(to + 6 * DAY)}`,
-  };
-}
-function weekOptions(firstYear: number, current: string) {
-  const result: { value: string; label: string }[] = [];
-  for (let year = Number(current.slice(0, 4)); year >= firstYear; year--) {
-    const count = (weekOne(year + 1) - weekOne(year)) / (7 * DAY);
-    for (let week = count; week >= 1; week--) {
-      const value = `${year}-W${String(week).padStart(2, "0")}`;
-      if (value > current) continue;
-      result.push({
-        value,
-        label: `Week ${String(week).padStart(2, "0")}, ${year}`,
-      });
-    }
-  }
-  return result;
+function formatDateRange(range: DateRange): string {
+  return `${formatDateKey(range.from)} – ${formatDateKey(range.to)}`;
 }
 
 function escapeCsv(value: unknown) {
@@ -195,19 +162,116 @@ function downloadCsv(rows: unknown[][], filename: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/* ================= FETCH ALL SERVER PAGES ================= */
-async function fetchOrdersPage(page: number): Promise<any> {
-  const response = await orderApi.getOrders({ page, perPage: FETCH_PER_PAGE });
+/* ================= SERVER-PAGINATED FETCH ================= */
+async function fetchOrdersPage(
+  page: number,
+  dateRange: DateRange,
+  search?: string,
+): Promise<any> {
+  const response = await orderApi.getOrders({
+    filters: { from: dateRange.from, to: dateRange.to },
+    search: search?.trim() || undefined,
+    page,
+    perPage: PAGE_SIZE,
+  });
   const payload: any = response.data;
-  if (payload?.success !== true || !Array.isArray(payload.data))
+  if (payload?.success !== true || !Array.isArray(payload.data)) {
     throw new Error(
-      payload?.message ||
-        "Invalid orders response. Expected an array of orders.",
+      payload?.message || "Invalid orders response. Expected an array of orders.",
     );
+  }
   return payload;
 }
-const pageMeta = (payload: any) =>
-  payload.pagination ?? payload.meta ?? payload;
+
+const pageMeta = (payload: any) => payload?.pagination ?? payload?.meta ?? payload;
+
+function normalizeReportOrders(records: any[]): ReportOrder[] {
+  return records.map((record) => {
+    const order = record?.order ?? record;
+    if (!order || order.id == null || !Array.isArray(order.items)) {
+      throw new Error("An order is missing its ID or items. Cannot generate the report.");
+    }
+    if (!orderDay(String(order.order_date ?? ""))) {
+      throw new Error("An order has an invalid order date. Please check the API response.");
+    }
+    for (const item of order.items) {
+      if (!item || item.line_id == null) {
+        throw new Error("An order item is missing its line ID.");
+      }
+    }
+    return { ...order, items: order.items } as ReportOrder;
+  });
+}
+
+/*
+ * Calculate date-range totals across every matching server page. Each API
+ * request is still capped at PAGE_SIZE (50); only the small aggregates are
+ * retained instead of keeping every order in the report UI.
+ */
+async function fetchDateRangeSummary(
+  dateRange: DateRange,
+  search?: string,
+): Promise<DateRangeSummary> {
+  const firstPayload = await fetchOrdersPage(1, dateRange, search);
+  const firstMeta = pageMeta(firstPayload);
+  const totalOrders = Math.max(
+    0,
+    num(firstMeta?.total ?? firstPayload?.total ?? firstPayload.data.length),
+  );
+  const lastPage = Math.max(
+    1,
+    num(firstMeta?.last_page) || Math.ceil(totalOrders / PAGE_SIZE) || 1,
+  );
+
+  if (lastPage > SUMMARY_MAX_PAGES) {
+    throw new Error(
+      `The selected range contains too many pages (${lastPage}) to calculate totals safely. Narrow the date range.`,
+    );
+  }
+
+  const orderMap = new Map<string, ReportOrder>();
+  const addRecords = (records: any[]) => {
+    for (const order of normalizeReportOrders(records)) {
+      // Prevent duplicate orders from being counted twice if the API returns
+      // overlapping pages.
+      orderMap.set(String(order.id), order);
+    }
+  };
+
+  addRecords(firstPayload.data);
+
+  for (
+    let startPage = 2;
+    startPage <= lastPage;
+    startPage += SUMMARY_FETCH_CONCURRENCY
+  ) {
+    const pageNumbers = Array.from(
+      { length: Math.min(SUMMARY_FETCH_CONCURRENCY, lastPage - startPage + 1) },
+      (_, index) => startPage + index,
+    );
+    const payloads = await Promise.all(
+      pageNumbers.map((pageNumber) =>
+        fetchOrdersPage(pageNumber, dateRange, search),
+      ),
+    );
+    payloads.forEach((payload) => addRecords(payload.data));
+  }
+
+  if (totalOrders > 0 && orderMap.size < totalOrders) {
+    throw new Error(
+      `Could not calculate complete date-range totals. Loaded ${orderMap.size} of ${totalOrders} matching orders.`,
+    );
+  }
+
+  const allOrders = [...orderMap.values()];
+  const allItems = allOrders.flatMap((order) => order.items);
+  return {
+    orders: totalOrders || allOrders.length,
+    lines: allItems.length,
+    quantity: allItems.reduce((sum, item) => sum + num(item.quantity), 0),
+    value: allOrders.reduce((sum, order) => sum + num(order.total_payable), 0),
+  };
+}
 
 function Status({ value }: { value?: string }) {
   const status = (value || "").toLowerCase();
@@ -325,27 +389,39 @@ const ProductSalesReport = () => {
     hasModuleAccess("sales_product_report.download") ||
     hasModuleAccess("sales_report.download");
 
-  const currentWeek = isoWeek(indiaDateKey(new Date()));
-  const [draft, setDraft] = useState<WeekRange>(() => ({
-    from: currentWeek,
-    to: currentWeek,
+  const today = indiaDateKey(new Date());
+  const [draftRange, setDraftRange] = useState<DateRange>(() => ({
+    from: today,
+    to: today,
   }));
-  const [applied, setApplied] = useState<WeekRange>(() => ({
-    from: currentWeek,
-    to: currentWeek,
+  const [appliedRange, setAppliedRange] = useState<DateRange>(() => ({
+    from: today,
+    to: today,
   }));
   const [orders, setOrders] = useState<ReportOrder[]>([]);
+  const [pagination, setPagination] = useState<ReportPagination>({
+    current_page: 1,
+    per_page: PAGE_SIZE,
+    total: 0,
+    last_page: 1,
+    from: null,
+    to: null,
+  });
   const [loading, setLoading] = useState(true);
-  const [progress, setProgress] = useState<{
-    loaded: number;
-    total: number;
-  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [exportLoading, setExportLoading] = useState(false);
+  const [exportProgress, setExportProgress] = useState<{ loaded: number; total: number } | null>(null);
+  const [rangeSummary, setRangeSummary] = useState<DateRangeSummary | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(true);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [summaryRefreshKey, setSummaryRefreshKey] = useState(0);
   const [logoUrl, setLogoUrl] = useState(DEFAULT_LOGO_URL);
   const requestId = useRef(0);
+  const summaryRequestId = useRef(0);
 
   useEffect(() => {
     let active = true;
@@ -373,93 +449,69 @@ const ProductSalesReport = () => {
     };
   }, [permissionsLoading, canViewReport]);
 
+  // Debounce search so the API is not called on every keystroke.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setPage(1);
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
   const fetchOrders = useCallback(async () => {
     const id = ++requestId.current;
     setLoading(true);
     setError(null);
-    setOrders([]);
-    setProgress(null);
     try {
-      // 1) First page tells us how many server pages exist.
-      const first = await fetchOrdersPage(1);
+      // The report only requests one server page at a time (maximum 50 orders).
+      const payload = await fetchOrdersPage(page, appliedRange, debouncedSearch);
       if (id !== requestId.current) return;
-      const meta = pageMeta(first);
-      const lastPage = Math.max(1, num(meta.last_page) || 1);
-      if (lastPage > FETCH_MAX_PAGES)
-        throw new Error(
-          `Too many pages (${lastPage}). Please narrow the data set.`,
-        );
 
-      const records: any[] = [...first.data];
-      setProgress({ loaded: 1, total: lastPage });
+      const meta = pageMeta(payload);
+      const records = normalizeReportOrders(payload.data);
+      const total = Math.max(0, num(meta?.total ?? payload?.total ?? records.length));
+      const currentPage = Math.max(1, num(meta?.current_page) || page);
+      const lastPage = Math.max(
+        1,
+        num(meta?.last_page) || Math.ceil(total / PAGE_SIZE) || 1,
+      );
 
-      // 2) Remaining pages, a few at a time, kept in page order.
-      for (let start = 2; start <= lastPage; start += FETCH_CONCURRENCY) {
-        const batch: number[] = [];
-        for (
-          let p = start;
-          p < start + FETCH_CONCURRENCY && p <= lastPage;
-          p++
-        )
-          batch.push(p);
-        const results = await Promise.all(batch.map((p) => fetchOrdersPage(p)));
-        if (id !== requestId.current) return;
-        results.forEach((r) => records.push(...r.data));
-        setProgress({ loaded: batch[batch.length - 1], total: lastPage });
-      }
-
-      // 3) Normalise + dedupe by order id (merge items by line id).
-      const map = new Map<string, ReportOrder>();
-      for (const record of records) {
-        const order = record?.order ?? record;
-        if (!order || order.id == null || !Array.isArray(order.items))
-          throw new Error(
-            "An order is missing its ID or items. Cannot generate a complete report.",
-          );
-        if (!orderDay(order.order_date))
-          throw new Error(
-            "An order has an invalid order date. Please check the API response.",
-          );
-        const group = map.get(String(order.id));
-        const items = new Map<string, ReportItem>();
-        for (const item of [...(group?.items ?? []), ...order.items]) {
-          if (!item || item.line_id == null)
-            throw new Error("An order item is missing its line ID.");
-          items.set(String(item.line_id), item);
-        }
-        map.set(String(order.id), { ...order, items: [...items.values()] });
-      }
-
-      // 4) Completeness check against the server-reported total.
-      const serverTotal = num(meta.total);
-      if (serverTotal > 0 && map.size < serverTotal)
-        throw new Error(
-          `Only ${map.size} of ${serverTotal} orders could be loaded. Please refresh and try again.`,
-        );
-
-      if (id !== requestId.current) return;
-      setOrders([...map.values()]);
-      setPage(1);
-      setCollapsed(new Set());
+      setOrders(records);
+      // Keep the first order expanded and collapse every remaining order by default.
+      setCollapsed(new Set(records.slice(1).map(orderKey)));
+      setPagination({
+        current_page: currentPage,
+        per_page: Math.min(PAGE_SIZE, num(meta?.per_page) || PAGE_SIZE),
+        total,
+        last_page: lastPage,
+        from: meta?.from == null ? (records.length ? (currentPage - 1) * PAGE_SIZE + 1 : null) : num(meta.from),
+        to: meta?.to == null ? (records.length ? (currentPage - 1) * PAGE_SIZE + records.length : null) : num(meta.to),
+      });
     } catch (e: any) {
       if (id !== requestId.current) return;
       const message =
         e?.response?.data?.message || e?.message || "Failed to load orders.";
       setError(message);
       setOrders([]);
+      setPagination({
+        current_page: 1,
+        per_page: PAGE_SIZE,
+        total: 0,
+        last_page: 1,
+        from: null,
+        to: null,
+      });
       toast.error(message);
     } finally {
-      if (id === requestId.current) {
-        setLoading(false);
-        setProgress(null);
-      }
+      if (id === requestId.current) setLoading(false);
     }
-  }, []);
+  }, [appliedRange, debouncedSearch, page]);
 
   useEffect(() => {
     if (permissionsLoading || !canViewReport) {
       ++requestId.current;
       setOrders([]);
+      setLoading(false);
       return;
     }
     void fetchOrders();
@@ -468,96 +520,100 @@ const ProductSalesReport = () => {
     };
   }, [permissionsLoading, canViewReport, fetchOrders]);
 
-  const options = useMemo(() => {
-    const years = orders.map((o) =>
-      Number(isoWeek(orderDay(o.order_date)!).slice(0, 4)),
-    );
-    const year = Number(currentWeek.slice(0, 4));
-    return weekOptions(
-      years.reduce((min, y) => Math.min(min, y), year - 5),
-      currentWeek,
-    );
-  }, [orders, currentWeek]);
-  const activeBounds = useMemo(() => bounds(applied), [applied]);
-  const draftBounds = useMemo(() => bounds(draft), [draft]);
-  const pending = draft.from !== applied.from || draft.to !== applied.to;
-
-  const periodOrders = useMemo(() => {
-    if (!activeBounds) return [];
-    return orders
-      .filter((o) => {
-        const day = orderDay(o.order_date);
-        return (
-          day != null && day >= activeBounds.from && day < activeBounds.until
-        );
-      })
-      .sort((a, b) => {
-        const daySort = (orderDay(b.order_date) || "").localeCompare(
-          orderDay(a.order_date) || "",
-        );
-        return (
-          daySort || String(b.order_date).localeCompare(String(a.order_date))
-        );
-      });
-  }, [orders, activeBounds]);
-  const filteredOrders = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return periodOrders;
-    // Match an order OR any of its items, but keep the whole order intact.
-    return periodOrders.filter((o) =>
-      [
-        o.id,
-        o.order_reference,
-        o.user?.name,
-        o.user?.ba_id,
-        ...o.items.flatMap((i) => [
-          i.product_name,
-          i.product_code,
-          i.brand_name,
-          i.category_name,
-          i.item_reference_id,
-          i.invoice?.invoice_number,
-        ]),
-      ].some((v) =>
-        String(v ?? "")
-          .toLowerCase()
-          .includes(q),
-      ),
-    );
-  }, [periodOrders, search]);
-  const summary = useMemo(() => {
-    const items = filteredOrders.flatMap((o) => o.items);
-    return {
-      orders: filteredOrders.length,
-      lines: items.length,
-      quantity: items.reduce((s, i) => s + num(i.quantity), 0),
-      value: filteredOrders.reduce((s, o) => s + num(o.total_payable), 0),
-    };
-  }, [filteredOrders]);
-  const totalPages = Math.max(1, Math.ceil(filteredOrders.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
-  const visibleOrders = filteredOrders.slice(
-    (safePage - 1) * PAGE_SIZE,
-    safePage * PAGE_SIZE,
-  );
-
-  function applyFilters() {
-    if (!draftBounds || draft.to > currentWeek) {
-      toast.error("Select a valid From Week and To Week range.");
+  // Summary cards always represent the complete applied date range (and the
+  // active search), not only the 50 orders currently visible in the list.
+  // The summary loader requests the remaining pages in batches, with every
+  // individual API call limited to 50 orders.
+  useEffect(() => {
+    const id = ++summaryRequestId.current;
+    if (permissionsLoading || !canViewReport) {
+      setRangeSummary(null);
+      setSummaryError(null);
+      setSummaryLoading(false);
       return;
     }
-    setApplied({ ...draft });
+
+    let active = true;
+    setRangeSummary(null);
+    setSummaryError(null);
+    setSummaryLoading(true);
+
+    void (async () => {
+      try {
+        const result = await fetchDateRangeSummary(
+          appliedRange,
+          debouncedSearch,
+        );
+        if (!active || id !== summaryRequestId.current) return;
+        setRangeSummary(result);
+      } catch (e: any) {
+        if (!active || id !== summaryRequestId.current) return;
+        const message =
+          e?.response?.data?.message ||
+          e?.message ||
+          "Unable to calculate totals for the selected date range.";
+        setSummaryError(message);
+        setRangeSummary(null);
+      } finally {
+        if (active && id === summaryRequestId.current) {
+          setSummaryLoading(false);
+        }
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [
+    permissionsLoading,
+    canViewReport,
+    appliedRange.from,
+    appliedRange.to,
+    debouncedSearch,
+    summaryRefreshKey,
+  ]);
+
+  const pending =
+    draftRange.from !== appliedRange.from || draftRange.to !== appliedRange.to;
+
+  const filteredOrders = orders;
+  const summary = rangeSummary ?? {
+    orders: pagination.total,
+    lines: 0,
+    quantity: 0,
+    value: 0,
+  };
+  const totalPages = Math.max(1, pagination.last_page);
+  const safePage = Math.min(page, totalPages);
+  const visibleOrders = filteredOrders;
+  const showingFrom = filteredOrders.length ? pagination.from ?? (safePage - 1) * PAGE_SIZE + 1 : 0;
+  const showingTo = filteredOrders.length ? pagination.to ?? Math.min(safePage * PAGE_SIZE, pagination.total) : 0;
+
+  function applyFilters() {
+    if (
+      !dateKeyValid(draftRange.from) ||
+      !dateKeyValid(draftRange.to) ||
+      draftRange.from > draftRange.to ||
+      draftRange.to > today
+    ) {
+      toast.error("Select a valid date range. From Date must not be after To Date.");
+      return;
+    }
+    setAppliedRange({ ...draftRange });
     setPage(1);
     setCollapsed(new Set());
   }
+
   function resetFilters() {
-    const range = { from: currentWeek, to: currentWeek };
-    setDraft(range);
-    setApplied(range);
+    const range = { from: today, to: today };
+    setDraftRange(range);
+    setAppliedRange(range);
     setSearch("");
+    setDebouncedSearch("");
     setPage(1);
     setCollapsed(new Set());
   }
+
   function toggleOrder(id: string) {
     setCollapsed((prev) => {
       const next = new Set(prev);
@@ -566,18 +622,37 @@ const ProductSalesReport = () => {
       return next;
     });
   }
-  function exportCSV() {
-    if (
-      !canViewReport ||
-      !canExport ||
-      loading ||
-      pending ||
-      error ||
-      !filteredOrders.length
-    )
-      return;
-    const rows: unknown[][] = [
-      [
+
+  async function exportCSV() {
+    if (!canViewReport || !canExport || loading || pending || error || !pagination.total || exportLoading) return;
+
+    setExportLoading(true);
+    setExportProgress({ loaded: 0, total: Math.max(1, pagination.last_page) });
+    try {
+      // Export retrieves the full selected date range, still in 50-order pages.
+      const allRecords: any[] = [];
+      let exportPage = 1;
+      let lastPage = 1;
+      do {
+        const payload = await fetchOrdersPage(exportPage, appliedRange, debouncedSearch);
+        allRecords.push(...payload.data);
+        const meta = pageMeta(payload);
+        const total = Math.max(0, num(meta?.total ?? payload?.total ?? allRecords.length));
+        lastPage = Math.max(1, num(meta?.last_page) || Math.ceil(total / PAGE_SIZE) || 1);
+        setExportProgress({ loaded: exportPage, total: lastPage });
+        exportPage += 1;
+      } while (exportPage <= lastPage);
+
+      const exportOrders = normalizeReportOrders(allRecords).sort((a, b) => {
+        const daySort = (orderDay(b.order_date) || "").localeCompare(orderDay(a.order_date) || "");
+        return daySort || String(b.order_date).localeCompare(String(a.order_date));
+      });
+      if (!exportOrders.length) {
+        toast.error("No orders available for this date range.");
+        return;
+      }
+
+      const rows: unknown[][] = [[
         "Order ID",
         "Order Reference",
         "Order Date",
@@ -599,44 +674,52 @@ const ProductSalesReport = () => {
         "Item Status",
         "Return Status",
         "Order Value (INR; once per order)",
-      ],
-    ];
-    filteredOrders.forEach((o) => {
-      const base = [
-        o.id,
-        o.order_reference,
-        o.order_date,
-        o.user?.name,
-        o.user?.ba_id,
-        o.order_status,
-        o.payment_status,
-      ];
-      if (!o.items.length) {
-        rows.push([...base, ...Array(13).fill(""), o.total_payable]);
-        return;
-      }
-      o.items.forEach((i, idx) =>
-        rows.push([
-          ...base,
-          i.item_reference_id,
-          i.product_name,
-          i.product_code,
-          i.brand_name,
-          i.category_name,
-          i.invoice?.invoice_number,
-          i.quantity,
-          i.unit_price,
-          i.gst_amount,
-          i.delivery_charges,
-          i.line_total,
-          i.delivery_status,
-          i.return_status,
-          idx === 0 ? o.total_payable : "",
-        ]),
-      );
-    });
-    downloadCsv(rows, `product-sales-${applied.from}-to-${applied.to}.csv`);
-    toast.success("Report downloaded successfully");
+      ]];
+
+      exportOrders.forEach((order) => {
+        const base = [
+          order.id,
+          order.order_reference,
+          order.order_date,
+          order.user?.name,
+          order.user?.ba_id,
+          order.order_status,
+          order.payment_status,
+        ];
+        if (!order.items.length) {
+          rows.push([...base, ...Array(13).fill(""), order.total_payable]);
+          return;
+        }
+        order.items.forEach((item, index) => {
+          rows.push([
+            ...base,
+            item.item_reference_id,
+            item.product_name,
+            item.product_code,
+            item.brand_name,
+            item.category_name,
+            item.invoice?.invoice_number,
+            item.quantity,
+            item.unit_price,
+            item.gst_amount,
+            item.delivery_charges,
+            item.line_total,
+            item.delivery_status,
+            item.return_status,
+            index === 0 ? order.total_payable : "",
+          ]);
+        });
+      });
+
+      downloadCsv(rows, `product-sales-${appliedRange.from}-to-${appliedRange.to}.csv`);
+      toast.success(`${exportOrders.length.toLocaleString("en-IN")} orders exported successfully.`);
+    } catch (e: any) {
+      const message = e?.response?.data?.message || e?.message || "Failed to export report.";
+      toast.error(message);
+    } finally {
+      setExportLoading(false);
+      setExportProgress(null);
+    }
   }
 
   if (permissionsLoading) return <PermissionLoadingState logoUrl={logoUrl} />;
@@ -665,8 +748,7 @@ const ProductSalesReport = () => {
             Product Sales Report
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            View orders and their purchased products within a selected week
-            range.
+            View orders and purchased products for any custom date range.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -683,10 +765,13 @@ const ProductSalesReport = () => {
             <button
               type="button"
               className={primaryClass}
-              disabled={loading || !!error || pending || !filteredOrders.length}
-              onClick={exportCSV}
+              disabled={loading || !!error || pending || !pagination.total || exportLoading}
+              onClick={() => void exportCSV()}
             >
-              <Download size={16} /> Download CSV
+              {exportLoading ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
+              {exportLoading
+                ? `Exporting ${exportProgress?.loaded ?? 0}/${exportProgress?.total ?? "…"}`
+                : "Download CSV"}
             </button>
           )}
         </div>
@@ -695,89 +780,57 @@ const ProductSalesReport = () => {
       <section className="rounded-xl border border-[#DCE6F2] bg-white p-4 shadow-sm">
         <div className="mb-4 flex items-center gap-2">
           <CalendarDays size={18} className="text-[#2D6FE8]" />
-          <h2 className="text-sm font-semibold text-slate-900">
-            Select Week Range
-          </h2>
+          <h2 className="text-sm font-semibold text-slate-900">Custom Date Range</h2>
         </div>
         <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end">
           <label className="min-w-0 text-xs font-medium text-slate-600">
-            From Week
-            <select
+            From Date
+            <input
+              type="date"
               className={`${inputClass} mt-1.5`}
-              value={draft.from}
-              onChange={(e) =>
-                setDraft((prev) => ({ ...prev, from: e.target.value }))
-              }
-            >
-              {options.map((w) => (
-                <option key={w.value} value={w.value}>
-                  {w.label}
-                </option>
-              ))}
-            </select>
+              value={draftRange.from}
+              max={today}
+              onChange={(e) => setDraftRange((prev) => ({ ...prev, from: e.target.value }))}
+            />
           </label>
           <label className="min-w-0 text-xs font-medium text-slate-600">
-            To Week
-            <select
+            To Date
+            <input
+              type="date"
               className={`${inputClass} mt-1.5`}
-              value={draft.to}
-              onChange={(e) =>
-                setDraft((prev) => ({ ...prev, to: e.target.value }))
-              }
-            >
-              {options.map((w) => (
-                <option
-                  key={w.value}
-                  value={w.value}
-                  disabled={w.value < draft.from}
-                >
-                  {w.label}
-                </option>
-              ))}
-            </select>
+              value={draftRange.to}
+              min={draftRange.from || undefined}
+              max={today}
+              onChange={(e) => setDraftRange((prev) => ({ ...prev, to: e.target.value }))}
+            />
           </label>
           <div className="flex gap-2">
             <button
               type="button"
               onClick={applyFilters}
-              disabled={!draftBounds || loading}
+              disabled={!dateKeyValid(draftRange.from) || !dateKeyValid(draftRange.to) || draftRange.from > draftRange.to || draftRange.to > today || loading}
               className={primaryClass}
             >
               <Filter size={15} /> Apply Filter
             </button>
-            <button
-              type="button"
-              onClick={resetFilters}
-              className={buttonClass}
-            >
+            <button type="button" onClick={resetFilters} className={buttonClass} disabled={loading}>
               <X size={15} /> Reset
             </button>
           </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs">
           <span className="text-slate-500">
-            Selected dates:{" "}
-            <strong className="text-slate-800">
-              {draftBounds?.text || "From Week must not be after To Week"}
-            </strong>
+            Selected dates: <strong className="text-slate-800">{formatDateRange(draftRange)}</strong>
           </span>
-          {pending && (
-            <span className="font-medium text-amber-700">
-              Apply filters to update the report.
-            </span>
-          )}
+        
+          {pending && <span className="font-medium text-amber-700">Apply filters to update the report.</span>}
         </div>
       </section>
 
       {loading ? (
         <div className="flex min-h-[260px] flex-col items-center justify-center gap-3 rounded-xl border border-[#DCE6F2] bg-white text-sm text-slate-500">
           <Loader2 className="animate-spin text-[#2D6FE8]" size={30} />
-          <span>
-            Loading orders…
-            {progress
-              ? ` (page ${progress.loaded} of ${progress.total})`
-              : ""}
-          </span>
+          <span>Loading orders for the selected date range…</span>
         </div>
       ) : error ? (
         <div
@@ -799,32 +852,47 @@ const ProductSalesReport = () => {
         </div>
       ) : (
         <>
+          {summaryError && (
+            <div
+              role="status"
+              className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800"
+            >
+              Date-range totals could not be calculated completely: {summaryError}
+              <button
+                type="button"
+                className="ml-2 font-semibold underline underline-offset-2"
+                onClick={() => setSummaryRefreshKey((current) => current + 1)}
+              >
+                Retry
+              </button>
+            </div>
+          )}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <SummaryCard
               title="Total Orders"
-              value={integer.format(summary.orders)}
-              detail="Unique matching orders"
+              value={summaryLoading || summaryError ? "—" : integer.format(rangeSummary?.orders ?? pagination.total)}
+              detail="Matching orders in selected range"
               icon={ShoppingBag}
               tone="bg-blue-50 text-[#2D6FE8]"
             />
             <SummaryCard
               title="Total Order Items"
-              value={integer.format(summary.lines)}
-              detail="Order product lines"
+              value={summaryLoading ? "—" : summaryError ? "—" : integer.format(summary.lines)}
+              detail={summaryLoading ? "Calculating selected range…" : summaryError ? "Unable to calculate range total" : "Items in selected date range"}
               icon={Layers3}
               tone="bg-violet-50 text-violet-700"
             />
             <SummaryCard
               title="Total Quantity"
-              value={integer.format(summary.quantity)}
-              detail="Units ordered"
+              value={summaryLoading ? "—" : summaryError ? "—" : integer.format(summary.quantity)}
+              detail={summaryLoading ? "Calculating selected range…" : summaryError ? "Unable to calculate range total" : "Units in selected date range"}
               icon={Package}
               tone="bg-amber-50 text-amber-700"
             />
             <SummaryCard
               title="Total Order Value"
-              value={inr.format(summary.value)}
-              detail="Before refunds; all payment statuses"
+              value={summaryLoading ? "—" : summaryError ? "—" : inr.format(summary.value)}
+              detail={summaryLoading ? "Calculating selected range…" : summaryError ? "Unable to calculate range total" : "Order value in selected date range"}
               icon={IndianRupee}
               tone="bg-green-50 text-green-700"
             />
@@ -836,7 +904,7 @@ const ProductSalesReport = () => {
                   Orders & Products
                 </h2>
                 <p className="mt-1 text-xs text-slate-500">
-                  {activeBounds?.text} · {filteredOrders.length} orders
+                  {formatDateRange(appliedRange)} · {pagination.total.toLocaleString("en-IN")} orders
                 </p>
               </div>
               <div className="relative w-full sm:w-80">
@@ -851,7 +919,6 @@ const ProductSalesReport = () => {
                   value={search}
                   onChange={(e) => {
                     setSearch(e.target.value);
-                    setPage(1);
                   }}
                 />
                 {search && (
@@ -861,7 +928,6 @@ const ProductSalesReport = () => {
                     className="absolute right-3 top-3 text-slate-400"
                     onClick={() => {
                       setSearch("");
-                      setPage(1);
                     }}
                   >
                     <X size={16} />
@@ -878,9 +944,9 @@ const ProductSalesReport = () => {
                   No orders found
                 </h3>
                 <p className="mt-1 text-sm text-slate-500">
-                  {search
+                  {debouncedSearch
                     ? "Try a different search term."
-                    : "No orders were placed in the selected week range."}
+                    : "No orders were placed in the selected date range."}
                 </p>
               </div>
             ) : (
@@ -1051,16 +1117,13 @@ const ProductSalesReport = () => {
             )}
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#DCE6F2] p-4 text-xs text-slate-500">
               <span>
-                Showing{" "}
-                {filteredOrders.length ? (safePage - 1) * PAGE_SIZE + 1 : 0}–
-                {Math.min(safePage * PAGE_SIZE, filteredOrders.length)} of{" "}
-                {filteredOrders.length} orders
+                Showing {showingFrom}–{showingTo} of {pagination.total.toLocaleString("en-IN")} orders · 50 per page
               </span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   aria-label="Previous page"
-                  disabled={safePage <= 1}
+                  disabled={safePage <= 1 || loading}
                   onClick={() => setPage(safePage - 1)}
                   className={buttonClass}
                 >
@@ -1072,7 +1135,7 @@ const ProductSalesReport = () => {
                 <button
                   type="button"
                   aria-label="Next page"
-                  disabled={safePage >= totalPages}
+                  disabled={safePage >= totalPages || loading}
                   onClick={() => setPage(safePage + 1)}
                   className={buttonClass}
                 >
@@ -1082,8 +1145,7 @@ const ProductSalesReport = () => {
             </div>
           </section>
           <p className="px-1 text-[11px] text-slate-500">
-            Order date in IST · All order statuses included · Order value is the
-            API total_payable, counted once per order, not net revenue.
+            Order date in IST · All order statuses included · The list loads a maximum of 50 orders per API page. CSV export fetches all pages for the selected date range, 50 orders at a time.
           </p>
         </>
       )}
