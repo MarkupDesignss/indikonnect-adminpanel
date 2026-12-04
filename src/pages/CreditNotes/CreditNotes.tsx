@@ -2969,6 +2969,51 @@ const CreditNotes: React.FC = () => {
             </div>
           </motion.div>
 
+
+          <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {[
+              ["Matching items", totalRecords.toLocaleString("en-IN")],
+              ["Item Invoice Value", formatAmount(totals.invoice)],
+              ["Item GST Amount", formatAmount(totals.gst)],
+              [
+                "Completed item refunds (allocated)",
+                formatAmount(totals.refunded),
+              ],
+            ].map(([label, value]) => (
+              <div
+                key={label}
+                className="min-w-0 rounded-xl border border-[#DCE6F2] bg-white p-4"
+              >
+                <p className="text-xs text-slate-500">{label}</p>
+                <p className="mt-2 break-words text-lg font-bold tabular-nums text-[#173B63]">
+                  {value}
+                </p>
+              </div>
+            ))}
+          </div>
+          {totals.flagged > 0 && (
+            <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              {totals.flagged}{" "}
+              {"matching credit note(s) require refund reconciliation."}{" "}
+            </p>
+          )}
+          {missingItemCount > 0 && (
+            <div
+              role="alert"
+              className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+            >
+              <p className="font-semibold">
+                {missingItemCount} {"item rows missing from API response"}
+              </p>
+              <p className="mt-1 text-xs">
+                {
+                  "Check the credit notes API helper: return the entire data array, not the credit note count or one row per note."
+                }
+              </p>
+            </div>
+          )}
+
+          
           {/* CUSTOM DATE RANGE — applies to issued_at across all loaded pages */}
           <form
             onSubmit={(event) => {
@@ -3041,54 +3086,9 @@ const CreditNotes: React.FC = () => {
                 <FiRefreshCw size={15} /> Reset
               </button>
             </div>
-            <p className="mt-2 text-xs text-slate-500">
-              Filter by credit note issue date (IST). Both dates are inclusive.
-              Exports use the applied range.
-            </p>
+          
           </form>
 
-          <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {[
-              ["Matching items", totalRecords.toLocaleString("en-IN")],
-              ["Item Invoice Value", formatAmount(totals.invoice)],
-              ["Item GST Amount", formatAmount(totals.gst)],
-              [
-                "Completed item refunds (allocated)",
-                formatAmount(totals.refunded),
-              ],
-            ].map(([label, value]) => (
-              <div
-                key={label}
-                className="min-w-0 rounded-xl border border-[#DCE6F2] bg-white p-4"
-              >
-                <p className="text-xs text-slate-500">{label}</p>
-                <p className="mt-2 break-words text-lg font-bold tabular-nums text-[#173B63]">
-                  {value}
-                </p>
-              </div>
-            ))}
-          </div>
-          {totals.flagged > 0 && (
-            <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-              {totals.flagged}{" "}
-              {"matching credit note(s) require refund reconciliation."}{" "}
-            </p>
-          )}
-          {missingItemCount > 0 && (
-            <div
-              role="alert"
-              className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
-            >
-              <p className="font-semibold">
-                {missingItemCount} {"item rows missing from API response"}
-              </p>
-              <p className="mt-1 text-xs">
-                {
-                  "Check the credit notes API helper: return the entire data array, not the credit note count or one row per note."
-                }
-              </p>
-            </div>
-          )}
           {/* MAIN CARD */}
           <motion.div
             variants={itemVariants}
@@ -3155,192 +3155,7 @@ const CreditNotes: React.FC = () => {
               </div>
             </div>
 
-            <div className="border-b border-[#DCE6F2] bg-[#F8FBFF] p-4 sm:p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-sm font-semibold text-[#173B63]">
-                    {" "}
-                    {"Field filters"}{" "}
-                  </h3>
-                  <p className="mt-1 text-xs text-slate-500">
-                    {" "}
-                    {
-                      "All conditions must match. Product conditions match the same item. Exports include only matching item rows."
-                    }{" "}
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearch("");
-                      setReasonFilter("all");
-                      setRules([]);
-                      resetDateRange();
-                    }}
-                    className="rounded-lg border border-[#DCE6F2] bg-white px-3 py-2 text-xs font-semibold"
-                  >
-                    {" "}
-                    {"Clear all"}{" "}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const id = nextRuleId.current++;
-                      setRules((old) => [
-                        ...old,
-                        { id, field: "gstType", op: "eq", value: "", end: "" },
-                      ]);
-                    }}
-                    className="rounded-lg bg-[#2D6FE8] px-3 py-2 text-xs font-semibold text-white"
-                  >
-                    {" "}
-                    {"+ Add filter"}{" "}
-                  </button>
-                </div>
-              </div>
-              {rules.map((rule) => {
-                const field = FIELD_DEFS.find((f) => f.key === rule.field)!;
-                const ops = ["gstType", "creditClassification"].includes(
-                  field.key,
-                )
-                  ? [["eq", "Is exactly"]]
-                  : field.kind === "text"
-                    ? [
-                        ["eq", "Is exactly"],
-                        ["contains", "Contains"],
-                        ["empty", "Is missing"],
-                      ]
-                    : [
-                        ["eq", "Equals"],
-                        ["gte", "At least / on or after"],
-                        ["lte", "At most / on or before"],
-                        ["between", "Between"],
-                        ["empty", "Is missing"],
-                      ];
-                const inputClass =
-                  "min-w-0 w-full rounded-lg border border-[#DCE6F2] bg-white px-3 py-2 text-sm text-slate-800";
-                return (
-                  <div
-                    key={rule.id}
-                    className="mt-3 grid items-center gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
-                  >
-                    <select
-                      aria-label={"Filter field"}
-                      className={inputClass}
-                      value={rule.field}
-                      onChange={(e) =>
-                        updateRule(rule.id, {
-                          field: e.target.value,
-                          op: "eq",
-                          value: "",
-                          end: "",
-                        })
-                      }
-                    >
-                      {FIELD_DEFS.map((f) => (
-                        <option key={f.key} value={f.key}>
-                          {f.label}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      aria-label={"Filter condition"}
-                      className={inputClass}
-                      value={rule.op}
-                      onChange={(e) =>
-                        updateRule(rule.id, { op: e.target.value, end: "" })
-                      }
-                    >
-                      {ops.map(([value, label]) => (
-                        <option key={value} value={value}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                    <div className="flex min-w-0 gap-2">
-                      {rule.op !== "empty" &&
-                        (["gstType", "creditClassification"].includes(
-                          rule.field,
-                        ) && rule.op === "eq" ? (
-                          <select
-                            aria-label={
-                              rule.field === "gstType"
-                                ? "GST registration"
-                                : "Credit Note Classification"
-                            }
-                            className={inputClass}
-                            value={rule.value}
-                            onChange={(e) =>
-                              updateRule(rule.id, { value: e.target.value })
-                            }
-                          >
-                            <option value="">
-                              {" "}
-                              {rule.field === "gstType"
-                                ? "Select GST type"
-                                : "All"}{" "}
-                            </option>
-                            {(rule.field === "gstType"
-                              ? ["URP", "Registered"]
-                              : [
-                                  "Credit Note Unregistered",
-                                  "Credit Note Registered",
-                                  "Other Credit Notes",
-                                  "Classification unavailable",
-                                ]
-                            ).map((v) => (
-                              <option key={v} value={v}>
-                                {v}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          <input
-                            aria-label={"Filter value"}
-                            className={inputClass}
-                            type={
-                              field.kind === "number"
-                                ? "number"
-                                : field.kind === "date"
-                                  ? "date"
-                                  : "text"
-                            }
-                            step={field.kind === "number" ? "any" : undefined}
-                            placeholder={"Value"}
-                            value={rule.value}
-                            onChange={(e) =>
-                              updateRule(rule.id, { value: e.target.value })
-                            }
-                          />
-                        ))}
-                      {rule.op === "between" && (
-                        <input
-                          aria-label={"Maximum filter value"}
-                          className={inputClass}
-                          type={field.kind === "date" ? "date" : "number"}
-                          step="any"
-                          value={rule.end}
-                          onChange={(e) =>
-                            updateRule(rule.id, { end: e.target.value })
-                          }
-                        />
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      aria-label={"Remove filter"}
-                      onClick={() =>
-                        setRules((old) => old.filter((r) => r.id !== rule.id))
-                      }
-                      className="rounded-lg border border-[#DCE6F2] bg-white p-2 text-slate-500"
-                    >
-                      <FiX size={16} />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
+           
            
             <p className="px-4 py-2 text-[10px] font-medium text-[#6B7280] sm:hidden">
               {"Swipe horizontally to view all table columns"}
@@ -3358,8 +3173,8 @@ const CreditNotes: React.FC = () => {
                       ["Product", "left"],
                       ["Issued", "left"],
                       ["Reason", "left"],
-                      ["Item Invoice Value", "right"],
-                      ["Item Refund Amount", "right"],
+                      ["Item Invoice", "right"],
+                      ["Refund Amount", "right"],
                       ["Actions", "center"],
                     ].map(([label, align]) => (
                       <th
@@ -3458,9 +3273,7 @@ const CreditNotes: React.FC = () => {
                                 <p className="max-w-[190px] truncate text-xs font-semibold text-[#111827]">
                                   {note.buyer_name}
                                 </p>
-                                <p className="mt-1 text-[10px] text-slate-500">
-                                  {"State"}: {note.buyer_state || "—"}
-                                </p>
+                               
                                 <span
                                   className={`mt-1.5 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-bold ${getAccountTypeClass(accountType)}`}
                                 >
@@ -3482,17 +3295,8 @@ const CreditNotes: React.FC = () => {
                             <p className="text-xs font-semibold text-[#111827]">
                               {itemOf(note).product_name || "—"}
                             </p>
-                            <p className="mt-1 text-[10px] text-slate-500">
-                              {"Product code"}:{" "}
-                              {itemOf(note).product_code || "—"}
-                            </p>
-                            <p className="mt-1 text-[10px] text-slate-500">
-                              {"Product HSN"}: {itemOf(note).hsn_code ?? "—"}
-                            </p>
-                            <p className="mt-1 text-[10px] text-slate-500">
-                              {"Qty"}: {itemOf(note).quantity ?? "—"} ·{" "}
-                              {"Order Line ID"}: {note.order_line_id ?? "—"}
-                            </p>
+                           
+                          
                           </td>
                           <td className="px-5 py-4">
                             <div className="flex items-center gap-2">
@@ -3531,13 +3335,7 @@ const CreditNotes: React.FC = () => {
                             <p className="whitespace-nowrap text-sm font-bold text-[#15803D]">
                               {formatAmount(itemRefundAmount(note))}
                             </p>
-                            <p className="mt-1 text-[10px] text-slate-500">
-                              {itemRefundBasis(note)}
-                            </p>
-                            <p className="mt-1 text-[10px] text-slate-500">
-                              {capitalize(note.refund?.status)} ·{" "}
-                              {capitalize(note.refund?.refund_method)}
-                            </p>
+                         
                           </td>
                           <td className="px-5 py-4">
                             <div className="flex items-center justify-center gap-2">

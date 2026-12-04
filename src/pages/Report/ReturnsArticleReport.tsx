@@ -1133,18 +1133,7 @@ const ReturnsReportPage = () => {
         )}
       </div>
 
-      {/* FOOTER */}
-
-      <div className="flex items-start gap-2 rounded-lg border border-[#DCE6F2] bg-white px-4 py-3">
-        <FileText size={15} className="mt-0.5 shrink-0 text-[#2D6FE8]" />
-        <p className="text-[11px] leading-5 text-gray-500">
-          Returns data is fetched from the admin returns report API.
-          Summary cards show totals for the currently loaded API page,
-          while the total return count comes from API pagination
-          metadata. Search and refund filters apply to the currently
-          loaded records.
-        </p>
-      </div>
+      
     </div>
   );
 };

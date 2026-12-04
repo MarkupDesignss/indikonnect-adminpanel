@@ -583,16 +583,35 @@ const SalesReportSkeleton: React.FC = () => (
 const StatCard: React.FC<StatCardProps> = ({ title, value, description, icon: Icon, theme, index }) => {
     const isYellow = theme === "yellow";
     return (
-        <motion.div variants={itemVariants} whileHover={{ y: -3 }} className="relative min-w-0 overflow-hidden rounded-[18px] border bg-white p-4 shadow-[0_4px_18px_rgba(45,70,110,0.05)] transition-shadow hover:shadow-[0_10px_24px_rgba(45,70,110,0.10)]" style={{ borderColor: isYellow ? "#F2DFBF" : PANEL_TONES.blue.border }}>
-            <div className="absolute inset-y-0 left-0 w-1" style={{ background: isYellow ? YELLOW : BLUE }} />
-            <div className="flex items-start justify-between gap-2 pl-1.5">
-                <div className="min-w-0 flex-1"><p className="text-[12px] font-semibold text-[#4B5563]">{title}</p><motion.p key={value} initial={{ opacity: 0.5, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.035 }} className="mt-2 break-words text-[21px] font-bold leading-tight tracking-[-0.03em] text-[#172033] sm:text-[22px]">{value}</motion.p></div>
-                <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${isYellow ? "bg-[#FFF4D9] text-[#A86E14] ring-1 ring-[#F2D9A0]/80" : "bg-[#E8EFFF] text-[#426CD0] ring-1 ring-[#D2DEFF]"}`}><Icon size={19} /></div>
+        <motion.div
+            variants={itemVariants}
+            whileHover={{ y: -2 }}
+            className="relative flex min-h-[116px] min-w-0 flex-col justify-between overflow-hidden rounded-[14px] border bg-white px-4 py-4 shadow-[0_2px_10px_rgba(45,70,110,0.05)] transition-shadow hover:shadow-[0_8px_20px_rgba(45,70,110,0.10)]"
+            style={{ borderColor: isYellow ? "#F2DFBF" : PANEL_TONES.blue.border }}
+        >
+            <div className="absolute inset-y-0 left-0 w-[3px]" style={{ background: isYellow ? YELLOW : BLUE }} />
+
+            <div className="flex items-start justify-between gap-2 pl-1">
+                <div className="min-w-0 flex-1">
+                    <p className="truncate text-[11px] font-medium text-[#4B5563]">{title}</p>
+                    <motion.p
+                        key={value}
+                        initial={{ opacity: 0.5, y: 4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: index * 0.035 }}
+                        title={value}
+                        className="mt-2 whitespace-nowrap text-[18px] font-semibold leading-tight tracking-[-0.02em] text-[#172033] sm:text-[19px] xl:text-[18px] 2xl:text-[21px]"
+                    >
+                        {value}
+                    </motion.p>
+                </div>
+               
             </div>
-            <p className="mt-3 truncate pl-1.5 text-[11px] text-[#6B7280]">{description}</p>
+
+            <p className="mt-3 truncate pl-1 text-[11px] font-normal text-[#6B7280]">{description}</p>
         </motion.div>
     );
-};
+};;
 
 const Panel: React.FC<PanelProps> = ({ title, subtitle, icon: Icon, children, className = "", badge, tone = "blue" }) => {
     const palette = PANEL_TONES[tone];

@@ -125,9 +125,6 @@ interface DashboardTheme {
   pieColors: string[];
 }
 
-
-
-
 const SUPER_ADMIN_THEME: DashboardTheme = {
   // Primary dashboard teal
   primary: "#199B91",
@@ -220,8 +217,6 @@ const KPI_CARD_COLORS = [
   "bg-[#EAF0FC] border-[#DCE6F7]",
   "bg-[#EAF5F3] border-[#D6ECE7]",
 ];
-
-
 
 // =====================================================
 // ADMIN THEME (Blue — same as original)
@@ -1425,7 +1420,7 @@ const SalesLineDot = (props: any) => {
 };
 
 // =====================================================
-// SKELETON PRIMITIVES — same
+// SKELETON PRIMITIVES
 // =====================================================
 
 const SkeletonBlock = ({
@@ -1443,16 +1438,16 @@ const SkeletonBlock = ({
 );
 
 const KpiSkeleton = ({ theme }: { theme: DashboardTheme }) => (
-  <div className={`relative flex min-h-[140px] flex-col overflow-hidden rounded-[17px] border ${theme.classes.border} bg-white px-4 py-5 shadow-[0_3px_14px_rgba(45,111,232,0.05)]`}>
+  <div className={`relative flex min-h-[116px] flex-col justify-between overflow-hidden rounded-[14px] border ${theme.classes.border} bg-white px-4 py-4 shadow-[0_2px_10px_rgba(45,111,232,0.05)]`}>
     <div className="absolute bottom-0 left-0 top-0 w-[3px] bg-[#DCE6F2]" />
     <div className="flex items-start justify-between gap-2">
       <div className="min-w-0 flex-1">
         <SkeletonBlock className="h-2.5 w-20" />
-        <SkeletonBlock className="mt-3 h-7 w-28" rounded="rounded-lg" />
+        <SkeletonBlock className="mt-3 h-6 w-28" rounded="rounded-lg" />
       </div>
-      <SkeletonBlock className="h-10 w-10 shrink-0" rounded="rounded-[12px]" />
+      <SkeletonBlock className="h-10 w-10 shrink-0" rounded="rounded-[11px]" />
     </div>
-    <div className="mt-auto flex items-center gap-2">
+    <div className="mt-3 flex items-center gap-2">
       <SkeletonBlock className="h-2.5 w-2.5" rounded="rounded-full" />
       <SkeletonBlock className="h-2 w-14" />
     </div>
@@ -1460,7 +1455,7 @@ const KpiSkeleton = ({ theme }: { theme: DashboardTheme }) => (
 );
 
 const ChartSkeleton = ({ className = "", theme }: { className?: string; theme: DashboardTheme }) => (
-  <div className={`relative overflow-hidden rounded-[18px] border ${theme.classes.border} bg-white p-4 shadow-[0_3px_16px_rgba(45,111,232,0.05)] sm:p-5 ${className}`}>
+  <div className={`relative overflow-hidden rounded-[14px] border ${theme.classes.border} bg-white p-4 shadow-[0_2px_10px_rgba(45,111,232,0.05)] sm:p-5 ${className}`}>
     <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
       <div>
         <SkeletonBlock className="h-4 w-40" rounded="rounded-md" />
@@ -1468,7 +1463,7 @@ const ChartSkeleton = ({ className = "", theme }: { className?: string; theme: D
       </div>
       <SkeletonBlock className="h-9 w-28" rounded="rounded-lg" />
     </div>
-    <div className="relative mt-2 h-[300px] w-full overflow-hidden rounded-[15px] border border-[#DCE6F2] bg-[#F8FBFF] p-4">
+    <div className="relative mt-2 h-[300px] w-full overflow-hidden rounded-[12px] border border-[#DCE6F2] bg-[#F8FBFF] p-4">
       <div className="absolute inset-x-4 inset-y-6 flex flex-col justify-between">
         {Array.from({ length: 5 }).map((_, i) => (
           <SkeletonBlock key={i} className="h-px w-full" rounded="rounded-none" />
@@ -1489,7 +1484,7 @@ const ChartSkeleton = ({ className = "", theme }: { className?: string; theme: D
 );
 
 const PieSkeleton = ({ theme }: { theme: DashboardTheme }) => (
-  <div className={`relative overflow-hidden rounded-[18px] border ${theme.classes.border} bg-white p-4 shadow-[0_3px_16px_rgba(45,111,232,0.05)] sm:p-5`}>
+  <div className={`relative overflow-hidden rounded-[14px] border ${theme.classes.border} bg-white p-4 shadow-[0_2px_10px_rgba(45,111,232,0.05)] sm:p-5`}>
     <div>
       <SkeletonBlock className="h-4 w-32" rounded="rounded-md" />
       <SkeletonBlock className="mt-2 h-2.5 w-44" />
@@ -1519,10 +1514,10 @@ const PieSkeleton = ({ theme }: { theme: DashboardTheme }) => (
 );
 
 const PanelSkeleton = ({ rows = 4 }: { rows?: number }) => (
-  <div className="overflow-hidden rounded-[20px] border border-[#DCE6F2] bg-white shadow-[0_4px_22px_rgba(45,111,232,0.07)]">
-    <div className="flex items-center justify-between gap-3 border-b border-[#DCE6F2] bg-gradient-to-r from-[#EAF3FF] via-white to-white px-4 py-4 sm:px-5">
+  <div className="overflow-hidden rounded-[16px] border border-[#DCE6F2] bg-white shadow-[0_2px_10px_rgba(45,111,232,0.05)]">
+    <div className="flex items-center justify-between gap-3 border-b border-[#DCE6F2] bg-gradient-to-r from-[#EAF3FF] via-white to-white px-4 py-3 sm:px-5">
       <div className="flex min-w-0 items-center gap-3">
-        <SkeletonBlock className="h-11 w-11 shrink-0" rounded="rounded-2xl" />
+        <SkeletonBlock className="h-9 w-9 shrink-0" rounded="rounded-xl" />
         <div className="min-w-0">
           <SkeletonBlock className="h-4 w-40" rounded="rounded-md" />
           <SkeletonBlock className="mt-2 h-2.5 w-52" />
@@ -1530,10 +1525,10 @@ const PanelSkeleton = ({ rows = 4 }: { rows?: number }) => (
       </div>
       <SkeletonBlock className="h-7 w-20 shrink-0" rounded="rounded-full" />
     </div>
-    <div className="space-y-2.5 p-3 sm:p-4">
+    <div className="space-y-2 p-3 sm:p-4">
       {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className="flex items-center gap-3 rounded-2xl border border-[#DCE6F2] bg-white p-3">
-          <SkeletonBlock className="h-11 w-11 shrink-0" rounded="rounded-full" />
+        <div key={i} className="flex items-center gap-3 rounded-[14px] border border-[#DCE6F2] bg-white px-3 py-2.5">
+          <SkeletonBlock className="h-9 w-9 shrink-0" rounded="rounded-full" />
           <div className="min-w-0 flex-1">
             <SkeletonBlock className="h-3 w-32" />
             <SkeletonBlock className="mt-2 h-2.5 w-48" />
@@ -1546,10 +1541,10 @@ const PanelSkeleton = ({ rows = 4 }: { rows?: number }) => (
 );
 
 const SummarySkeleton = () => (
-  <div className="relative flex items-center justify-between overflow-hidden rounded-[18px] border border-[#DCE6F2] bg-white px-5 py-4 shadow-[0_4px_16px_rgba(45,111,232,0.06)]">
-    <span className="absolute inset-y-0 left-0 w-1.5 bg-[#DCE6F2]" />
+  <div className="relative flex items-center justify-between overflow-hidden rounded-[14px] border border-[#DCE6F2] bg-white px-5 py-4 shadow-[0_2px_10px_rgba(45,111,232,0.05)]">
+    <span className="absolute inset-y-0 left-0 w-[3px] bg-[#DCE6F2]" />
     <div className="flex items-center gap-3.5">
-      <SkeletonBlock className="h-12 w-12" rounded="rounded-2xl" />
+      <SkeletonBlock className="h-10 w-10" rounded="rounded-[11px]" />
       <div>
         <SkeletonBlock className="h-3 w-24" />
         <SkeletonBlock className="mt-2 h-2.5 w-32" />
@@ -1636,7 +1631,7 @@ const DashboardSkeleton = ({
 };
 
 // =====================================================
-// PANEL / BADGE / EMPTY STATE — theme-aware
+// PANEL / BADGE / EMPTY STATE — theme-aware (slim)
 // =====================================================
 
 const Panel = ({
@@ -1665,28 +1660,28 @@ const Panel = ({
 
   const iconTone =
     tone === "blue"
-      ? `${theme.classes.primaryBar} text-white shadow-[0_8px_18px_-8px_rgba(45,111,232,0.8)]`
-      : `${theme.classes.accentBar} ${theme.classes.accentText} shadow-[0_8px_18px_-8px_rgba(234,179,8,0.9)]`;
+      ? `${theme.classes.primaryBar} text-white shadow-[0_6px_14px_-8px_rgba(45,111,232,0.8)]`
+      : `${theme.classes.accentBar} ${theme.classes.accentText} shadow-[0_6px_14px_-8px_rgba(234,179,8,0.9)]`;
 
   return (
-    <section className={`overflow-hidden rounded-[20px] border ${theme.classes.border} bg-white shadow-[0_4px_22px_rgba(45,111,232,0.07)]`}>
+    <section className={`overflow-hidden rounded-[16px] border ${theme.classes.border} bg-white shadow-[0_2px_10px_rgba(45,111,232,0.05)]`}>
       <header
-        className={`flex items-center justify-between gap-3 border-b ${theme.classes.border} bg-gradient-to-r ${head} px-4 py-4 sm:px-5`}
+        className={`flex items-center justify-between gap-3 border-b ${theme.classes.border} bg-gradient-to-r ${head} px-4 py-3 sm:px-5`}
       >
         <div className="flex min-w-0 items-center gap-3">
-          <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${iconTone}`}>
+          <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${iconTone}`}>
             {icon}
           </div>
           <div className="min-w-0">
-            <h3 className="truncate text-[15px] font-bold text-[#111827] sm:text-[16px]">{title}</h3>
-            <p className="truncate text-[11px] text-[#6B7280]">{subtitle}</p>
+            <h3 className="truncate text-[14px] font-semibold text-[#111827] sm:text-[15px]">{title}</h3>
+            <p className="truncate text-[10px] text-[#6B7280]">{subtitle}</p>
           </div>
         </div>
         {badge}
       </header>
       <div className="p-3 sm:p-4">{children}</div>
       {footer && (
-        <footer className={`border-t ${theme.classes.border} bg-[#F8FBFF] px-4 py-3 sm:px-5`}>
+        <footer className={`border-t ${theme.classes.border} bg-[#F8FBFF] px-4 py-2.5 sm:px-5`}>
           {footer}
         </footer>
       )}
@@ -1706,11 +1701,11 @@ const CountBadge = ({
   theme: DashboardTheme;
 }) => (
   <div
-    className={`flex shrink-0 items-baseline gap-1.5 rounded-full px-3 py-1.5 ring-1 ${tone === "blue" ? theme.classes.primaryChip : theme.classes.accentChip
+    className={`flex shrink-0 items-baseline gap-1.5 rounded-full px-2.5 py-1 ring-1 ${tone === "blue" ? theme.classes.primaryChip : theme.classes.accentChip
       }`}
   >
     <span className="text-[11px] font-semibold leading-none">{count}</span>
-    <span className="text-[11px] font-semibold">{label}</span>
+    <span className="text-[10px] font-medium">{label}</span>
   </div>
 );
 
@@ -1725,11 +1720,11 @@ const EmptyState = ({
   hint: string;
   theme: DashboardTheme;
 }) => (
-  <div className={`flex flex-col items-center justify-center rounded-2xl border border-dashed ${theme.classes.border} bg-[#F8FBFF] px-4 py-8 text-center`}>
-    <div className={`mb-2 flex h-11 w-11 items-center justify-center rounded-full bg-white ${theme.classes.primaryText} shadow-sm ring-1 ${theme.classes.border}`}>
+  <div className={`flex flex-col items-center justify-center rounded-[14px] border border-dashed ${theme.classes.border} bg-[#F8FBFF] px-4 py-6 text-center`}>
+    <div className={`mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-white ${theme.classes.primaryText} shadow-sm ring-1 ${theme.classes.border}`}>
       {icon}
     </div>
-    <div className="text-[12px] font-bold text-[#111827]">{title}</div>
+    <div className="text-[12px] font-semibold text-[#111827]">{title}</div>
     <div className="mt-0.5 text-[11px] text-[#6B7280]">{hint}</div>
   </div>
 );
@@ -2171,13 +2166,13 @@ const Dashboard = () => {
   if (!dashboard) {
     return (
       <div className="relative flex min-h-screen items-center justify-center bg-[#F4F8FD]">
-        <div className="rounded-[20px] border border-[#DCE6F2] bg-white p-8 text-center shadow-xl">
+        <div className="rounded-[16px] border border-[#DCE6F2] bg-white p-8 text-center shadow-xl">
           <FiAlertCircle size={28} className={`mx-auto ${theme.classes.primaryText}`} />
-          <h2 className="mt-3 text-lg font-bold text-[#111827]">Unable to load dashboard</h2>
+          <h2 className="mt-3 text-lg font-semibold text-[#111827]">Unable to load dashboard</h2>
           <button
             type="button"
             onClick={() => void fetchDashboard()}
-            className={`mt-4 rounded-xl px-4 py-2 text-xs font-bold transition hover:opacity-90 ${theme.classes.primaryButton}`}
+            className={`mt-4 rounded-xl px-4 py-2 text-xs font-semibold transition hover:opacity-90 ${theme.classes.primaryButton}`}
           >
             Try Again
           </button>
@@ -2211,7 +2206,7 @@ const Dashboard = () => {
                 <span className="h-1.5 w-1.5 rounded-full" style={{ background: theme.primaryLight }} />
                 <span className="h-1.5 w-1.5 rounded-full" style={{ background: theme.accent }} />
                 <span className="h-1.5 w-1.5 rounded-full" style={{ background: theme.primary }} />
-                <span className="ml-1 text-[9px] font-bold uppercase tracking-[0.22em] text-[#6B7280] sm:text-[10px]">
+                <span className="ml-1 text-[9px] font-semibold uppercase tracking-[0.22em] text-[#6B7280] sm:text-[10px]">
                   {isWarehouseMode
                     ? "Warehouse Overview"
                     : activeRole === "super-admin"
@@ -2231,7 +2226,7 @@ const Dashboard = () => {
                   Dashboard
                 </h1>
                 <span
-                  className="mb-1 hidden rounded-full border px-2.5 py-1 text-[9px] font-bold uppercase tracking-wide sm:inline-flex"
+                  className="mb-1 hidden rounded-full border px-2.5 py-1 text-[9px] font-semibold uppercase tracking-wide sm:inline-flex"
                   style={{
                     borderColor: `${theme.primary}44`,
                     backgroundColor: theme.primaryPale,
@@ -2250,7 +2245,7 @@ const Dashboard = () => {
                 </span>
                 {warehouseName && (
                   <span
-                    className="mb-1 hidden truncate rounded-full border px-2.5 py-1 text-[9px] font-bold uppercase tracking-wide sm:inline-flex"
+                    className="mb-1 hidden truncate rounded-full border px-2.5 py-1 text-[9px] font-semibold uppercase tracking-wide sm:inline-flex"
                     style={{
                       borderColor: `${theme.primary}44`,
                       backgroundColor: theme.primaryPale,
@@ -2283,7 +2278,7 @@ const Dashboard = () => {
                   transition={{ duration: 1, repeat: Infinity }}
                 />
                 <div>
-                  <div className="text-[9px] font-bold uppercase tracking-wide text-[#6B7280]">Live Data</div>
+                  <div className="text-[9px] font-semibold uppercase tracking-wide text-[#6B7280]">Live Data</div>
                   <div className="text-[8px] text-[#6B7280]">
                     {lastUpdated
                       ? `Updated ${lastUpdated.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
@@ -2306,7 +2301,7 @@ const Dashboard = () => {
                 >
                   <FiTrendingUp size={14} style={{ color: theme.primary }} />
                 </motion.div>
-                <span className="text-[10px] font-bold" style={{ color: theme.primary }}>Performance</span>
+                <span className="text-[10px] font-semibold" style={{ color: theme.primary }}>Performance</span>
               </div>
 
               <motion.button
@@ -2314,7 +2309,7 @@ const Dashboard = () => {
                 onClick={handleRefresh}
                 whileTap={{ scale: 0.95 }}
                 disabled={isRefreshing || permissionsLoading}
-                className="flex h-10 items-center gap-2 rounded-xl border border-[#DCE6F2] bg-white px-3.5 text-[10px] font-bold shadow-sm transition-all hover:bg-[#F8FBFF] disabled:opacity-60"
+                className="flex h-10 items-center gap-2 rounded-xl border border-[#DCE6F2] bg-white px-3.5 text-[10px] font-semibold shadow-sm transition-all hover:bg-[#F8FBFF] disabled:opacity-60"
                 style={{ color: theme.primary }}
               >
                 <motion.span
@@ -2332,7 +2327,7 @@ const Dashboard = () => {
                 onClick={handleExport}
                 whileTap={{ scale: 0.95 }}
                 disabled={isExporting}
-                className={`flex h-10 items-center gap-2 rounded-xl px-4 text-[10px] font-bold transition-all hover:-translate-y-0.5 disabled:opacity-60 ${theme.classes.accentButton}`}
+                className={`flex h-10 items-center gap-2 rounded-xl px-4 text-[10px] font-semibold transition-all hover:-translate-y-0.5 disabled:opacity-60 ${theme.classes.accentButton}`}
               >
                 <motion.div
                   animate={
@@ -2362,16 +2357,16 @@ const Dashboard = () => {
               <motion.div
                 key={metric.label}
                 variants={itemVariants}
-                whileHover={{ y: -3, transition: { duration: 0.18 } }}
-                className="group relative flex min-h-[140px] flex-col overflow-hidden rounded-[17px] border border-[#DCE6F2] bg-white px-4 py-5 shadow-[0_3px_14px_rgba(45,111,232,0.05)] transition-all duration-300 hover:-translate-y-0.5 hover:border-[#4F8FF7]/30 hover:shadow-[0_10px_24px_rgba(45,111,232,0.10)]"
+                whileHover={{ y: -2, transition: { duration: 0.18 } }}
+                className="group relative flex min-h-[116px] min-w-0 flex-col justify-between overflow-hidden rounded-[14px] border border-[#DCE6F2] bg-white px-4 py-4 shadow-[0_2px_10px_rgba(45,111,232,0.05)] transition-all duration-300 hover:border-[#4F8FF7]/30 hover:shadow-[0_8px_20px_rgba(45,111,232,0.10)]"
               >
                 <div className={`absolute bottom-0 left-0 top-0 w-[3px] ${mTheme.bar}`} />
 
-                <div className="pointer-events-none absolute inset-0 rounded-[17px] bg-gradient-to-br from-[#4F8FF7]/[0.04] to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
+                <div className="pointer-events-none absolute inset-0 rounded-[14px] bg-gradient-to-br from-[#4F8FF7]/[0.04] to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
 
                 <div className="relative flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
-                    <div className="break-words whitespace-normal text-[9px] font-semibold uppercase tracking-[0.08em] text-[#6B7280] transition-colors duration-300 group-hover:text-[#4F8FF7]">
+                    <div className="truncate text-[9px] font-medium uppercase tracking-[0.08em] text-[#6B7280] transition-colors duration-300 group-hover:text-[#4F8FF7]">
                       {metric.label}
                     </div>
 
@@ -2379,28 +2374,27 @@ const Dashboard = () => {
                       initial={{ opacity: 0, y: 5 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ delay: index * 0.05, duration: 0.4 }}
-                      className="mt-2 break-words whitespace-normal text-[26px] font-bold leading-tight tracking-[-0.03em] text-[#111827]"
+                      title={String(metric.value)}
+                      className="mt-2 whitespace-nowrap text-[18px] font-semibold leading-tight tracking-[-0.02em] text-[#111827] sm:text-[19px] xl:text-[20px] 2xl:text-[22px]"
                     >
                       {metric.value}
                     </motion.div>
                   </div>
 
                   <div
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] ${mTheme.tile} ${mTheme.iconColor} transition-transform duration-300 group-hover:scale-105`}
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-[11px] ${mTheme.tile} ${mTheme.iconColor} transition-transform duration-300 group-hover:scale-105`}
                   >
-                    <MetricIcon name={metric.icon} className="h-[16px] w-[16px]" />
+                    <MetricIcon name={metric.icon} className="h-[15px] w-[15px]" />
                   </div>
                 </div>
 
-                <div className={`relative mt-auto flex flex-wrap items-center gap-x-1.5 gap-y-1 pt-3 text-[10px] font-bold ${metric.toneClass || theme.classes.primaryText}`}>
+                <div
+                  className={`relative mt-3 flex items-center gap-x-1.5 whitespace-nowrap text-[10px] font-semibold ${metric.toneClass || theme.classes.primaryText}`}
+                >
                   <TrendIcon name={metric.trendIcon} className="h-2.5 w-2.5 shrink-0" />
-
-                  <span className="break-words">{metric.change}</span>
-
+                  <span>{metric.change}</span>
                   {metric.note && (
-                    <span className="break-words font-normal text-[#6B7280]">
-                      {metric.note}
-                    </span>
+                    <span className="truncate font-normal text-[#6B7280]">{metric.note}</span>
                   )}
                 </div>
               </motion.div>
@@ -2416,16 +2410,16 @@ const Dashboard = () => {
           {/* SALES / DISPATCH CHART */}
           <motion.div
             variants={itemVariants}
-            className={`relative overflow-hidden rounded-[18px] border border-[#DCE6F2] bg-white p-4 shadow-[0_3px_16px_rgba(45,111,232,0.05)] sm:p-5 ${isWarehouseMode ? "" : "xl:col-span-2"}`}
+            className={`relative overflow-hidden rounded-[14px] border border-[#DCE6F2] bg-white p-4 shadow-[0_2px_10px_rgba(45,111,232,0.05)] sm:p-5 ${isWarehouseMode ? "" : "xl:col-span-2"}`}
           >
             <div className="mb-2 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-[16px] font-semibold text-[#111827] sm:text-[17px]">
+                  <h2 className="text-[15px] font-semibold text-[#111827] sm:text-[16px]">
                     {isWarehouseMode ? "Dispatch Analytics" : "Sales Analytics"}
                   </h2>
                   <span
-                    className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[8px] font-bold uppercase tracking-[0.1em]"
+                    className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[8px] font-semibold uppercase tracking-[0.1em]"
                     style={{
                       background: theme.primaryPale,
                       color: theme.primary,
@@ -2453,7 +2447,7 @@ const Dashboard = () => {
               <select
                 value={salesPeriod}
                 onChange={(e) => setSalesPeriod(e.target.value as SalesPeriodType)}
-                className="h-9 cursor-pointer rounded-lg border border-[#DCE6F2] bg-[#F4F8FD] px-3 text-[10px] font-semibold text-[#111827] outline-none transition focus:ring-2"
+                className="h-9 cursor-pointer rounded-lg border border-[#DCE6F2] bg-[#F4F8FD] px-3 text-[10px] font-medium text-[#111827] outline-none transition focus:ring-2"
               >
                 <option value="this_week">This Week</option>
                 <option value="last_week">Last Week</option>
@@ -2461,7 +2455,7 @@ const Dashboard = () => {
               </select>
             </div>
 
-            <div className="mt-2 h-[300px] w-full overflow-hidden rounded-[15px] border border-[#DCE6F2] bg-[#F8FBFF]">
+            <div className="mt-2 h-[300px] w-full overflow-hidden rounded-[12px] border border-[#DCE6F2] bg-[#F8FBFF]">
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart
                   data={barData}
@@ -2509,7 +2503,7 @@ const Dashboard = () => {
                       fontSize: "10px",
                       boxShadow: `0 12px 30px ${theme.primary}1A`,
                     }}
-                    labelStyle={{ color: "#111827", fontWeight: 700 }}
+                    labelStyle={{ color: "#111827", fontWeight: 600 }}
                     formatter={(value: any, name: any) => {
                       if (name === "Orders") return [Number(value || 0), "Orders"];
                       return [formatCurrency(value), name];
@@ -2565,20 +2559,24 @@ const Dashboard = () => {
               </ResponsiveContainer>
             </div>
 
-            <div className="mt-1 flex flex-wrap items-center gap-3 border-t border-[#DCE6F2] pt-3">
-              <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full" style={{ background: theme.primary }} />
-                <span className="text-[9px] text-[#6B7280]">Revenue: {formatCurrency(currentSalesSummary.revenue)}</span>
+            <div className="mt-3 grid grid-cols-1 gap-2 border-t border-[#DCE6F2] pt-3 sm:grid-cols-3">
+              <div className="flex items-center gap-2 rounded-[10px] bg-[#F8FBFF] px-3 py-2">
+                <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: theme.primary }} />
+                <span className="truncate text-[10px] text-[#6B7280]">
+                  Revenue{" "}
+                  <span className="font-semibold text-[#111827]">{formatCurrency(currentSalesSummary.revenue)}</span>
+                </span>
               </div>
-              <div className="h-3 w-px bg-[#DCE6F2]" />
-              <div className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full" style={{ background: theme.accent }} />
-                <span className="text-[9px] text-[#6B7280]">Orders: {formatNumber(currentSalesSummary.orders)}</span>
+              <div className="flex items-center gap-2 rounded-[10px] bg-[#F8FBFF] px-3 py-2">
+                <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: theme.accent }} />
+                <span className="truncate text-[10px] text-[#6B7280]">
+                  Orders{" "}
+                  <span className="font-semibold text-[#111827]">{formatNumber(currentSalesSummary.orders)}</span>
+                </span>
               </div>
-              <div className="h-3 w-px bg-[#DCE6F2]" />
-              <div className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full" style={{ background: theme.primaryLight }} />
-                <span className="text-[9px] text-[#6B7280]">Updated automatically</span>
+              <div className="flex items-center gap-2 rounded-[10px] bg-[#F8FBFF] px-3 py-2">
+                <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: theme.primaryLight }} />
+                <span className="truncate text-[10px] text-[#6B7280]">Updated automatically</span>
               </div>
             </div>
           </motion.div>
@@ -2587,7 +2585,7 @@ const Dashboard = () => {
           {!isWarehouseMode && (
             <motion.div
               variants={itemVariants}
-              className="relative overflow-hidden rounded-[18px] border border-[#DCE6F2] bg-white p-4 shadow-[0_3px_16px_rgba(45,111,232,0.05)] sm:p-5"
+              className="relative overflow-hidden rounded-[14px] border border-[#DCE6F2] bg-white p-4 shadow-[0_2px_10px_rgba(45,111,232,0.05)] sm:p-5"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -2595,7 +2593,7 @@ const Dashboard = () => {
                     <h3 className="text-[15px] font-semibold tracking-[-0.01em] text-[#111827] sm:text-[16px]">
                       Top Categories
                     </h3>
-                    <span className={theme.classes.accentChip + " rounded-full px-2 py-1 text-[7px] font-bold uppercase tracking-[0.1em]"}>
+                    <span className={theme.classes.accentChip + " rounded-full px-2 py-1 text-[7px] font-semibold uppercase tracking-[0.1em]"}>
                       Live
                     </span>
                   </div>
@@ -2636,20 +2634,20 @@ const Dashboard = () => {
                         fontSize: "10px",
                         boxShadow: `0 12px 30px ${theme.primary}1F`,
                       }}
-                      labelStyle={{ color: "#111827", fontWeight: 700 }}
+                      labelStyle={{ color: "#111827", fontWeight: 600 }}
                       formatter={(value: any) => [`${Number(value || 0)} Products`, "Count"]}
                     />
                   </PieChart>
                 </ResponsiveContainer>
 
                 <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center pb-2">
-                  <span className="text-[8px] font-bold uppercase tracking-[0.18em] text-[#6B7280]">
+                  <span className="text-[8px] font-semibold uppercase tracking-[0.18em] text-[#6B7280]">
                     Top 3 Total
                   </span>
                   <motion.span
                     animate={isRefreshing ? { scale: [1, 1.05, 1] } : { scale: 1 }}
                     transition={isRefreshing ? { duration: 0.6, ease: "easeInOut" } : {}}
-                    className="mt-1 text-[25px] font-extrabold leading-none tracking-[-0.04em] text-[#111827]"
+                    className="mt-1 text-[24px] font-semibold leading-none tracking-[-0.03em] text-[#111827]"
                   >
                     {formatNumber(pieTotal)}
                   </motion.span>
@@ -2657,7 +2655,7 @@ const Dashboard = () => {
                 </div>
               </div>
 
-              <div className="space-y-2 border-t border-[#DCE6F2] pt-3">
+              <div className="space-y-1.5 border-t border-[#DCE6F2] pt-3">
                 {pieData.map((item, index) => {
                   const percentage =
                     pieTotal > 0 ? Math.round((Number(item.value || 0) / pieTotal) * 100) : 0;
@@ -2666,17 +2664,25 @@ const Dashboard = () => {
                     <motion.div
                       key={`${item.name}-${index}`}
                       whileHover={{ x: 2 }}
-                      className="flex items-center justify-between gap-3"
+                      className="rounded-[10px] bg-[#F8FBFF] px-3 py-2"
                     >
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: dotColor }} />
-                        <span className="truncate text-[10px] font-semibold text-[#111827]">{item.name}</span>
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: dotColor }} />
+                          <span className="truncate text-[10px] font-medium text-[#111827]">{item.name}</span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span className="text-[10px] font-semibold text-[#111827]">{formatNumber(item.value)}</span>
+                          <span className="min-w-[34px] text-right text-[9px] font-medium text-[#6B7280]">
+                            {percentage}%
+                          </span>
+                        </div>
                       </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <span className="text-[10px] font-bold text-[#111827]">{formatNumber(item.value)}</span>
-                        <span className="min-w-[34px] text-right text-[9px] font-medium text-[#6B7280]">
-                          {percentage}%
-                        </span>
+                      <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-[#E8EEF7]">
+                        <div
+                          className="h-full rounded-full"
+                          style={{ width: `${percentage}%`, background: dotColor }}
+                        />
                       </div>
                     </motion.div>
                   );
@@ -2696,10 +2702,10 @@ const Dashboard = () => {
           <motion.div
             variants={containerVariants}
             className={`mt-5 grid grid-cols-1 gap-5 ${hasLowerLeftContent && hasLowerRightContent
-                ? isWarehouseMode
-                  ? "xl:grid-cols-2"
-                  : "xl:grid-cols-3"
-                : "xl:grid-cols-1"
+              ? isWarehouseMode
+                ? "xl:grid-cols-2"
+                : "xl:grid-cols-3"
+              : "xl:grid-cols-1"
               }`}
           >
             {/* LEFT COLUMN */}
@@ -2707,8 +2713,8 @@ const Dashboard = () => {
               <motion.div
                 variants={itemVariants}
                 className={`space-y-5 ${hasLowerLeftContent && hasLowerRightContent && !isWarehouseMode
-                    ? "xl:col-span-2"
-                    : ""
+                  ? "xl:col-span-2"
+                  : ""
                   }`}
               >
                 {/* KYC — ADMIN ONLY */}
@@ -2716,7 +2722,7 @@ const Dashboard = () => {
                   <Panel
                     tone="blue"
                     theme={theme}
-                    icon={<FiCheckCircle size={19} />}
+                    icon={<FiCheckCircle size={17} />}
                     title="Pending KYC reviews"
                     subtitle="Applications waiting for review"
                     badge={<CountBadge count={totalPending} label="pending" tone="blue" theme={theme} />}
@@ -2728,7 +2734,7 @@ const Dashboard = () => {
                       ) : undefined
                     }
                   >
-                    <div className="space-y-2.5">
+                    <div className="space-y-2">
                       {kycReviews.slice(0, 4).map((review, idx) => {
                         const waited = daysWaiting(review.created_at);
                         const urgent = waited >= 7;
@@ -2738,28 +2744,28 @@ const Dashboard = () => {
                             whileHover={{ x: 3 }}
                             animate={isRefreshing ? { opacity: [1, 0.6, 1] } : { opacity: 1 }}
                             transition={isRefreshing ? { duration: 0.4, delay: idx * 0.06 } : {}}
-                            className="group relative flex items-center justify-between gap-3 overflow-hidden rounded-2xl border border-[#DCE6F2] bg-white py-3 pl-5 pr-3 transition hover:shadow-[0_8px_20px_-10px_rgba(45,111,232,0.35)]"
+                            className="group relative flex min-h-[64px] items-center justify-between gap-3 overflow-hidden rounded-[14px] border border-[#DCE6F2] bg-white py-2.5 pl-4 pr-3 transition hover:shadow-[0_6px_16px_-10px_rgba(45,111,232,0.35)]"
                           >
                             <span
-                              className="absolute inset-y-0 left-0 w-1"
+                              className="absolute inset-y-0 left-0 w-[3px]"
                               style={{ background: urgent ? theme.danger : theme.primary }}
                             />
                             <div className="flex min-w-0 items-center gap-3">
                               <div
-                                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br text-[14px] font-medium shadow ring-2 ring-white ${theme.avatarTones[idx % theme.avatarTones.length]
+                                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br text-[13px] font-medium shadow-sm ring-2 ring-white ${theme.avatarTones[idx % theme.avatarTones.length]
                                   }`}
                               >
                                 {String(review.user_name || "?").charAt(0).toUpperCase()}
                               </div>
                               <div className="min-w-0">
-                                <div className="truncate text-[13px] font-bold text-[#111827]">{review.user_name}</div>
-                                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[#6B7280]">
+                                <div className="truncate text-[12.5px] font-semibold text-[#111827]">{review.user_name}</div>
+                                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-[#6B7280]">
                                   <span className="inline-flex items-center gap-1">
-                                    <FiClock size={11} />
+                                    <FiClock size={10} />
                                     Submitted {formatDate(review.created_at)}
                                   </span>
                                   <span
-                                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${urgent ? "bg-[#FEF2F2] text-[#C23B32]" : theme.classes.primaryChip
+                                    className={`rounded-full px-2 py-0.5 text-[9px] font-medium ${urgent ? "bg-[#FEF2F2] text-[#C23B32]" : theme.classes.primaryChip
                                       }`}
                                   >
                                     {waited === 0 ? "Today" : `Waiting ${waited}d`}
@@ -2770,10 +2776,10 @@ const Dashboard = () => {
                             <button
                               type="button"
                               onClick={() => handleReview(review)}
-                              className="flex shrink-0 items-center gap-1 rounded-xl px-3.5 py-2 text-[11px] font-bold text-white transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
+                              className="flex shrink-0 items-center gap-1 rounded-[10px] px-3 py-1.5 text-[10px] font-semibold text-white transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
                               style={{ background: theme.primary }}
                             >
-                              Review <FiChevronRight size={12} />
+                              Review <FiChevronRight size={11} />
                             </button>
                           </motion.div>
                         );
@@ -2795,14 +2801,14 @@ const Dashboard = () => {
                   <Panel
                     tone="yellow"
                     theme={theme}
-                    icon={<FiPackage size={19} />}
+                    icon={<FiPackage size={17} />}
                     title="Inventory alerts"
                     subtitle={
                       isWarehouseMode ? "Warehouse products requiring attention" : "Products requiring attention"
                     }
                     badge={<CountBadge count={totalAlerts} label="alerts" tone="yellow" theme={theme} />}
                   >
-                    <div className="space-y-2.5">
+                    <div className="space-y-2">
                       {inventoryAlerts.slice(0, 5).map((item: any, idx: number) => {
                         const qty = stockNumber(item);
                         const out = item.alertType === "Out of Stock" || qty === 0;
@@ -2813,29 +2819,32 @@ const Dashboard = () => {
                             whileHover={{ x: 3 }}
                             animate={isRefreshing ? { opacity: [1, 0.6, 1] } : { opacity: 1 }}
                             transition={isRefreshing ? { duration: 0.4, delay: idx * 0.05 } : {}}
-                            className="flex items-center gap-3 rounded-2xl border border-[#DCE6F2] bg-white p-3 transition hover:shadow-[0_8px_20px_-10px_rgba(45,111,232,0.35)]"
+                            className="relative flex min-h-[64px] items-center gap-3 overflow-hidden rounded-[14px] border border-[#DCE6F2] bg-white py-2.5 pl-4 pr-3 transition hover:shadow-[0_6px_16px_-10px_rgba(45,111,232,0.35)]"
                           >
+                            <span
+                              className={`absolute inset-y-0 left-0 w-[3px] ${out ? "bg-[#C23B32]" : theme.classes.accentBar}`}
+                            />
                             <div
-                              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${out
-                                  ? "bg-[#FEF2F2] text-[#C23B32]"
-                                  : `${theme.classes.accentTile} ${theme.classes.accentText}`
+                              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] ${out
+                                ? "bg-[#FEF2F2] text-[#C23B32]"
+                                : `${theme.classes.accentTile} ${theme.classes.accentText}`
                                 }`}
                             >
-                              <FiAlertCircle size={18} />
+                              <FiAlertCircle size={16} />
                             </div>
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center justify-between gap-2">
-                                <div className="truncate text-[13px] font-bold text-[#111827]">
+                                <div className="truncate text-[12.5px] font-semibold text-[#111827]">
                                   {getInventoryName(item)}
                                 </div>
                                 <span
-                                  className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${out ? "bg-[#FEF2F2] text-[#C23B32]" : theme.classes.accentChip
+                                  className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] font-medium ${out ? "bg-[#FEF2F2] text-[#C23B32]" : theme.classes.accentChip
                                     }`}
                                 >
                                   {out ? "Out of stock" : "Low stock"}
                                 </span>
                               </div>
-                              <div className="mt-2 flex items-center gap-3">
+                              <div className="mt-1.5 flex items-center gap-3">
                                 <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#EEF2F7]">
                                   <motion.div
                                     initial={{ width: 0 }}
@@ -2844,7 +2853,7 @@ const Dashboard = () => {
                                     className={`h-full rounded-full ${out ? "bg-[#C23B32]" : theme.classes.accentBar}`}
                                   />
                                 </div>
-                                <span className="shrink-0 text-[11px] font-semibold text-[#374151]">
+                                <span className="shrink-0 text-[10px] font-medium text-[#374151]">
                                   {qty} {qty === 1 ? "unit" : "units"} left
                                 </span>
                               </div>
@@ -2876,7 +2885,7 @@ const Dashboard = () => {
                   <Panel
                     tone="blue"
                     theme={theme}
-                    icon={<FiActivity size={19} />}
+                    icon={<FiActivity size={17} />}
                     title="Recent warehouse activity"
                     subtitle="Latest dispatch lines"
                     badge={
@@ -2890,37 +2899,38 @@ const Dashboard = () => {
                     footer={
                       <Link to="/warehouse/inventory" className="block">
                         <span
-                          className="flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-[12px] font-bold text-white transition hover:opacity-90"
+                          className="flex w-full items-center justify-center gap-1.5 rounded-[10px] py-2 text-[11px] font-semibold text-white transition hover:opacity-90"
                           style={{ background: theme.primary }}
                         >
-                          View all lines <FiChevronRight size={13} />
+                          View all lines <FiChevronRight size={12} />
                         </span>
                       </Link>
                     }
                   >
-                    <div className="space-y-2.5">
+                    <div className="space-y-2">
                       {warehouseRecentLines.slice(0, 5).map((line) => (
                         <motion.div
                           key={line.id}
                           whileHover={{ x: 3 }}
-                          className="flex items-center justify-between gap-3 rounded-2xl border border-[#DCE6F2] bg-white p-3 transition hover:shadow-[0_8px_20px_-10px_rgba(45,111,232,0.35)]"
+                          className="relative flex min-h-[58px] items-center justify-between gap-3 overflow-hidden rounded-[14px] border border-[#DCE6F2] bg-white py-2.5 pl-4 pr-3 transition hover:shadow-[0_6px_16px_-10px_rgba(45,111,232,0.35)]"
                         >
+                          <span className="absolute inset-y-0 left-0 w-[3px]" style={{ background: theme.primary }} />
                           <div className="flex min-w-0 items-center gap-3">
                             <div
-                              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px]"
                               style={{ background: theme.primaryPale, color: theme.primary }}
                             >
-                              <FiTruckIcon size={15} />
+                              <FiTruckIcon size={14} />
                             </div>
                             <div className="min-w-0">
-                              <div className="truncate text-[12px] font-bold text-[#111827]">{line.product_name}</div>
+                              <div className="truncate text-[12px] font-semibold text-[#111827]">{line.product_name}</div>
                               <div className="mt-0.5 text-[10px] text-[#6B7280]">
                                 {line.item_reference_id} · Qty {line.quantity}
                               </div>
                             </div>
                           </div>
                           <span
-                            className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold capitalize"
+                            className="shrink-0 rounded-full px-2 py-0.5 text-[9px] font-medium capitalize"
                             style={{ background: theme.primaryPale, color: theme.primary }}
                           >
                             {line.delivery_status.replace(/_/g, " ")}
@@ -2942,22 +2952,22 @@ const Dashboard = () => {
                     <Panel
                       tone="blue"
                       theme={theme}
-                      icon={<FiActivity size={19} />}
+                      icon={<FiActivity size={17} />}
                       title="Contact requests"
                       subtitle="Latest customer support activity"
                       badge={<CountBadge count={totalTickets} label="open" tone="blue" theme={theme} />}
                       footer={
                         <Link to="/contact" className="block">
                           <span
-                            className="flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-[12px] font-bold text-white transition hover:opacity-90"
+                            className="flex w-full items-center justify-center gap-1.5 rounded-[10px] py-2 text-[11px] font-semibold text-white transition hover:opacity-90"
                             style={{ background: theme.primary }}
                           >
-                            View all requests <FiChevronRight size={13} />
+                            View all requests <FiChevronRight size={12} />
                           </span>
                         </Link>
                       }
                     >
-                      <div className="space-y-2.5">
+                      <div className="space-y-2">
                         {tickets.slice(0, 5).map((ticket, idx) => {
                           const { category, body } = splitCategory(ticket.message);
                           const unread = !ticket.is_read;
@@ -2965,32 +2975,36 @@ const Dashboard = () => {
                             <motion.div
                               key={ticket.id}
                               whileHover={{ x: 3 }}
-                              className={`relative rounded-2xl border p-3.5 transition hover:shadow-[0_8px_20px_-10px_rgba(45,111,232,0.35)] ${unread ? "border-[#DCE6F2] bg-[#F8FBFF]" : "border-[#DCE6F2] bg-white"}`}
+                              className={`relative overflow-hidden rounded-[14px] border py-2.5 pl-4 pr-3 transition hover:shadow-[0_6px_16px_-10px_rgba(45,111,232,0.35)] ${unread ? "border-[#DCE6F2] bg-[#F8FBFF]" : "border-[#DCE6F2] bg-white"}`}
                             >
+                              <span
+                                className="absolute inset-y-0 left-0 w-[3px]"
+                                style={{ background: unread ? theme.primary : "#DCE6F2" }}
+                              />
                               <div className="flex items-start justify-between gap-3">
                                 <div className="flex min-w-0 items-center gap-2.5">
                                   <div
-                                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br text-[12px] font-semibold text-white ${theme.avatarTones[idx % theme.avatarTones.length]}`}
+                                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br text-[11px] font-medium text-white ${theme.avatarTones[idx % theme.avatarTones.length]}`}
                                   >
                                     {String(ticket.name || "?").charAt(0).toUpperCase()}
                                   </div>
                                   <div className="min-w-0">
-                                    <div className="truncate text-[12px] font-bold text-[#111827]">{ticket.name}</div>
+                                    <div className="truncate text-[12px] font-semibold text-[#111827]">{ticket.name}</div>
                                     <div className="truncate text-[10px] text-[#6B7280]">{ticket.email}</div>
                                   </div>
                                 </div>
                                 {unread && (
-                                  <span className="shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold" style={{ background: theme.primaryPale, color: theme.primary }}>
+                                  <span className="shrink-0 rounded-full px-2 py-0.5 text-[9px] font-medium" style={{ background: theme.primaryPale, color: theme.primary }}>
                                     New
                                   </span>
                                 )}
                               </div>
 
-                              <p className="mt-2 line-clamp-2 text-[11px] leading-5 text-[#374151]">
-                                <span className="font-semibold text-[#111827]">[{category}]</span> {body}
+                              <p className="mt-1.5 line-clamp-2 text-[11px] leading-[18px] text-[#374151]">
+                                <span className="font-medium text-[#111827]">[{category}]</span> {body}
                               </p>
 
-                              <div className="mt-2 flex items-center justify-between text-[10px] text-[#6B7280]">
+                              <div className="mt-1.5 flex items-center justify-between text-[10px] text-[#6B7280]">
                                 <span className="inline-flex items-center gap-1">
                                   <FiClock size={10} /> {getRelativeTime(ticket.created_at)}
                                 </span>

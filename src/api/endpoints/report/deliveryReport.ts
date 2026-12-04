@@ -1,6 +1,4 @@
-
 import apiClient from "../../client";
-
 
 export type DeliveryStatus =
   | "Confirmed"
@@ -50,10 +48,11 @@ export interface DeliveryReportResponse {
 export interface DeliveryReportParams {
   page?: number;
   per_page?: number;
+  search?: string;
+  delivery_status?: string;
   from_date?: string;
   to_date?: string;
 }
-
 
 const deliveryReportApi = {
   getAll: async (
@@ -64,10 +63,21 @@ const deliveryReportApi = {
       {
         params: {
           page: params.page ?? 1,
-          per_page: params.per_page ?? 500,
+          per_page: params.per_page ?? 100,
+
+          ...(params.search?.trim()
+            ? { search: params.search.trim() }
+            : {}),
+
+          ...(params.delivery_status &&
+          params.delivery_status !== "all"
+            ? { delivery_status: params.delivery_status }
+            : {}),
+
           ...(params.from_date
             ? { from_date: params.from_date }
             : {}),
+
           ...(params.to_date
             ? { to_date: params.to_date }
             : {}),
