@@ -146,8 +146,8 @@ const getProductStockStatus = (
 
   const quantity = Number(
     item.stock_quantity ??
-      item.stock_movement?.available_stock ??
-      0,
+    item.stock_movement?.available_stock ??
+    0,
   );
 
   const lowStockThreshold = Number(
@@ -630,7 +630,7 @@ const Productsaasignment: React.FC = () => {
 
         toast.error(
           error?.response?.data?.message ||
-            "Failed to load products",
+          "Failed to load products",
         );
 
         setProducts([]);
@@ -826,7 +826,7 @@ const Productsaasignment: React.FC = () => {
 
       toast.error(
         error?.response?.data?.message ||
-          "Failed to load warehouses",
+        "Failed to load warehouses",
       );
     } finally {
       setWarehouseLoading(false);
@@ -925,7 +925,7 @@ const Productsaasignment: React.FC = () => {
 
       toast.success(
         response?.data?.message ||
-          "Products assigned to warehouse successfully",
+        "Products assigned to warehouse successfully",
       );
 
       setAssignModalOpen(false);
@@ -940,7 +940,7 @@ const Productsaasignment: React.FC = () => {
 
       toast.error(
         error?.response?.data?.message ||
-          "Failed to assign products to warehouse",
+        "Failed to assign products to warehouse",
       );
     } finally {
       setAssignLoading(false);
@@ -1404,11 +1404,10 @@ const Productsaasignment: React.FC = () => {
                   return (
                     <tr
                       key={product.id}
-                      className={`border-b border-[#DCE6F2] transition last:border-b-0 ${
-                        selected
+                      className={`border-b border-[#DCE6F2] transition last:border-b-0 ${selected
                           ? "bg-[#EAF3FF]/60"
                           : "bg-white hover:bg-[#F8FBFF]"
-                      }`}
+                        }`}
                     >
                       {selectionMode && (
                         <td className="px-3 py-3 align-top">
@@ -1511,10 +1510,10 @@ const Productsaasignment: React.FC = () => {
 
                           {Number(product.retail_mrp) >
                             Number(product.retail_price) && (
-                            <p className="text-[10px] text-[#6B7280] line-through">
-                              {formatCurrency(product.retail_mrp)}
-                            </p>
-                          )}
+                              <p className="">
+                                {formatCurrency(product.retail_mrp)}
+                              </p>
+                            )}
                         </div>
                       </td>
 
@@ -1532,12 +1531,12 @@ const Productsaasignment: React.FC = () => {
                             Number(
                               product.distributor_price,
                             ) && (
-                            <p className="text-[10px] text-[#6B7280] line-through">
-                              {formatCurrency(
-                                product.distributor_mrp,
-                              )}
-                            </p>
-                          )}
+                              <p className="">
+                                {formatCurrency(
+                                  product.distributor_mrp,
+                                )}
+                              </p>
+                            )}
                         </div>
                       </td>
 

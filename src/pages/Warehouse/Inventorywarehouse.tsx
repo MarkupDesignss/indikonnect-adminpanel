@@ -8,10 +8,7 @@ import React, {
   useState,
 } from "react";
 
-import {
-  motion,
-  AnimatePresence,
-} from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 
 import { toast } from "react-hot-toast";
 
@@ -137,9 +134,7 @@ const AccessDenied: React.FC = () => {
           <FiAlertCircle size={26} />
         </div>
 
-        <h2 className="text-lg font-bold text-[#111827]">
-          Access Denied
-        </h2>
+        <h2 className="text-lg font-bold text-[#111827]">Access Denied</h2>
 
         <p className="mt-2 text-sm text-[#6B7280]">
           You don't have permission to access the Warehouse Inventory module.
@@ -179,9 +174,7 @@ const Inventorywarehouse = () => {
   // =================================================
 
   const canViewInventory = useMemo(
-    () =>
-      isSuperAdmin ||
-      hasPermission("warehouse_inventory.view"),
+    () => isSuperAdmin || hasPermission("warehouse_inventory.view"),
     [isSuperAdmin, hasPermission],
   );
 
@@ -190,9 +183,7 @@ const Inventorywarehouse = () => {
   // =================================================
 
   const canUpdateInventory = useMemo(
-    () =>
-      isSuperAdmin ||
-      hasPermission("warehouse_inventory.update"),
+    () => isSuperAdmin || hasPermission("warehouse_inventory.update"),
     [isSuperAdmin, hasPermission],
   );
 
@@ -200,15 +191,11 @@ const Inventorywarehouse = () => {
   // INITIAL LOADING STATES
   // =================================================
 
-  const [initialDataLoading, setInitialDataLoading] =
-    useState(true);
+  const [initialDataLoading, setInitialDataLoading] = useState(true);
 
-  const [logoLoading, setLogoLoading] =
-    useState(true);
+  const [logoLoading, setLogoLoading] = useState(true);
 
-  const [logoUrl, setLogoUrl] = useState<string>(
-    DEFAULT_LOGO_URL,
-  );
+  const [logoUrl, setLogoUrl] = useState<string>(DEFAULT_LOGO_URL);
 
   const hasStartedInitialFetch = useRef(false);
 
@@ -291,43 +278,27 @@ const Inventorywarehouse = () => {
       try {
         setIsLoading(true);
 
-        const res = await warehouseStocksApi.getByWarehouse(
-          warehouseId,
-          {
-            page,
-            per_page: perPage,
-          },
-        );
+        const res = await warehouseStocksApi.getByWarehouse(warehouseId, {
+          page,
+          per_page: perPage,
+        });
 
         if (res.data) {
           setProducts(res.data.data ?? []);
 
-          setWarehouseName(
-            res.data.warehouse?.name ?? "",
-          );
+          setWarehouseName(res.data.warehouse?.name ?? "");
 
-          setTotal(
-            res.data.pagination?.total ?? 0,
-          );
+          setTotal(res.data.pagination?.total ?? 0);
 
-          setTotalPages(
-            Math.max(
-              res.data.pagination?.last_page ?? 1,
-              1,
-            ),
-          );
+          setTotalPages(Math.max(res.data.pagination?.last_page ?? 1, 1));
 
           setEditedQty({});
         }
       } catch (err: any) {
-        console.error(
-          "Warehouse inventory fetch error:",
-          err,
-        );
+        console.error("Warehouse inventory fetch error:", err);
 
         toast.error(
-          err?.response?.data?.message ||
-            "Failed to load warehouse inventory",
+          err?.response?.data?.message || "Failed to load warehouse inventory",
         );
       } finally {
         setIsLoading(false);
@@ -360,20 +331,13 @@ const Inventorywarehouse = () => {
     hasStartedInitialFetch.current = true;
 
     void fetchProducts(isInitialLoad);
-  }, [
-    permissionsLoading,
-    canViewInventory,
-    fetchProducts,
-  ]);
+  }, [permissionsLoading, canViewInventory, fetchProducts]);
 
   // =================================================
   // COMBINED INITIAL LOADING
   // =================================================
 
-  const pageLoading =
-    permissionsLoading ||
-    logoLoading ||
-    initialDataLoading;
+  const pageLoading = permissionsLoading || logoLoading || initialDataLoading;
 
   // =================================================
   // SEARCH
@@ -402,28 +366,22 @@ const Inventorywarehouse = () => {
 
   const inStockCount = useMemo(
     () =>
-      products.filter(
-        (p) =>
-          p.warehouse_stock?.stock_status === "in_stock",
-      ).length,
+      products.filter((p) => p.warehouse_stock?.stock_status === "in_stock")
+        .length,
     [products],
   );
 
   const lowStockCount = useMemo(
     () =>
-      products.filter(
-        (p) =>
-          p.warehouse_stock?.stock_status === "low_stock",
-      ).length,
+      products.filter((p) => p.warehouse_stock?.stock_status === "low_stock")
+        .length,
     [products],
   );
 
   const outOfStockCount = useMemo(
     () =>
-      products.filter(
-        (p) =>
-          p.warehouse_stock?.stock_status === "out_of_stock",
-      ).length,
+      products.filter((p) => p.warehouse_stock?.stock_status === "out_of_stock")
+        .length,
     [products],
   );
 
@@ -431,9 +389,7 @@ const Inventorywarehouse = () => {
   // STOCK STATUS
   // =================================================
 
-  const getStockStatus = (
-    product: WarehouseProduct,
-  ): StockStatus => {
+  const getStockStatus = (product: WarehouseProduct): StockStatus => {
     const status = product.warehouse_stock?.stock_status;
 
     if (
@@ -451,13 +407,8 @@ const Inventorywarehouse = () => {
   // CURRENCY
   // =================================================
 
-  const formatCurrency = (
-    value: string | number,
-  ) => {
-    const num =
-      typeof value === "string"
-        ? parseFloat(value)
-        : value;
+  const formatCurrency = (value: string | number) => {
+    const num = typeof value === "string" ? parseFloat(value) : value;
 
     if (isNaN(num)) {
       return "—";
@@ -475,9 +426,7 @@ const Inventorywarehouse = () => {
     operation: "add" | "subtract",
   ) => {
     if (!canUpdateInventory) {
-      toast.error(
-        "You don't have permission to update inventory.",
-      );
+      toast.error("You don't have permission to update inventory.");
       return;
     }
 
@@ -499,21 +448,13 @@ const Inventorywarehouse = () => {
   // QUANTITY CHANGE
   // =================================================
 
-  const handleQtyChange = (
-    productId: number,
-    value: string,
-  ) => {
+  const handleQtyChange = (productId: number, value: string) => {
     if (!canUpdateInventory) {
-      toast.error(
-        "You don't have permission to update inventory.",
-      );
+      toast.error("You don't have permission to update inventory.");
       return;
     }
 
-    const num =
-      value === ""
-        ? undefined
-        : Math.max(0, Number(value));
+    const num = value === "" ? undefined : Math.max(0, Number(value));
 
     setEditedQty((prev) => {
       const current = prev[productId];
@@ -544,9 +485,7 @@ const Inventorywarehouse = () => {
   const validEdits = useMemo(() => {
     return Object.entries(editedQty).filter(
       ([, value]) =>
-        value &&
-        value.quantity !== undefined &&
-        value.quantity > 0,
+        value && value.quantity !== undefined && value.quantity > 0,
     );
   }, [editedQty]);
 
@@ -560,9 +499,7 @@ const Inventorywarehouse = () => {
 
   const handleSaveAll = async () => {
     if (!canUpdateInventory) {
-      toast.error(
-        "You don't have permission to update inventory.",
-      );
+      toast.error("You don't have permission to update inventory.");
       return;
     }
 
@@ -596,14 +533,11 @@ const Inventorywarehouse = () => {
         }
 
         try {
-          const res = await warehouseStocksApi.updateStock(
-            warehouseId,
-            {
-              product_id: pid,
-              operation: row.operation,
-              quantity: row.quantity ?? 0,
-            },
-          );
+          const res = await warehouseStocksApi.updateStock(warehouseId, {
+            product_id: pid,
+            operation: row.operation,
+            quantity: row.quantity ?? 0,
+          });
 
           if (res?.data) {
             successCount++;
@@ -611,10 +545,7 @@ const Inventorywarehouse = () => {
             failCount++;
           }
         } catch (err) {
-          console.error(
-            `Failed to update product ${pid}:`,
-            err,
-          );
+          console.error(`Failed to update product ${pid}:`, err);
 
           failCount++;
         }
@@ -630,9 +561,7 @@ const Inventorywarehouse = () => {
 
       if (failCount > 0) {
         toast.error(
-          `${failCount} product${
-            failCount > 1 ? "s" : ""
-          } failed to update.`,
+          `${failCount} product${failCount > 1 ? "s" : ""} failed to update.`,
         );
       }
 
@@ -642,10 +571,7 @@ const Inventorywarehouse = () => {
     } catch (err: any) {
       console.error("Bulk save error:", err);
 
-      toast.error(
-        err?.response?.data?.message ||
-          "Failed to update inventory",
-      );
+      toast.error(err?.response?.data?.message || "Failed to update inventory");
     } finally {
       setIsSaving(false);
     }
@@ -699,7 +625,7 @@ const Inventorywarehouse = () => {
 
   return (
     <motion.div
-      className="min-h-screen bg-white p-4 font-poppins sm:p-5 lg:p-6"
+      className="min-h-screen min-w-0 max-w-full bg-white p-4 font-poppins sm:p-5 lg:p-6"
       variants={containerVariants}
       initial="hidden"
       animate="visible"
@@ -816,7 +742,6 @@ const Inventorywarehouse = () => {
                 size={14}
                 className={isLoading ? "animate-spin" : ""}
               />
-
               Refresh
             </motion.button>
           </div>
@@ -846,10 +771,7 @@ const Inventorywarehouse = () => {
           >
             <div className="flex items-center gap-2.5 text-[12px] text-[#2D6FE8]">
               <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#2D6FE8]">
-                <FiEdit3
-                  className="text-white"
-                  size={14}
-                />
+                <FiEdit3 className="text-white" size={14} />
               </div>
 
               <div>
@@ -904,16 +826,13 @@ const Inventorywarehouse = () => {
 
       <motion.div
         variants={itemVariants}
-        className="relative overflow-hidden rounded-[22px] border border-[#DCE6F2] bg-white"
+        className="relative w-full min-w-0 max-w-full overflow-hidden rounded-[22px] border border-[#DCE6F2] bg-white"
       >
         <div>
           {isLoading ? (
             <div className="flex flex-col items-center justify-center gap-3 py-20">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EAF3FF] text-[#2D6FE8]">
-                <FiRefreshCw
-                  size={22}
-                  className="animate-spin"
-                />
+                <FiRefreshCw size={22} className="animate-spin" />
               </div>
 
               <p className="text-sm font-bold text-[#111827]">
@@ -942,21 +861,21 @@ const Inventorywarehouse = () => {
             </div>
           ) : (
             <>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[1320px] table-fixed border-collapse">
+              <div className="w-full min-w-0 max-w-full overflow-x-auto">
+                <table className="w-full min-w-[1480px] table-fixed border-collapse">
                   {/* COLUMN WIDTHS */}
 
                   <colgroup>
-                    <col className="w-[55px]" />
-                    <col className="w-[19%]" />
-                    <col className="w-[8%]" />
-                    <col className="w-[9%]" />
-                    <col className="w-[10%]" />
-                    <col className="w-[8%]" />
-                    <col className="w-[8%]" />
-                    <col className="w-[10%]" />
-                    <col className="w-[7%]" />
-                    <col className="w-[14%]" />
+                    <col className="w-[60px]" />
+                    <col className="w-[260px]" />
+                    <col className="w-[112px]" />
+                    <col className="w-[116px]" />
+                    <col className="w-[185px]" />
+                    <col className="w-[190px]" />
+                    <col className="w-[150px]" />
+                    <col className="w-[130px]" />
+                    <col className="w-[95px]" />
+                    <col className="w-[180px]" />
                   </colgroup>
 
                   <thead>
@@ -970,7 +889,7 @@ const Inventorywarehouse = () => {
                       </th>
 
                       <th className="px-3 py-4 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-white">
-                       SKU Code
+                        SKU Code
                       </th>
 
                       {/* NEW HSN CODE COLUMN */}
@@ -1023,9 +942,7 @@ const Inventorywarehouse = () => {
                       const newQty = row?.quantity;
 
                       const isEdited =
-                        row !== undefined &&
-                        newQty !== undefined &&
-                        newQty > 0;
+                        row !== undefined && newQty !== undefined && newQty > 0;
 
                       // HSN code from API response
                       const hsnCode = (
@@ -1049,9 +966,7 @@ const Inventorywarehouse = () => {
                             delay: idx * 0.02,
                           }}
                           className={`border-b border-[#DCE6F2] last:border-b-0 transition-colors ${
-                            isEdited
-                              ? "bg-[#FEF9C3]/40"
-                              : "hover:bg-[#F8FBFF]"
+                            isEdited ? "bg-[#FEF9C3]/40" : "hover:bg-[#F8FBFF]"
                           }`}
                         >
                           {/* S.NO. */}
@@ -1095,7 +1010,7 @@ const Inventorywarehouse = () => {
                           {/* CODE */}
 
                           <td className="px-3 py-2.5">
-                            <span className="font-mono text-[11px] text-[#6B7280]">
+                            <span className="block break-words font-mono text-[11px] text-[#6B7280]">
                               {product.product_code || "—"}
                             </span>
                           </td>
@@ -1103,7 +1018,7 @@ const Inventorywarehouse = () => {
                           {/* HSN CODE */}
 
                           <td className="px-3 py-2.5">
-                            <span className="inline-flex whitespace-nowrap rounded-md border border-[#DCE6F2] bg-[#F4F8FD] px-2 py-1 font-mono text-[11px] font-semibold text-[#2D6FE8]">
+                            <span className="inline-block max-w-full break-words rounded-md border border-[#DCE6F2] bg-[#F4F8FD] px-2 py-1 font-mono text-[11px] font-semibold text-[#2D6FE8]">
                               {hsnCode || "—"}
                             </span>
                           </td>
@@ -1111,7 +1026,10 @@ const Inventorywarehouse = () => {
                           {/* CATEGORY */}
 
                           <td className="px-3 py-2.5">
-                            <span className="truncate text-[12px] text-[#111827]">
+                            <span
+                              className="block w-full whitespace-normal break-words text-[12px] leading-[1.5] text-[#111827]"
+                              title={product.category?.title || "—"}
+                            >
                               {product.category?.title || "—"}
                             </span>
                           </td>
@@ -1119,7 +1037,10 @@ const Inventorywarehouse = () => {
                           {/* BRAND */}
 
                           <td className="px-3 py-2.5">
-                            <span className="truncate text-[12px] text-[#111827]">
+                            <span
+                              className="block w-full whitespace-normal break-words text-[12px] leading-[1.5] text-[#111827]"
+                              title={product.brand?.title || "—"}
+                            >
                               {product.brand?.title || "—"}
                             </span>
                           </td>
@@ -1127,13 +1048,16 @@ const Inventorywarehouse = () => {
                           {/* PRICE */}
 
                           <td className="px-3 py-2.5 text-right">
-                            <p className="text-[12px] font-semibold text-[#111827]">
+                            <p
+                              className="block w-full truncate text-[12px] font-semibold tabular-nums text-[#111827]"
+                              title={formatCurrency(product.retail_price)}
+                            >
                               {formatCurrency(product.retail_price)}
                             </p>
-
+                            {/* 
                             <p className="text-[10px] text-[#6B7280] line-through">
                               {formatCurrency(product.retail_mrp)}
-                            </p>
+                            </p> */}
                           </td>
 
                           {/* STATUS */}
@@ -1166,10 +1090,7 @@ const Inventorywarehouse = () => {
                                   <button
                                     type="button"
                                     onClick={() =>
-                                      handleOperationChange(
-                                        product.id,
-                                        "add",
-                                      )
+                                      handleOperationChange(product.id, "add")
                                     }
                                     className={`flex h-7 w-7 items-center justify-center rounded-md transition ${
                                       operation === "add"
@@ -1205,10 +1126,7 @@ const Inventorywarehouse = () => {
                                   min={0}
                                   value={newQty ?? ""}
                                   onChange={(e) =>
-                                    handleQtyChange(
-                                      product.id,
-                                      e.target.value,
-                                    )
+                                    handleQtyChange(product.id, e.target.value)
                                   }
                                   placeholder="0"
                                   className={`w-16 rounded-lg border px-2 py-1.5 text-center text-[12px] font-bold transition-all focus:outline-none focus:ring-2 focus:ring-[#2D6FE8]/10 ${
@@ -1239,17 +1157,11 @@ const Inventorywarehouse = () => {
                 <div className="flex flex-col items-center justify-between gap-3 border-t border-[#DCE6F2] px-5 py-4 md:flex-row">
                   <p className="text-[11px] text-[#6B7280]">
                     Page{" "}
-                    <span className="font-bold text-[#111827]">
-                      {page}
-                    </span>{" "}
-                    of{" "}
+                    <span className="font-bold text-[#111827]">{page}</span> of{" "}
                     <span className="font-bold text-[#111827]">
                       {totalPages}
                     </span>{" "}
-                    •{" "}
-                    <span className="font-bold text-[#111827]">
-                      {total}
-                    </span>{" "}
+                    • <span className="font-bold text-[#111827]">{total}</span>{" "}
                     total
                   </p>
 
