@@ -323,7 +323,7 @@ const CompactSummaryCard = ({
   bg: string;
   isMoney?: boolean;
 }) => (
-  <div className="flex min-w-0 items-center gap-3 rounded-xl border border-[#DCE6F2] bg-white p-3 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+  <div className="flex min-w-0 items-center gap-3 rounded-xl border border-[#DCE6F2] bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
     <div
       className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
       style={{ background: bg, color }}
@@ -341,9 +341,7 @@ const CompactSummaryCard = ({
             ? numberFormat(value)
             : value}
       </h3>
-      <p className="mt-0.5 truncate text-[9px] text-gray-400">
-        {subtitle}
-      </p>
+    
     </div>
   </div>
 );
@@ -750,8 +748,8 @@ const SalesReportproducts = () => {
       page,
       per_page: perPage,
       search: debouncedSearch || undefined,
-      from_date: appliedFromDate || undefined,
-      to_date: appliedToDate || undefined,
+      from: appliedFromDate || undefined,
+      to: appliedToDate || undefined,
     }),
     [debouncedSearch, appliedFromDate, appliedToDate]
   );
@@ -1258,7 +1256,7 @@ const SalesReportproducts = () => {
 
       {/* ================= SUMMARY CARDS ================= */}
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
         <CompactSummaryCard
           title="Total Orders"
           value={summary.orders}
@@ -1285,15 +1283,7 @@ const SalesReportproducts = () => {
           bg="#EDE9FE"
           isMoney
         />
-        <CompactSummaryCard
-          title="Refunded"
-          value={summary.refunded}
-          subtitle="API summary"
-          icon={Wallet}
-          color="#C23B32"
-          bg="#FEE2E2"
-          isMoney
-        />
+      
         <CompactSummaryCard
           title="Gross Total"
           value={summary.grossTotal}
@@ -1658,9 +1648,7 @@ const SalesReportproducts = () => {
               </p>
 
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-medium text-gray-500">
-                  20 rows per page
-                </span>
+                
                 <button
                   type="button"
                   disabled={

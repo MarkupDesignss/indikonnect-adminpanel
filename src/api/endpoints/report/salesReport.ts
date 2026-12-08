@@ -69,13 +69,9 @@ export interface SalesReportResponse {
 export interface SalesReportParams {
   page?: number;
   per_page?: number;
-
   search?: string;
-
-  delivery_status?: string;
-
-  from_date?: string;
-  to_date?: string;
+  from?: string;
+  to?: string;
 }
 
 /* ================= API ================= */
@@ -92,28 +88,15 @@ const salesReportApi = {
           per_page: params.per_page ?? 20,
 
           ...(params.search?.trim()
-            ? {
-                search: params.search.trim(),
-              }
+            ? { search: params.search.trim() }
             : {}),
 
-          ...(params.delivery_status &&
-          params.delivery_status !== "all"
-            ? {
-                delivery_status: params.delivery_status,
-              }
+          ...(params.from
+            ? { from: params.from }
             : {}),
 
-          ...(params.from_date
-            ? {
-                from_date: params.from_date,
-              }
-            : {}),
-
-          ...(params.to_date
-            ? {
-                to_date: params.to_date,
-              }
+          ...(params.to
+            ? { to: params.to }
             : {}),
         },
       }
@@ -124,3 +107,4 @@ const salesReportApi = {
 };
 
 export default salesReportApi;
+
