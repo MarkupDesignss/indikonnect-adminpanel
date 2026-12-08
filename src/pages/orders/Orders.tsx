@@ -103,15 +103,16 @@ const getStatusBadge = (status: string) => {
 /** Light card border in the listing, same colour family as the status badge */
 const getStatusCardBorder = (status: string) => {
   switch (status?.toLowerCase() || "") {
+    case "confirmed":
+      return "border-[#60A5FA]/60";
     case "delivered":
     case "partial_delivered":
-    case "confirmed":
     case "processing":
     case "dispatched":
     case "shipped":
       return "border-[#2D6FE8]/35";
     case "cancelled":
-      return "border-[#C23B32]/35";
+      return "border-[#C23B32]/40";
     case "pending":
     case "partial_return":
     case "partial_dispatched":
@@ -126,6 +127,12 @@ const getStatusCardBorder = (status: string) => {
 /** user.is_distributor = true means Distributor, whatever the order_type is */
 const isDistributorUser = (user: any) =>
   [true, 1, "1", "true"].includes(user?.is_distributor);
+
+/** true when the order was placed today (browser's local date) */
+const isTodayOrder = (raw?: string | null) => {
+  const date = raw ? parseApiDate(raw) : null;
+  return Boolean(date) && toYMD(date as Date) === toYMD(new Date());
+};
 
 /* =====================================================
    SEARCH SETTINGS (API search + debounce)
@@ -3911,6 +3918,17 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
     const isSelected = selectedOrderId === group.id;
     const progress = getOrderProgress(group);
     const panelId = `order-panel-${group.id}`;
+    const statusKey = group.orderStatus?.toLowerCase() || "";
+    const isConfirmed = statusKey === "confirmed";
+    const isPaymentFailed = statusKey === "payment_failed";
+    const isCancelled = statusKey === "cancelled";
+    const isToday = isTodayOrder(group.orderDateRaw);
+    const orderTime = isToday
+      ? parseApiDate(group.orderDateRaw as string)?.toLocaleTimeString("en-IN", {
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+      : "";
 
     return (
       <motion.div
@@ -3938,13 +3956,24 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
               toggleOrderExpanded(group.id);
             }
           }}
-          className={`relative flex cursor-pointer select-none flex-col gap-3 px-4 py-3.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2D6FE8]/40 sm:px-5 lg:flex-row lg:items-center lg:justify-between ${isExpanded
+          className={`relative flex cursor-pointer select-none flex-col gap-3 px-4 py-3.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2D6FE8]/40 sm:px-5 lg:flex-row lg:items-center lg:justify-between ${isPaymentFailed && !isExpanded
+            ? `${isToday ? "opacity-75" : "opacity-55 grayscale-[40%]"} transition-all hover:opacity-100 hover:grayscale-0 focus-within:opacity-100 `
+            : ""
+            }${isExpanded
             ? "bg-gradient-to-r from-[#EAF3FF] via-[#F1F7FF] to-white"
-            : "bg-white hover:bg-[#F8FBFF]"
+            : isCancelled
+              ? "bg-gradient-to-r from-[#FEF2F2] via-[#FFF8F8] to-white hover:from-[#FDE8E8]"
+              : isConfirmed
+              ? "bg-gradient-to-r from-[#EFF6FF] via-[#F7FAFF] to-white hover:from-[#E6F0FF]"
+              : isToday
+              ? "bg-gradient-to-r from-[#F5F3FF] via-[#FBFAFF] to-white hover:from-[#EDE9FE]"
+              : "bg-white hover:bg-[#F8FBFF]"
             }`}
         >
           <span
-            className={`absolute left-0 top-0 h-full w-1 transition-colors ${isExpanded ? "bg-[#2D6FE8]" : "bg-transparent"
+            className={`absolute left-0 top-0 h-full w-1 transition-colors ${isToday
+              ? "bg-gradient-to-b from-[#A78BFA] to-[#7C3AED]"
+              : isExpanded ? "bg-[#2D6FE8]" : "bg-transparent"
               }`}
           />
 
@@ -3973,6 +4002,15 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="text-sm font-bold tracking-tight text-[#111827]">{group.id}</p>
+                {isToday && (
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-[#8B5CF6] to-[#6366F1] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white ">
+                    <span className="relative flex h-1.5 w-1.5">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75 motion-reduce:hidden" />
+                      <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-white" />
+                    </span>
+                    Today
+                  </span>
+                )}
                 <span
                   className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${getStatusBadge(group.orderStatus)}`}
                 >
@@ -3989,7 +4027,7 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
                 <span className="text-[#9CA3AF]">•</span>
                 <span className="inline-flex items-center gap-1">
                   <FiCalendar size={11} className="text-[#2D6FE8]" />
-                  {group.date}
+                  {isToday ? `Today, ${orderTime}` : group.date}
                 </span>
                 <span className="text-[#9CA3AF]">•</span>
                 <span className="capitalize">
@@ -4479,7 +4517,7 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search by Order ID, Item Reference, Mobile, Invoice, Tracking No., Product, SKU... (min 2 characters)"
+                  placeholder="Search by Order Reference, Mobile, Tracking No., Product, SKU... (min 2 characters)"
                   className="h-11 w-full rounded-xl border border-[#D6E2F0] bg-[#F4F8FD] pl-10 pr-9 text-xs text-[#111827] outline-none transition-all placeholder:text-[#9CA3AF] focus:border-[#2D6FE8] focus:bg-white focus:ring-2 focus:ring-[#2D6FE8]/15"
                 />
                 {search && (
