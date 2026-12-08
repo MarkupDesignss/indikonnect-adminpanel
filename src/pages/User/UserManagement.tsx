@@ -1,4 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 import { useLocation } from "react-router-dom";
 import {
   FiSearch,
@@ -22,6 +29,9 @@ import {
   FiLock,
   FiUnlock,
   FiClock,
+  FiPhone,
+  FiMail,
+  FiGitBranch,
 } from "react-icons/fi";
 import { motion } from "framer-motion";
 import toast from "react-hot-toast";
@@ -47,6 +57,9 @@ const DEFAULT_LOGO_URL =
 const ITEMS_PER_PAGE = 20;
 const EXPORT_PER_PAGE = 500;
 const SEARCH_DEBOUNCE_MS = 500;
+const TOTAL_REGISTRATION_STEPS = 7;
+// Higher than any modal / overlay so dropdown menus are always on top.
+const DROPDOWN_Z_INDEX = 2147483000;
 
 type UserFilter = "all" | "customer" | "distributor" | "active" | "inactive";
 type PageItem = number | "ellipsis";
@@ -204,6 +217,55 @@ const isWithdrawAllowed = (user: RegisteredUser | null): boolean => {
   return true;
 };
 
+// ---- extra table data helpers -------------------------------------------
+
+const getPayout = (user: RegisteredUser): any =>
+  (user as any).ignite_payout ?? (user as any).ignite_payout_summary ?? null;
+
+const formatCurrency = (value: unknown): string => {
+  const numberValue = Number(value);
+  if (value === null || value === undefined || value === "" || !Number.isFinite(numberValue)) return "—";
+  return `₹${numberValue.toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+};
+
+const getMembershipLabel = (status?: string | null) => {
+  if (!status) return "N/A";
+  return String(status).replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+};
+
+const getMembershipClass = (status?: string | null) => {
+  switch ((status || "").toLowerCase()) {
+    case "active":
+      return "border-[#2D6FE8]/25 bg-[#EAF3FF] text-[#2D6FE8]";
+    case "retail":
+      return "border-[#F2C94C]/45 bg-[#FFF7D6] text-[#A16207]";
+    default:
+      return "border-[#D6E2F0] bg-[#F3F4F6] text-[#6B7280]";
+  }
+};
+
+const getApplicationStatusLabel = (status?: string | null) => {
+  if (!status) return "—";
+  return String(status).replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+};
+
+// Distributors: real registration step out of 7.
+// Customers: only 1 step exists, and it is complete when the customer is active.
+const getRegistrationInfo = (user: RegisteredUser) => {
+  if (user.account_type === "distributor") {
+    return {
+      step: Number(user.registration_step ?? 0) || 0,
+      total: TOTAL_REGISTRATION_STEPS,
+      status: getApplicationStatusLabel(getKycProfile(user)?.application_status),
+    };
+  }
+  const active = isTruthy(user.is_active);
+  return { step: active ? 1 : 0, total: 1, status: active ? "Completed" : "Pending" };
+};
+
 const getActiveStatusClass = (active: boolean) =>
   active
     ? "border-[#2D6FE8]/25 bg-[#EAF3FF] text-[#2D6FE8]"
@@ -326,6 +388,7 @@ const getExportRows = (users: RegisteredUser[]) =>
     const profile = getKycProfile(user);
     const registeredDate = getRegisteredDate(user);
     const extras = user as UserWithExtras;
+    const payout = getPayout(user);
     return {
       "S.No.": index + 1,
       "User ID": user.id ?? "",
@@ -340,6 +403,8 @@ const getExportRows = (users: RegisteredUser[]) =>
       "KYC Status": getKycDisplayLabel(getEffectiveKycStatus(user)),
       "Distributor Status": user.distributor_status || "",
       "Withdraw Allowed": isWithdrawAllowed(user) ? "Yes" : "No",
+      "Membership Status": payout?.membership_status || "",
+      "Cash Balance": payout?.cash_bal ?? "",
       "Distributor ID": user.distributor_id || "",
       "Sponsor ID": user.sponsor_id || "",
       "Placement Leg": user.placement_leg || "",
@@ -409,6 +474,107 @@ const downloadUsersCsv = (users: RegisteredUser[], filename: string) => {
 };
 
 // =====================================================
+// FLOATING MENU (PORTAL)
+// Renders the dropdown menu in document.body with position: fixed, so it can
+// never be clipped by table / card / modal `overflow` and always sits on top.
+// It also flips upward automatically when there is no room below.
+// =====================================================
+
+interface FloatingMenuProps {
+  anchorRef: React.RefObject<HTMLElement>;
+  open: boolean;
+  onClose: () => void;
+  width: number;
+  children: React.ReactNode;
+}
+
+const FloatingMenu: React.FC<FloatingMenuProps> = ({
+  anchorRef,
+  open,
+  onClose,
+  width,
+  children,
+}) => {
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setPosition(null);
+      return;
+    }
+
+    const update = () => {
+      const anchor = anchorRef.current;
+      if (!anchor) return;
+      const rect = anchor.getBoundingClientRect();
+      const menuHeight = menuRef.current?.offsetHeight ?? 120;
+      const gap = 6;
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const openUp = spaceBelow < menuHeight + gap + 8 && rect.top > menuHeight + gap + 8;
+      const top = openUp ? rect.top - menuHeight - gap : rect.bottom + gap;
+      const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
+      setPosition({ top, left });
+    };
+
+    update();
+
+    const onScroll = (event: Event) => {
+      if (menuRef.current && event.target instanceof Node && menuRef.current.contains(event.target)) return;
+      update();
+    };
+
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", onScroll, true);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", onScroll, true);
+    };
+  }, [open, width, anchorRef]);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const onMouseDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (menuRef.current?.contains(target)) return;
+      if (anchorRef.current?.contains(target)) return;
+      onClose();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+
+    document.addEventListener("mousedown", onMouseDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onMouseDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, onClose, anchorRef]);
+
+  if (!open || typeof document === "undefined") return null;
+
+  return createPortal(
+    <div
+      ref={menuRef}
+      style={{
+        position: "fixed",
+        top: position?.top ?? 0,
+        left: position?.left ?? 0,
+        width,
+        zIndex: DROPDOWN_Z_INDEX,
+        visibility: position ? "visible" : "hidden",
+      }}
+      className="overflow-hidden rounded-xl border border-[#2D6FE8]/15 bg-white py-1 shadow-[0_18px_40px_-12px_rgba(30,58,138,0.35)]"
+    >
+      {children}
+    </div>,
+    document.body,
+  );
+};
+
+// =====================================================
 // STATUS DROPDOWNS
 // =====================================================
 
@@ -428,22 +594,12 @@ const UserStatusDropdown: React.FC<UserStatusDropdownProps> = ({
   disabled = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const closeOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", closeOutside);
-    return () => document.removeEventListener("mousedown", closeOutside);
-  }, []);
+  const buttonRef = useRef<HTMLButtonElement>(null);
 
   const label = isActive ? "Active" : "Inactive";
   if (disabled) {
     return (
-      <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold ${getActiveStatusClass(isActive)}`}>
+      <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold ${getActiveStatusClass(isActive)}`}>
         <span className={`h-1.5 w-1.5 rounded-full ${isActive ? "bg-[#2D6FE8]" : "bg-[#9CA3AF]"}`} />
         {label}
       </span>
@@ -451,34 +607,36 @@ const UserStatusDropdown: React.FC<UserStatusDropdownProps> = ({
   }
 
   return (
-    <div className="relative" ref={dropdownRef}>
+    <>
       <button
+        ref={buttonRef}
         type="button"
         onClick={() => setIsOpen((value) => !value)}
         disabled={isLoading}
-        className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-bold transition ${getActiveStatusClass(isActive)} ${isLoading ? "cursor-not-allowed opacity-50" : "hover:border-[#2D6FE8]/40"}`}
+        className={`flex items-center gap-2 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${getActiveStatusClass(isActive)} ${isLoading ? "cursor-not-allowed opacity-50" : "hover:border-[#2D6FE8]/40"}`}
       >
         {label}
         <FiChevronDown size={14} className={`transition-transform ${isOpen ? "rotate-180" : ""}`} />
       </button>
-      {isOpen && (
-        <div className="absolute right-0 z-50 mt-1 w-36 rounded-xl border border-[#2D6FE8]/15 bg-white py-1 shadow-lg">
-          {[{ value: true, label: "Active", color: "text-[#2D6FE8]" }, { value: false, label: "Inactive", color: "text-[#6B7280]" }].map((option) => (
-            <button
-              key={String(option.value)}
-              type="button"
-              onClick={() => {
-                if (option.value !== isActive) onStatusChange(userId, option.value);
-                setIsOpen(false);
-              }}
-              className={`w-full px-4 py-2 text-left text-xs font-bold transition hover:bg-[#F4F8FD] ${option.value === isActive ? "cursor-default bg-[#EAF3FF]" : ""} ${option.color}`}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+      <FloatingMenu anchorRef={buttonRef} open={isOpen} onClose={() => setIsOpen(false)} width={144}>
+        {[
+          { value: true, label: "Active", color: "text-[#2D6FE8]" },
+          { value: false, label: "Inactive", color: "text-[#6B7280]" },
+        ].map((option) => (
+          <button
+            key={String(option.value)}
+            type="button"
+            onClick={() => {
+              if (option.value !== isActive) onStatusChange(userId, option.value);
+              setIsOpen(false);
+            }}
+            className={`w-full px-4 py-2 text-left text-xs font-bold transition hover:bg-[#F4F8FD] ${option.value === isActive ? "cursor-default bg-[#EAF3FF]" : ""} ${option.color}`}
+          >
+            {option.label}
+          </button>
+        ))}
+      </FloatingMenu>
+    </>
   );
 };
 
@@ -500,21 +658,11 @@ const DistributorStatusDropdown: React.FC<DistributorStatusDropdownProps> = ({
   disabled = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const effectiveStatus = (kycStatus || currentStatus || "pending").toLowerCase();
   const isPending = effectiveStatus === "pending";
   const isVerified = ["active", "verified", "approved"].includes(effectiveStatus);
   const isRejected = effectiveStatus === "rejected";
-
-  useEffect(() => {
-    const closeOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", closeOutside);
-    return () => document.removeEventListener("mousedown", closeOutside);
-  }, []);
 
   if (!isPending || disabled) {
     const label = isVerified ? "Verified" : isRejected ? "Rejected" : getKycDisplayLabel(effectiveStatus);
@@ -522,8 +670,8 @@ const DistributorStatusDropdown: React.FC<DistributorStatusDropdownProps> = ({
       ? "border-[#2D6FE8]/25 bg-[#EAF3FF] text-[#2D6FE8]"
       : isRejected
         ? "border-[#C23B32]/25 bg-[#FCEEEE] text-[#C23B32]"
-        : "border-[#D6E2F0] bg-[#F3F4F6] text-[#6B7280]";
-    return <span className={`inline-flex rounded-full border px-3 py-1.5 text-xs font-bold ${statusClass}`}>{label}</span>;
+        : "border-[#F2C94C]/45 bg-[#FFF7D6] text-[#A16207]";
+    return <span className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-bold ${statusClass}`}>{label}</span>;
   }
 
   const options = [
@@ -532,37 +680,36 @@ const DistributorStatusDropdown: React.FC<DistributorStatusDropdownProps> = ({
   ];
 
   return (
-    <div className="relative" ref={dropdownRef}>
+    <>
       <button
+        ref={buttonRef}
         type="button"
         onClick={() => setIsOpen((value) => !value)}
         disabled={isLoading}
-        className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-bold transition ${getDistributorStatusClass("pending")} ${isLoading ? "cursor-not-allowed opacity-50" : "hover:border-[#2D6FE8]/40"}`}
+        className={`flex items-center gap-2 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${getDistributorStatusClass("pending")} ${isLoading ? "cursor-not-allowed opacity-50" : "hover:border-[#2D6FE8]/40"}`}
       >
         <span className="text-[#A16207]">Pending</span>
         <FiChevronDown size={14} className={`transition-transform ${isOpen ? "rotate-180" : ""}`} />
       </button>
-      {isOpen && (
-        <div className="absolute right-0 z-50 mt-1 w-44 rounded-xl border border-[#2D6FE8]/15 bg-white py-1 shadow-lg">
-          <div className="border-b border-[#2D6FE8]/10 px-3 py-1.5">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#111827]">KYC Pending</span>
-          </div>
-          {options.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              onClick={() => {
-                if (option.value !== currentStatus) onStatusChange(userId, option.value);
-                setIsOpen(false);
-              }}
-              className={`w-full px-4 py-2 text-left text-xs font-bold transition hover:bg-[#F4F8FD] ${option.value === currentStatus ? "cursor-default bg-[#EAF3FF]" : ""} ${option.color}`}
-            >
-              {option.label}
-            </button>
-          ))}
+      <FloatingMenu anchorRef={buttonRef} open={isOpen} onClose={() => setIsOpen(false)} width={176}>
+        <div className="border-b border-[#2D6FE8]/10 px-3 py-1.5">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-[#111827]">KYC Pending</span>
         </div>
-      )}
-    </div>
+        {options.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            onClick={() => {
+              if (option.value !== currentStatus) onStatusChange(userId, option.value);
+              setIsOpen(false);
+            }}
+            className={`w-full px-4 py-2 text-left text-xs font-bold transition hover:bg-[#F4F8FD] ${option.value === currentStatus ? "cursor-default bg-[#EAF3FF]" : ""} ${option.color}`}
+          >
+            {option.label}
+          </button>
+        ))}
+      </FloatingMenu>
+    </>
   );
 };
 
@@ -929,8 +1076,57 @@ const UserDetailModal: React.FC<UserDetailModalProps> = ({
 };
 
 // =====================================================
+// SMALL TABLE CELL PIECES
+// =====================================================
+
+const VerifiedTag: React.FC<{ icon: React.ReactNode; label: string; ok: boolean }> = ({ icon, label, ok }) => (
+  <span className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${ok ? "border-[#2D6FE8]/20 bg-[#EAF3FF] text-[#2D6FE8]" : "border-[#D6E2F0] bg-[#F3F4F6] text-[#6B7280]"}`}>
+    {icon}
+    {label}
+  </span>
+);
+
+const MiniLabelValue: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value }) => (
+  <div className="flex items-baseline gap-1.5 text-[11px] leading-tight">
+    <span className="shrink-0 font-medium text-[#6B7280]">{label}</span>
+    <span className="min-w-0 truncate font-bold text-[#111827]">{value}</span>
+  </div>
+);
+
+const RegistrationProgress: React.FC<{ step?: number | null; total?: number; status?: string | null }> = ({ step, total = TOTAL_REGISTRATION_STEPS, status }) => {
+  const safeStep = Math.max(0, Math.min(total, Number(step ?? 0) || 0));
+  const percent = total ? (safeStep / total) * 100 : 0;
+  const complete = safeStep >= total;
+  return (
+    <div className="w-[92px]">
+      <div className="flex items-center justify-between text-[10px] font-bold text-[#111827]">
+        <span>Step {safeStep}/{total}</span>
+        {complete && <FiCheckCircle size={11} className="text-[#2D6FE8]" />}
+      </div>
+      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#E5EDF8]">
+        <div className={`h-full rounded-full ${complete ? "bg-[#2D6FE8]" : "bg-[#F2C94C]"}`} style={{ width: `${percent}%` }} />
+      </div>
+      <p className="mt-0.5 truncate text-[9px] font-semibold text-[#6B7280]">{status || "—"}</p>
+    </div>
+  );
+};
+
+// =====================================================
 // USER MANAGEMENT PAGE
 // =====================================================
+
+const TABLE_COLUMNS: Array<{ label: string; align: "left" | "center" }> = [
+  { label: "S.No.", align: "left" },
+  { label: "User", align: "left" },
+  { label: "Contact", align: "left" },
+  { label: "Account Type", align: "center" },
+  { label: "GSTIN", align: "center" },
+  { label: "Registered", align: "left" },
+  { label: "User Status", align: "center" },
+  { label: "KYC Status", align: "center" },
+  { label: "Network", align: "left" },
+  { label: "Actions", align: "center" },
+];
 
 const UserManagement: React.FC = () => {
   const location = useLocation();
@@ -1163,6 +1359,7 @@ const UserManagement: React.FC = () => {
     debouncedSearch,
     pagination,
   ]);
+
   const getTabCount = (key: UserFilter): number | null => {
     if (activeFilter === key && !debouncedSearch && pagination) return pagination.total;
     switch (key) {
@@ -1446,7 +1643,6 @@ const UserManagement: React.FC = () => {
             tileIconClass="text-[#1E40AF]"
           />
 
-          {/* NEW CUSTOMERS CARD */}
           <StatCard
             title={stats.customerTitle}
             value={stats.customers}
@@ -1463,12 +1659,12 @@ const UserManagement: React.FC = () => {
           {/* TOOLBAR */}
           <div className="border-b border-[#DCE6F2] bg-white p-4 sm:p-5">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-              <div className="relative w-full lg:w-[480px] lg:shrink-0">
-                <FiSearch size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6B7280]" />
-                <input type="text" value={search} onChange={(event) => handleSearch(event.target.value)} placeholder="Search name, email, phone, GSTIN, ID..." className="h-11 w-full rounded-lg border border-[#D6E2F0] bg-[#F4F8FD] pl-10 pr-9 text-sm text-[#111827] outline-none transition placeholder:text-[#9CA3AF] focus:border-[#2D6FE8] focus:bg-white focus:ring-2 focus:ring-[#2D6FE8]/15" />
-                {search && <button type="button" onClick={() => handleSearch("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6B7280] hover:text-[#111827]"><FiX size={16} /></button>}
+              <div className="relative w-full rounded-2xl lg:w-[480px] lg:shrink-0">
+                <FiSearch size={18} className="absolute rounded-2xl left-3.5 top-1/2 -translate-y-1/2 text-[#6B7280]" />
+                <input type="text" value={search} onChange={(event) => handleSearch(event.target.value)} placeholder="Search name, email, phone, GSTIN, ID..." className="h-11 w-full rounded-xl border border-[#D6E2F0] bg-[#F4F8FD] pl-10 pr-9 text-sm text-[#111827] outline-none transition placeholder:text-[#9CA3AF] focus:border-[#2D6FE8] focus:bg-white focus:ring-2 focus:ring-[#2D6FE8]/15" />
+                {search && <button type="button" onClick={() => handleSearch("")} className="absolute right-3  rounded-2xl top-1/2 -translate-y-1/2 text-[#6B7280] hover:text-[#111827]"><FiX size={16} /></button>}
               </div>
-              <div className="flex w-full items-center justify-start gap-1 overflow-x-auto rounded-lg border border-[#DCE6F2] bg-[#F2F7FC] p-1 lg:w-auto lg:justify-end">
+              <div className="flex w-full  items-center rounded-xl justify-start gap-1 overflow-x-auto  border border-[#DCE6F2] bg-[#F2F7FC] p-2 lg:w-auto lg:justify-end">
                 {filterTabs.map((tab) => {
                   const active = activeFilter === tab.key;
                   const count = getTabCount(tab.key);
@@ -1479,42 +1675,115 @@ const UserManagement: React.FC = () => {
             {search.trim() !== debouncedSearch && <p className="mt-2 text-[10px] text-[#6B7280]">Searching…</p>}
           </div>
 
-          {/* DESKTOP TABLE */}
-          <div className="hidden overflow-x-hidden rounded-2xl lg:block">
-            <table className="w-full border-collapse">
-              <thead><tr className="bg-[#4F8FF7] shadow-sm">
-                <th className="px-3 py-4 text-left text-[10px] font-bold uppercase tracking-wider text-white">S.No.</th>
-                <th className="px-3 py-4 text-left text-[10px] font-bold uppercase tracking-wider text-white">User</th>
-                <th className="px-3 py-4 text-left text-[10px] font-bold uppercase tracking-wider text-white">Contact</th>
-                <th className="px-3 py-4 text-center text-[10px] font-bold uppercase tracking-wider text-white">Account Type</th>
-                <th className="px-3 py-4 text-center text-[10px] font-bold uppercase tracking-wider text-white">GSTIN</th>
-                <th className="px-3 py-4 text-center text-[10px] font-bold uppercase tracking-wider text-white">User Status</th>
-                <th className="px-3 py-4 text-center text-[10px] font-bold uppercase tracking-wider text-white">KYC Status</th>
-                <th className="px-3 py-4 text-left text-[10px] font-bold uppercase tracking-wider text-white">Registered</th>
-                <th className="px-3 py-4 text-center text-[10px] font-bold uppercase tracking-wider text-white">Actions</th>
-              </tr></thead>
+          {/* DESKTOP TABLE
+              Compact text + tight padding. Dropdown menus are rendered in a portal, so they are never clipped. */}
+          <div className="hidden overflow-x-auto rounded-2xl  lg:block">
+            <table className="w-full min-w-[1220px] rounded-2xl border-collapse">
+              <thead>
+                <tr className="bg-[#4F8FF7] rounded-2xl shadow-sm">
+                  {TABLE_COLUMNS.map((column) => (
+                    <th
+                      key={column.label}
+                      className={`whitespace-nowrap px-2 py-3.5 text-[10px] font-semibold uppercase tracking-wider text-white ${column.align === "center" ? "text-center" : "text-left"}`}
+                    >
+                      {column.label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
               <tbody>
                 {initialUsersLoading || loading ? (
-                  <tr><td colSpan={9} className="px-3 py-16 text-center"><div className="flex flex-col items-center"><div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EAF3FF] text-[#2D6FE8]"><FiRefreshCw size={22} className="animate-spin" /></div><p className="mt-4 text-sm font-bold text-[#111827]">Loading users...</p></div></td></tr>
+                  <tr><td colSpan={TABLE_COLUMNS.length} className="px-3 py-16 text-center"><div className="flex flex-col items-center"><div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EAF3FF] text-[#2D6FE8]"><FiRefreshCw size={22} className="animate-spin" /></div><p className="mt-4 text-sm font-bold text-[#111827]">Loading users...</p></div></td></tr>
                 ) : paginatedUsers.length === 0 ? (
-                  <tr><td colSpan={9} className="px-3 py-16 text-center"><div className="flex flex-col items-center"><div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F4F8FD] text-[#6B7280]"><FiUsers size={24} /></div><p className="mt-4 text-sm font-bold text-[#111827]">No users found</p><p className="mt-1 text-xs text-[#6B7280]">Try another search or filter.</p></div></td></tr>
+                  <tr><td colSpan={TABLE_COLUMNS.length} className="px-3 py-16 text-center"><div className="flex flex-col items-center"><div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F4F8FD] text-[#6B7280]"><FiUsers size={24} /></div><p className="mt-4 text-sm font-bold text-[#111827]">No users found</p><p className="mt-1 text-xs text-[#6B7280]">Try another search or filter.</p></div></td></tr>
                 ) : paginatedUsers.map((user, index) => {
                   const distributor = user.account_type === "distributor";
                   const kyc = getEffectiveKycStatus(user);
                   const registered = getRegisteredDate(user);
                   const kycUpdated = getKycStatusUpdatedAt(user);
                   const gstin = getUserGstin(user);
-                  return <tr key={user.id} className={`border-b border-[#2D6FE8]/10 transition-all duration-300 ${highlightedUserId === user.id ? "border-l-4 border-l-[#2D6FE8] bg-[#EAF3FF]/70 shadow-inner" : "bg-white hover:bg-[#F4F8FD]"}`}>
-                    <td className="px-3 py-4"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F4F8FD] text-xs font-medium text-[#111827]">{startIndex + index + 1}</span></td>
-                    <td className="px-3 py-4"><div className="flex items-center gap-3"><div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-xs font-bold text-white">{user.profile_picture ? <img src={user.profile_picture} alt={getUserName(user)} className="h-full w-full object-cover" /> : getInitials(user)}</div><div className="min-w-0 max-w-[170px]"><p className="whitespace-normal break-words text-sm font-bold leading-snug text-[#111827]">{getNameLines(getUserName(user)).map((line, lineIndex) => <span key={lineIndex} className="block">{line}</span>)}</p></div></div></td>
-                    <td className="px-3 py-4"><div className="max-w-[220px]"><p className="truncate text-xs font-semibold text-[#111827]">{user.email}</p><p className="mt-1 truncate text-xs text-[#6B7280]">{user.phone || "No phone"}</p></div></td>
-                    <td className="px-3 py-4 text-center"><span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[10px] font-bold ${distributor ? "border-[#2D6FE8]/25 bg-[#EAF3FF] text-[#111827]" : "border-[#D6E2F0] bg-[#F2F6FA] text-[#111827]"}`}>{distributor ? <FiBriefcase size={12} /> : <FiUser size={12} />}{getAccountLabel(user.account_type)}</span></td>
-                    <td className="px-3 py-4 text-center"><span title={gstin} className={`inline-flex max-w-[145px] items-center justify-center truncate rounded-lg border px-3 py-1.5 text-[10px] font-bold ${gstin === "N/A" ? "border-[#D6E2F0] bg-[#F3F4F6] text-[#6B7280]" : "border-[#2D6FE8]/25 bg-[#EAF3FF] text-[#2D6FE8]"}`}>{gstin}</span></td>
-                    <td className="px-3 py-4 text-center"><div className="flex justify-center"><UserStatusDropdown userId={user.id} isActive={isTruthy(user.is_active)} onStatusChange={handleToggleUserStatus} isLoading={statusLoadingId === user.id} disabled={!canChangeUserStatus} /></div></td>
-                    <td className="px-3 py-4 text-center">{distributor ? <div className="flex justify-center"><DistributorStatusDropdown userId={user.id} currentStatus={user.distributor_status || "pending"} kycStatus={kyc} onStatusChange={handleUpdateDistributorStatus} isLoading={distributorLoadingId === user.id} disabled={!canChangeDistributorStatus} /></div> : <span className="text-xs text-[#6B7280]">—</span>}</td>
-                    <td className="px-3 py-4"><div className="flex flex-col gap-1"><div className="flex items-center gap-2"><FiCalendar size={13} className="text-[#6B7280]" /><span className="text-xs font-semibold text-[#111827]">{formatDateOnly(registered)}</span></div><div className="flex items-center gap-2"><FiShield size={12} className="text-[#2D6FE8]" /><span className="text-[11px] font-semibold text-[#2D6FE8]">KYC: {formatDateOnly(kycUpdated)}</span></div></div></td>
-                    <td className="px-3 py-4"><div className="flex justify-center"><button type="button" onClick={() => void handleView(user.id)} title="View User Details" className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#2D6FE8]/20 bg-[#F4F8FD] text-[#111827] transition hover:border-[#2D6FE8] hover:bg-[#2D6FE8] hover:text-white"><FiEye size={15} /></button></div></td>
-                  </tr>;
+                  const profile = getKycProfile(user);
+                  const hasNetwork = Boolean(user.sponsor_id || user.placement_leg || user.preferred_placement_ba_id);
+                  const registration = getRegistrationInfo(user);
+
+                  return (
+                    <tr key={user.id} className={`border-b border-[#2D6FE8]/10 align-middle text-[11px] transition-all duration-300 ${highlightedUserId === user.id ? "border-l-4 border-l-[#2D6FE8] bg-[#EAF3FF]/70 shadow-inner" : "bg-white hover:bg-[#F4F8FD]"}`}>
+                      {/* S.No */}
+                      <td className="px-2 py-2.5"><span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#F4F8FD] text-[10px] font-medium text-[#111827]">{startIndex + index + 1}</span></td>
+
+                      {/* User */}
+                      <td className="px-2 py-2.5">
+                        <div className="flex items-center gap-2">
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-[10px] font-bold text-white">{user.profile_picture ? <img src={user.profile_picture} alt={getUserName(user)} className="h-full w-full object-cover" /> : getInitials(user)}</div>
+                          <div className="min-w-0 max-w-[130px]">
+                            <p className="whitespace-normal break-words text-xs font-semibold leading-tight text-[#111827]">{getNameLines(getUserName(user)).map((line, lineIndex) => <span key={lineIndex} className="block">{line}</span>)}</p>
+                            <p className="mt-0.5 text-[9px] font-semibold text-[#6B7280]">ID #{user.id}{user.distributor_id ? <span className="ml-1 text-[#2D6FE8]">{user.distributor_id}</span> : null}</p>
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* Contact */}
+                      <td className="px-2 py-2.5">
+                        <div className="max-w-[190px]">
+                          <p className="truncate text-[11px] font-semibold text-[#111827]" title={user.email || ""}>{user.email}</p>
+                          <p className="mt-0.5 truncate text-[11px] text-[#6B7280]">{user.phone || "No phone"}</p>
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            <VerifiedTag icon={<FiPhone size={9} />} label="Phone" ok={isTruthy(user.phone_verified)} />
+                            <VerifiedTag icon={<FiMail size={9} />} label="Email" ok={Boolean(user.email_verified_at)} />
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* Account type */}
+                      <td className="px-2 py-2.5 text-center"><span className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[9px] font-bold ${distributor ? "border-[#2D6FE8]/25 bg-[#EAF3FF] text-[#111827]" : "border-[#D6E2F0] bg-[#F2F6FA] text-[#111827]"}`}>{distributor ? <FiBriefcase size={10} /> : <FiUser size={10} />}{getAccountLabel(user.account_type)}</span></td>
+
+                      {/* GSTIN */}
+                      <td className="px-2 py-2.5 text-center"><span title={gstin} className={`inline-flex max-w-[110px] items-center justify-center truncate rounded-md border px-2 py-1 text-[9px] font-bold ${gstin === "N/A" ? "border-[#D6E2F0] bg-[#F3F4F6] text-[#6B7280]" : "border-[#2D6FE8]/25 bg-[#EAF3FF] text-[#2D6FE8]"}`}>{gstin}</span></td>
+
+                      {/* Registered (step + dates) */}
+                      <td className="px-2 py-2.5">
+                        <div className="flex flex-col gap-1.5">
+                          <RegistrationProgress step={registration.step} total={registration.total} status={registration.status} />
+                          <div className="flex flex-col gap-0.5">
+                            <div className="flex items-center gap-1.5"><FiCalendar size={10} className="text-[#6B7280]" /><span className="whitespace-nowrap text-[10px] font-semibold text-[#111827]">{formatDateOnly(registered)}</span></div>
+                            {distributor && <div className="flex items-center gap-1.5"><FiShield size={10} className="text-[#2D6FE8]" /><span className="whitespace-nowrap text-[10px] font-semibold text-[#2D6FE8]">KYC: {formatDateOnly(kycUpdated)}</span></div>}
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* User status */}
+                      <td className="px-2 py-2.5 text-center"><div className="flex justify-center"><UserStatusDropdown userId={user.id} isActive={isTruthy(user.is_active)} onStatusChange={handleToggleUserStatus} isLoading={statusLoadingId === user.id} disabled={!canChangeUserStatus} /></div></td>
+
+                      {/* KYC status */}
+                      <td className="px-2 py-2.5 text-center">
+                        {distributor ? (
+                          <div className="flex flex-col items-center gap-1">
+                            <DistributorStatusDropdown userId={user.id} currentStatus={user.distributor_status || "pending"} kycStatus={kyc} onStatusChange={handleUpdateDistributorStatus} isLoading={distributorLoadingId === user.id} disabled={!canChangeDistributorStatus} />
+                            {profile?.bank_name && <span className="max-w-[110px] truncate text-[9px] font-semibold text-[#6B7280]" title={profile.bank_name}>{profile.bank_name}</span>}
+                          </div>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-[#D6E2F0] bg-[#F3F4F6] px-2 py-1 text-[9px] font-bold text-[#6B7280]"><FiCheckCircle size={10} />KYC not required</span>
+                        )}
+                      </td>
+
+                      {/* Network */}
+                      <td className="px-2 py-2.5">
+                        {hasNetwork ? (
+                          <div className="flex max-w-[150px] flex-col gap-0.5">
+                            <MiniLabelValue label="Sponsor" value={user.sponsor_id || "—"} />
+                            <MiniLabelValue label="Pref. BA" value={user.preferred_placement_ba_id || "—"} />
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                              {user.placement_leg && <span className="inline-flex items-center gap-1 rounded-md border border-[#2D6FE8]/20 bg-[#EAF3FF] px-1.5 py-0.5 text-[9px] font-bold capitalize text-[#2D6FE8]"><FiGitBranch size={9} />{user.placement_leg}</span>}
+                              {user.placement_tracking_centre && <span className="rounded-md border border-[#D6E2F0] bg-[#F3F4F6] px-1.5 py-0.5 text-[9px] font-bold text-[#6B7280]">TC {user.placement_tracking_centre}</span>}
+                            </div>
+                          </div>
+                        ) : <span className="inline-flex rounded-md border border-[#D6E2F0] bg-[#F3F4F6] px-2 py-1 text-[9px] font-bold text-[#6B7280]">N/A</span>}
+                      </td>
+
+                      {/* Actions */}
+                      <td className="px-2 py-2.5"><div className="flex justify-center"><button type="button" onClick={() => void handleView(user.id)} title="View User Details" className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#2D6FE8]/20 bg-[#F4F8FD] text-[#111827] transition hover:border-[#2D6FE8] hover:bg-[#2D6FE8] hover:text-white"><FiEye size={14} /></button></div></td>
+                    </tr>
+                  );
                 })}
               </tbody>
             </table>
@@ -1530,15 +1799,23 @@ const UserManagement: React.FC = () => {
               const registered = getRegisteredDate(user);
               const kycUpdated = getKycStatusUpdatedAt(user);
               const gstin = getUserGstin(user);
+              const profile = getKycProfile(user);
               return <div key={user.id} className={`border-b border-[#2D6FE8]/10 p-4 transition-all duration-300 ${highlightedUserId === user.id ? "border-l-4 border-l-[#2D6FE8] bg-[#EAF3FF]/70" : ""}`}>
-                <div className="flex items-start justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-xs font-bold text-white">{user.profile_picture ? <img src={user.profile_picture} alt={getUserName(user)} className="h-full w-full object-cover" /> : getInitials(user)}</div><div className="min-w-0"><p className="whitespace-normal break-words text-sm font-bold leading-snug text-[#111827]">{getNameLines(getUserName(user)).map((line, lineIndex) => <span key={lineIndex} className="block">{line}</span>)}</p><p className="mt-1 truncate text-xs text-[#6B7280]">{user.email}</p></div></div><span className="text-[10px] font-bold text-[#6B7280]">#{startIndex + index + 1}</span></div>
+                <div className="flex items-start justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-xs font-bold text-white">{user.profile_picture ? <img src={user.profile_picture} alt={getUserName(user)} className="h-full w-full object-cover" /> : getInitials(user)}</div><div className="min-w-0"><p className="whitespace-normal break-words text-sm font-bold leading-snug text-[#111827]">{getNameLines(getUserName(user)).map((line, lineIndex) => <span key={lineIndex} className="block">{line}</span>)}</p><p className="mt-1 truncate text-xs text-[#6B7280]">{user.email}</p><p className="truncate text-xs text-[#6B7280]">{user.phone || "No phone"}</p></div></div><span className="text-[10px] font-bold text-[#6B7280]">#{startIndex + index + 1}</span></div>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  <VerifiedTag icon={<FiPhone size={9} />} label="Phone" ok={isTruthy(user.phone_verified)} />
+                  <VerifiedTag icon={<FiMail size={9} />} label="Email" ok={Boolean(user.email_verified_at)} />
+                </div>
                 <div className="mt-4 grid grid-cols-2 gap-3">
                   <div className="rounded-xl border border-[#2D6FE8]/10 bg-[#F4F8FD] p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">Type</p><p className="mt-1 text-xs font-bold capitalize text-[#111827]">{user.account_type}</p></div>
                   <div className="rounded-xl border border-[#2D6FE8]/10 bg-[#F4F8FD] p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">Registered</p><p className="mt-1 truncate text-xs font-bold text-[#111827]">{formatDateOnly(registered)}</p></div>
+                  {user.distributor_id && <div className="rounded-xl border border-[#2D6FE8]/10 bg-[#F4F8FD] p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">Distributor ID</p><p className="mt-1 break-all text-xs font-bold text-[#2D6FE8]">{user.distributor_id}</p></div>}
+                  {user.sponsor_id && <div className="rounded-xl border border-[#2D6FE8]/10 bg-[#F4F8FD] p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">Sponsor ID</p><p className="mt-1 break-all text-xs font-bold text-[#111827]">{user.sponsor_id}</p></div>}
+                  <div className="col-span-2 rounded-xl border border-[#2D6FE8]/10 bg-[#F4F8FD] p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">Registration</p><div className="mt-1.5"><RegistrationProgress {...getRegistrationInfo(user)} /></div></div>
                   <div className="col-span-2 rounded-xl border border-[#2D6FE8]/10 bg-[#F4F8FD] p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">GSTIN</p><p className={`mt-1 break-all text-xs font-bold ${gstin === "N/A" ? "text-[#6B7280]" : "text-[#2D6FE8]"}`}>{gstin}</p></div>
                   <div className="col-span-2 rounded-xl border border-[#2D6FE8]/10 bg-[#F4F8FD] p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">KYC Status Updated At</p><p className="mt-1 truncate text-xs font-bold text-[#2D6FE8]">{formatDateOnly(kycUpdated)}</p></div>
                 </div>
-                <div className="mt-3 flex flex-wrap items-center gap-2"><UserStatusDropdown userId={user.id} isActive={isTruthy(user.is_active)} onStatusChange={handleToggleUserStatus} isLoading={statusLoadingId === user.id} disabled={!canChangeUserStatus} />{distributor && <DistributorStatusDropdown userId={user.id} currentStatus={user.distributor_status || "pending"} kycStatus={kyc} onStatusChange={handleUpdateDistributorStatus} isLoading={distributorLoadingId === user.id} disabled={!canChangeDistributorStatus} />}</div>
+                <div className="mt-3 flex flex-wrap items-center gap-2"><UserStatusDropdown userId={user.id} isActive={isTruthy(user.is_active)} onStatusChange={handleToggleUserStatus} isLoading={statusLoadingId === user.id} disabled={!canChangeUserStatus} />{distributor && <DistributorStatusDropdown userId={user.id} currentStatus={user.distributor_status || "pending"} kycStatus={kyc} onStatusChange={handleUpdateDistributorStatus} isLoading={distributorLoadingId === user.id} disabled={!canChangeDistributorStatus} />}{!distributor && <span className="inline-flex items-center gap-1 rounded-full border border-[#D6E2F0] bg-[#F3F4F6] px-2.5 py-1 text-[10px] font-bold text-[#6B7280]"><FiCheckCircle size={11} />KYC not required</span>}</div>
                 <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={() => void handleView(user.id)} className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-[#2D6FE8]/20 bg-[#F4F8FD] px-4 py-2.5 text-xs font-bold text-[#111827]"><FiEye size={14} />View</button></div>
               </div>;
             }) : <div className="flex flex-col items-center px-5 py-16 text-center"><div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F4F8FD] text-[#6B7280]"><FiUsers size={24} /></div><p className="mt-4 text-sm font-bold text-[#111827]">No users found</p><p className="mt-1 text-xs text-[#6B7280]">Try another search or filter.</p></div>}

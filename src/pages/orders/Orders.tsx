@@ -100,6 +100,33 @@ const getStatusBadge = (status: string) => {
   }
 };
 
+/** Light card border in the listing, same colour family as the status badge */
+const getStatusCardBorder = (status: string) => {
+  switch (status?.toLowerCase() || "") {
+    case "delivered":
+    case "partial_delivered":
+    case "confirmed":
+    case "processing":
+    case "dispatched":
+    case "shipped":
+      return "border-[#2D6FE8]/35";
+    case "cancelled":
+      return "border-[#C23B32]/35";
+    case "pending":
+    case "partial_return":
+    case "partial_dispatched":
+    case "partial_shipped":
+    case "undelivered":
+      return "border-[#F2C94C]/70";
+    default:
+      return "border-[#D6E2F0]";
+  }
+};
+
+/** user.is_distributor = true means Distributor, whatever the order_type is */
+const isDistributorUser = (user: any) =>
+  [true, 1, "1", "true"].includes(user?.is_distributor);
+
 /* =====================================================
    SEARCH SETTINGS (API search + debounce)
    ===================================================== */
@@ -436,6 +463,7 @@ export interface Order {
   shippingAddress?: string;
   trackingNumber?: string;
   orderType: string;
+  isDistributor?: boolean;
   amountPaid: number;
   refundAmount?: number | null;
   netPaidAmount?: number | null;
@@ -1212,7 +1240,10 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
       ? items[0].shipping_details || shipping_details
       : null;
   const indiaPostItems = uiItems.filter((item) => item.indiaPost);
-  const isRetail = orderDetails?.order_type === "retail";
+  const isDistributor =
+    isDistributorUser(orderDetails?.user) ||
+    isDistributorUser(normalizeOrderDetailsPayload(orderData)?.user);
+  const isRetail = !isDistributor && orderDetails?.order_type === "retail";
 
   const tabs: {
     key: typeof activeTab;
@@ -1250,7 +1281,9 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
       label: "Order Type",
       value: (
         <span className="capitalize text-[#2D6FE8]">
-          {isRetail ? "Customer" : orderDetails?.order_type || "N/A"}
+          {isDistributor
+            ? "Distributor"
+            : isRetail ? "Customer" : orderDetails?.order_type || "N/A"}
         </span>
       ),
     },
@@ -2476,6 +2509,8 @@ interface OrdersTableProps {
   selectedOrderId?: string;
   onStatsChange?: (stats: OrderStats | null) => void;
   canExport?: boolean;
+  refreshKey?: number;
+  onRefreshComplete?: () => void;
   initialSearchOrderReference?: string | null;
   initialSearchOrderId?: number | null;
   initialSearchAutoOpenView?: boolean;
@@ -2550,6 +2585,8 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
   selectedOrderId,
   onStatsChange,
   canExport = false,
+  refreshKey = 0,
+  onRefreshComplete,
   initialSearchOrderReference = null,
   initialSearchOrderId = null,
   initialSearchAutoOpenView = false,
@@ -2822,8 +2859,28 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
   }, [apiFilters, debouncedSearch, currentPage, perPage]);
 
   useEffect(() => {
-    loadOrders();
+    void loadOrders();
   }, [loadOrders]);
+
+  // A refresh requested by the page header reuses this component's current
+  // filters, search term, page, and page size when calling the Orders GET API.
+  useEffect(() => {
+    if (refreshKey === 0) return;
+
+    let active = true;
+    const refreshOrders = async () => {
+      try {
+        await loadOrders();
+      } finally {
+        if (active) onRefreshComplete?.();
+      }
+    };
+
+    void refreshOrders();
+    return () => {
+      active = false;
+    };
+  }, [refreshKey, loadOrders, onRefreshComplete]);
 
   /** Export EVERY order matching the current filters/search (all pages) */
   const handleExportAll = async () => {
@@ -2974,6 +3031,7 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
       paymentStatus: apiOrder.payment_status || "N/A",
       orderStatus: apiOrder.order_status || "N/A",
       orderType: apiOrder.order_type || "retail",
+      isDistributor: isDistributorUser(apiOrder.user),
       amountPaid: Number(apiOrder.amount_paid || 0),
       refundAmount: refund.refundAmount,
       netPaidAmount: refund.netAmount,
@@ -3861,9 +3919,9 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.25 }}
-        className={`overflow-hidden rounded-2xl border bg-white transition-shadow ${isExpanded
-          ? "border-[#2D6FE8]/35 shadow-[0_14px_34px_-18px_rgba(45,111,232,0.45)]"
-          : "border-[#DCE6F2] shadow-sm hover:border-[#2D6FE8]/30 hover:shadow-[0_10px_24px_-16px_rgba(45,111,232,0.35)]"
+        className={`overflow-hidden rounded-2xl border bg-white transition-shadow ${getStatusCardBorder(group.orderStatus)} ${isExpanded
+          ? "shadow-[0_14px_34px_-18px_rgba(45,111,232,0.45)]"
+          : "shadow-sm hover:shadow-[0_10px_24px_-16px_rgba(45,111,232,0.35)]"
           } ${isSelected ? "ring-2 ring-[#2D6FE8]/25" : ""}`}
       >
         {/* ---------- ORDER HEADER ---------- */}
@@ -3934,7 +3992,11 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
                   {group.date}
                 </span>
                 <span className="text-[#9CA3AF]">•</span>
-                <span className="capitalize">{group.orderType === "retail" ? "Customer" : group.orderType}</span>
+                <span className="capitalize">
+                  {group.isDistributor
+                    ? "Distributor"
+                    : group.orderType === "retail" ? "Customer" : group.orderType}
+                </span>
                 <span className="text-[#9CA3AF]">•</span>
                 <span>
                   {group.items.length} item{group.items.length > 1 ? "s" : ""}
@@ -4295,8 +4357,7 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
         {/* ---------------- FILTER BAR ---------------- */}
         <div className="relative rounded-2xl border border-[#DCE6F2] bg-white p-4 shadow-sm sm:p-5">
           <div className="relative z-10 space-y-4">
-
-
+           
             {/* filters */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
               <FilterField label="Status">
@@ -4729,6 +4790,8 @@ const Orders: React.FC = () => {
   const location = useLocation();
 
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [refreshingOrders, setRefreshingOrders] = useState(false);
 
   // Stats come straight from the API (`stats` object of /admin/all-orders)
   const [stats, setStats] = useState<OrderStats | null>(null);
@@ -4831,6 +4894,16 @@ const Orders: React.FC = () => {
     setSelectedOrder(order);
   }, []);
 
+  const handleRefreshComplete = useCallback(() => {
+    setRefreshingOrders(false);
+  }, []);
+
+  const handleRefreshOrders = () => {
+    if (refreshingOrders) return;
+    setRefreshingOrders(true);
+    setRefreshKey((current) => current + 1);
+  };
+
   const pageLoading = permissionsLoading || logoLoading;
 
   if (pageLoading) {
@@ -4855,7 +4928,7 @@ const Orders: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-white p-4 font-poppins sm:p-5">
-      <div className="mb-5 flex flex-col justify-between gap-4 md:flex-row md:items-end">
+      <div className="mb-5 flex flex-col justify-between gap-4 md:flex-row md:items-start">
         <div>
           <div className="mb-1 flex items-center gap-2">
             <span className="h-1.5 w-1.5 rounded-full bg-[#4F8FF7]" />
@@ -4872,6 +4945,25 @@ const Orders: React.FC = () => {
             Manage orders, dispatch, shipping, and delivery from one place.
           </p>
         </div>
+         {/* Refresh orders from the GET API without resetting filters or pagination. */}
+         <div className="ml-auto mt-6 flex justify-end self-start">
+              <button
+                type="button"
+                onClick={handleRefreshOrders}
+                disabled={refreshingOrders}
+                aria-label="Refresh orders data"
+                title="Fetch the latest orders from the API"
+                className="inline-flex h-9 items-center justify-center gap-2 rounded-xl border border-[#2D6FE8]/20 bg-white px-3.5 text-xs font-semibold text-[#2D6FE8] shadow-sm transition hover:border-[#2D6FE8]/40 hover:bg-[#EAF3FF] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {refreshingOrders ? (
+                  <FiLoader size={14} className="animate-spin" />
+                ) : (
+                  <FiRefreshCw size={14} />
+                )}
+                {refreshingOrders ? "Refreshing..." : "Refresh Data"}
+              </button>
+            </div>
+
       </div>
 
       {statsLoaded ? (
@@ -4932,6 +5024,8 @@ const Orders: React.FC = () => {
           selectedOrderId={selectedOrder?.id}
           onStatsChange={handleStatsChange}
           canExport={canExport}
+          refreshKey={refreshKey}
+          onRefreshComplete={handleRefreshComplete}
           initialSearchOrderReference={initialSearchOrderReference}
           initialSearchOrderId={initialSearchOrderId}
           initialSearchAutoOpenView={initialSearchAutoOpenView}

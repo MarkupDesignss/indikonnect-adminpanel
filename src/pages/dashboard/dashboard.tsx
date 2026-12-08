@@ -1367,42 +1367,6 @@ const TrendIcon = ({ name, className = "" }: { name?: string; className?: string
   return <IconComponent className={className} />;
 };
 
-// =====================================================
-// MINI SPARKLINE — same
-// =====================================================
-
-const MiniSparkline = ({
-  color,
-  seed = 0,
-  trendUp = true,
-}: {
-  color: string;
-  seed?: number;
-  trendUp?: boolean;
-}) => {
-  const data = useMemo(() => buildSparklineData(seed, trendUp), [seed, trendUp]);
-
-  return (
-    <div className="pointer-events-none h-8 w-[72px]">
-      <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data}>
-          <Line
-            type="monotone"
-            dataKey="v"
-            stroke={color}
-            strokeWidth={2}
-            dot={false}
-            isAnimationActive={false}
-          />
-        </LineChart>
-      </ResponsiveContainer>
-    </div>
-  );
-};
-
-// =====================================================
-// SALES LINE DOT — theme-aware
-// =====================================================
 
 const SalesLineDot = (props: any) => {
   const { cx, cy, theme } = props;
@@ -2358,7 +2322,7 @@ const Dashboard = () => {
                 key={metric.label}
                 variants={itemVariants}
                 whileHover={{ y: -2, transition: { duration: 0.18 } }}
-                className="group relative flex min-h-[116px] min-w-0 flex-col justify-between overflow-hidden rounded-[14px] border border-[#DCE6F2] bg-white px-4 py-4 shadow-[0_2px_10px_rgba(45,111,232,0.05)] transition-all duration-300 hover:border-[#4F8FF7]/30 hover:shadow-[0_8px_20px_rgba(45,111,232,0.10)]"
+                className="group relative flex min-h-[125px] min-w-0 flex-col justify-between overflow-hidden rounded-[14px] border border-[#DCE6F2] bg-white px-4 py-4 shadow-[0_2px_10px_rgba(45,111,232,0.05)] transition-all duration-300 hover:border-[#4F8FF7]/30 hover:shadow-[0_8px_20px_rgba(45,111,232,0.10)]"
               >
                 <div className={`absolute bottom-0 left-0 top-0 w-[3px] ${mTheme.bar}`} />
 
@@ -2375,14 +2339,14 @@ const Dashboard = () => {
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ delay: index * 0.05, duration: 0.4 }}
                       title={String(metric.value)}
-                      className="mt-2 whitespace-nowrap text-[18px] font-semibold leading-tight tracking-[-0.02em] text-[#111827] sm:text-[19px] xl:text-[20px] 2xl:text-[22px]"
+                      className="mt-3 whitespace-nowrap text-[18px] font-semibold leading-tight tracking-[-0.02em] text-[#111827] sm:text-[19px] xl:text-[20px] 2xl:text-[22px]"
                     >
                       {metric.value}
                     </motion.div>
                   </div>
 
                   <div
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-[11px] ${mTheme.tile} ${mTheme.iconColor} transition-transform duration-300 group-hover:scale-105`}
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[5px] ${mTheme.tile} ${mTheme.iconColor} transition-transform duration-300 group-hover:scale-105`}
                   >
                     <MetricIcon name={metric.icon} className="h-[15px] w-[15px]" />
                   </div>
