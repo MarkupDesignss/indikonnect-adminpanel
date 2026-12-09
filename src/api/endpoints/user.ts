@@ -1,3 +1,4 @@
+
 import apiClient from "../client";
 
 // =====================================================
@@ -9,14 +10,11 @@ export interface BusinessProfile {
   user_id: number;
   gst_in?: string | null;
   company_name?: string | null;
-
   aadhaar_verified: boolean | number;
   aadhaar_verified_at: string | null;
   aadhaar_consent: boolean | number;
-
   pan_verified: boolean | number;
   pan_verified_at: string | null;
-
   bank_ifsc: string | null;
   bank_name: string | null;
   title: string | null;
@@ -25,11 +23,9 @@ export interface BusinessProfile {
   account_type: string | null;
   bank_verified: boolean | number;
   bank_holder_name: string | null;
-
   kyc_status: string | null;
   kyc_status_updated_at?: string | null;
   application_status: string | null;
-
   location_consent: boolean | number;
   location_consent_at: string | null;
   latitude: string | null;
@@ -37,7 +33,6 @@ export interface BusinessProfile {
   pincode?: string | null;
   city?: string | null;
   state?: string | null;
-
   registration_completed: boolean | number;
   submitted_at: string | null;
   reviewed_at: string | null;
@@ -45,10 +40,8 @@ export interface BusinessProfile {
   reviewed_by: number | null;
   rejection_reason: string | null;
   terms_accepted_at: string | null;
-
   created_at: string;
   updated_at: string;
-
   encrypted_aadhaar?: string | null;
   encrypted_pan?: string | null;
   encrypted_bank_account?: string | null;
@@ -105,16 +98,13 @@ export interface Beneficiary {
 export interface RegisteredUser {
   id: number;
   distributor_id: string | null;
-
   full_name: string | null;
   email: string;
   phone: string | null;
   phone_verified_at: string | null;
-
   country: string | null;
   date_of_birth: string | null;
   account_type: "customer" | "distributor" | string;
-
   terms_condition: boolean | number;
   otp?: string | null;
   otp_expires_at?: string | null;
@@ -123,27 +113,22 @@ export interface RegisteredUser {
   email_verified_at: string | null;
   email_otp?: string | null;
   email_otp_expires_at?: string | null;
-
   phone_verified: boolean | number;
   aadhaar_last4: string | null;
   pan_last4: string | null;
   account_last4: string | null;
-
   accept_terms: boolean | number;
   accept_agreement: boolean | number;
   accept_code_of_conduct: boolean | number;
   location_consent_given: boolean | number;
-
   is_registered: boolean;
   is_active: boolean;
   profile_picture: string | null;
-
   role_id: number | null;
   sponsor_id: string | null;
   preferred_placement_ba_id?: string | number | null;
   placement_tracking_centre?: string | null;
   placement_leg: string | null;
-
   kyc_status?: string | null;
   kyc_status_updated_at?: string | null;
   distributor_status?: string | null;
@@ -151,26 +136,20 @@ export interface RegisteredUser {
   registration_step: number;
   temp_token?: string | null;
   registration_completed_at: string | null;
-
   created_at: string;
   updated_at: string;
   role: any | null;
-
   business_profile?: BusinessProfile | null;
   distributor_profile?: DistributorProfile | null;
-
   ignite_payout?: IgnitePayoutSummary | null;
   ignite_payout_summary?: IgnitePayoutSummary | null;
   withdraw_hold?: boolean | number | null;
-
   beneficiaries?: Beneficiary[] | null;
-
   complete_pan_card?: string | null;
   complete_aadhar_card?: string | null;
   complete_bank_account?: string | null;
   buyback_untill?: string | null;
   gst_in?: string | null;
-
   [key: string]: any;
 }
 
@@ -309,21 +288,16 @@ export interface CreateDistributorRequest {
   country: string;
   date_of_birth: string;
   terms_condition: number;
-
-  // Keep distributor_id. This is the distributor's BA/distributor ID.
   distributor_id: string;
   company_name: string;
   gst_in: string;
-
   sponsor_id: string;
   preferred_placement_ba_id: string;
   placement_tracking_centre: string;
   placement_leg: string;
-
   encrypted_aadhaar: string;
   aadhaar_consent: number;
   encrypted_pan: string;
-
   bank_holder_name: string;
   bank_name: string;
   title: string;
@@ -333,11 +307,9 @@ export interface CreateDistributorRequest {
   confirm_account_number: string;
   bank_ifsc: string;
   account_type: string;
-
   location_consent: number;
   latitude: number;
   longitude: number;
-
   accept_terms: number;
   accept_agreement: number;
   accept_code_of_conduct: number;
@@ -353,11 +325,10 @@ export interface CreateDistributorResponse {
 }
 
 // =====================================================
-// API
+// API METHODS
 // =====================================================
 
 const userManagementApi = {
-  /** Backend search + pagination. */
   getRegisteredUsers: (params?: RegisteredUsersParams) => {
     const normalizedParams: RegisteredUsersParams = {
       ...params,
@@ -375,12 +346,14 @@ const userManagementApi = {
       `/admin/registered-users/${id}`
     ),
 
+  // ACTIVE / INACTIVE USER API
   updateUserStatus: (id: number, is_active: boolean) =>
     apiClient.post<UserStatusResponse>(
       `/admin/update-user-status/${id}`,
       { is_active }
     ),
 
+  // DISTRIBUTOR VERIFY / REJECT API
   updateDistributorStatus: (id: number, kyc_status: string) =>
     apiClient.post<DistributorStatusResponse>(
       `/admin/distributors/${id}/status`,
@@ -388,7 +361,10 @@ const userManagementApi = {
     ),
 
   createDistributor: (data: CreateDistributorRequest) =>
-    apiClient.post<CreateDistributorResponse>("/admin/users", data),
+    apiClient.post<CreateDistributorResponse>(
+      "/admin/users",
+      data
+    ),
 
   holdDistributorWithdrawals: (
     id: number,
