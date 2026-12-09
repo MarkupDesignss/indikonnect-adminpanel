@@ -16,8 +16,13 @@ import {
 } from "react-icons/fi";
 import { motion } from "framer-motion";
 import toast from "react-hot-toast";
+
 import paymentManagementApi from "../../api/endpoints/payment";
-import type { PaymentPagination, PaymentRecord, PaymentSummary } from "../../api/endpoints/payment";
+import type {
+  PaymentPagination,
+  PaymentRecord,
+} from "../../api/endpoints/payment";
+
 import { usePermissions } from "../../pages/permissions/usePermissions";
 import logoApi from "../../api/endpoints/logoApi";
 import PermissionLoadingState from "@/components/common/PermissionLoadingState";
@@ -28,18 +33,18 @@ import PermissionLoadingState from "@/components/common/PermissionLoadingState";
 
 const DEFAULT_LOGO_URL =
   "https://www.markupdesigns.net/indikonnect/storage/logos/MmVFOudCiVU3Y8C0sf2gEEXna5jSKroCDj8xYMo0.png";
+
 const ITEMS_PER_PAGE = 20;
 const SEARCH_DEBOUNCE_MS = 400;
+
+// Removed: pending, payment_failed, partial_returned,
+// partial_return_pending, partial_delivered.
 
 const STATUS_OPTIONS = [
   "all",
   "confirmed",
   "delivered",
   "returned",
-  "pending",
-  "partial_returned",
-  "partial_return_pending",
-  "partial_delivered",
 ] as const;
 
 // =====================================================
@@ -48,7 +53,10 @@ const STATUS_OPTIONS = [
 
 const containerVariants = {
   hidden: { opacity: 0 },
-  visible: { opacity: 1, transition: { staggerChildren: 0.05 } },
+  visible: {
+    opacity: 1,
+    transition: { staggerChildren: 0.05 },
+  },
 };
 
 const itemVariants = {
@@ -56,7 +64,11 @@ const itemVariants = {
   visible: {
     opacity: 1,
     y: 0,
-    transition: { type: "spring", stiffness: 110, damping: 15 },
+    transition: {
+      type: "spring",
+      stiffness: 110,
+      damping: 15,
+    },
   },
 };
 
@@ -64,8 +76,11 @@ const itemVariants = {
 // HELPERS
 // =====================================================
 
-const formatAmount = (value: string | number | null | undefined) => {
+const formatAmount = (
+  value: string | number | null | undefined
+) => {
   const amount = Number(value || 0);
+
   return `₹${amount.toLocaleString("en-IN", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -74,8 +89,11 @@ const formatAmount = (value: string | number | null | undefined) => {
 
 const formatDate = (value?: string | null) => {
   if (!value) return "—";
+
   const date = new Date(value);
+
   if (Number.isNaN(date.getTime())) return value;
+
   return date.toLocaleString("en-IN", {
     day: "2-digit",
     month: "short",
@@ -87,41 +105,65 @@ const formatDate = (value?: string | null) => {
 
 const formatStatus = (status?: string | null) => {
   if (!status) return "—";
-  return status.replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
+
+  return status
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (char) => char.toUpperCase());
 };
 
 const getStatusClass = (status?: string | null) => {
   switch ((status || "").toLowerCase()) {
     case "confirmed":
       return "border-[#2D6FE8]/25 bg-[#EAF3FF] text-[#2D6FE8]";
+
     case "delivered":
       return "border-[#4F8FF7]/25 bg-[#EAF3FF] text-[#2D6FE8]";
+
     case "pending":
       return "border-[#FACC15]/30 bg-[#FEF9C3] text-[#A16207]";
+
     case "returned":
+    case "payment_failed":
       return "border-[#C23B32]/25 bg-[#FEF2F2] text-[#C23B32]";
+
     case "partial_returned":
     case "partial_return_pending":
       return "border-[#FACC15]/25 bg-[#FEF9C3] text-[#A16207]";
+
     case "partial_delivered":
       return "border-[#4F8FF7]/25 bg-[#EAF3FF] text-[#2D6FE8]";
+
     default:
       return "border-[#DCE6F2] bg-[#F4F8FD] text-[#6B7280]";
   }
 };
 
 const getCustomerName = (payment: PaymentRecord): string => {
-  if (typeof payment.full_name === "string" && payment.full_name.trim()) {
+  if (
+    typeof payment.full_name === "string" &&
+    payment.full_name.trim()
+  ) {
     return payment.full_name;
   }
-  if (typeof payment.name === "string" && payment.name.trim()) {
+
+  if (
+    typeof payment.name === "string" &&
+    payment.name.trim()
+  ) {
     return payment.name;
   }
-  if (typeof payment.user?.name === "string" && payment.user.name.trim()) {
+
+  if (
+    typeof payment.user?.name === "string" &&
+    payment.user.name.trim()
+  ) {
     return payment.user.name;
   }
+
   const email = payment.email || payment.user?.email;
+
   if (email) return String(email).split("@")[0];
+
   return "Customer";
 };
 
@@ -133,8 +175,13 @@ const getCustomerPhone = (payment: PaymentRecord) =>
 
 const getInitials = (name: string) => {
   if (!name) return "?";
+
   const parts = name.trim().split(/\s+/);
-  if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
+
+  if (parts.length === 1) {
+    return parts[0].charAt(0).toUpperCase();
+  }
+
   return (
     parts[0].charAt(0).toUpperCase() +
     parts[parts.length - 1].charAt(0).toUpperCase()
@@ -145,10 +192,13 @@ const getAccountTypeBadge = (accountType?: string | null) => {
   switch ((accountType || "").toLowerCase()) {
     case "distributor":
       return "border-[#2D6FE8]/20 bg-[#EAF3FF] text-[#2D6FE8]";
+
     case "customer":
       return "border-[#4F8FF7]/25 bg-[#EAF3FF] text-[#2D6FE8]";
+
     case "admin":
       return "border-[#FACC15]/25 bg-[#FEF9C3] text-[#A16207]";
+
     default:
       return "border-[#DCE6F2] bg-[#F4F8FD] text-[#6B7280]";
   }
@@ -156,6 +206,7 @@ const getAccountTypeBadge = (accountType?: string | null) => {
 
 const formatAccountType = (accountType?: string | null) => {
   if (!accountType) return "—";
+
   return accountType
     .replace(/_/g, " ")
     .replace(/\b\w/g, (char) => char.toUpperCase());
@@ -163,14 +214,39 @@ const formatAccountType = (accountType?: string | null) => {
 
 const escapeCsvValue = (value: unknown): string => {
   if (value === null || value === undefined) return "";
+
   const str = String(value);
-  if (str.includes(",") || str.includes('"') || str.includes("\n") || str.includes("\r")) {
+
+  if (
+    str.includes(",") ||
+    str.includes('"') ||
+    str.includes("\n") ||
+    str.includes("\r")
+  ) {
     return `"${str.replace(/"/g, '""')}"`;
   }
+
   return str;
 };
 
-/** Extracts records/summary/pagination from either a flat or wrapped API response. */
+// =====================================================
+// API RESPONSE NORMALIZATION
+// =====================================================
+
+interface PaymentStat {
+  label?: string;
+  value?: number | string;
+  sub?: string;
+}
+
+interface PaymentStats {
+  total_payments?: PaymentStat;
+  confirmed_payments?: PaymentStat;
+  delivered_payments?: PaymentStat;
+  pending_payments?: PaymentStat;
+  total_amount?: PaymentStat;
+}
+
 const normalizePaymentResponse = (responseData: any) => {
   const nestedData = responseData?.data;
 
@@ -184,9 +260,11 @@ const normalizePaymentResponse = (responseData: any) => {
           ? responseData.payments
           : [];
 
-  const summary: PaymentSummary | null =
+  const stats: PaymentStats | null =
+    responseData?.stats ||
     responseData?.summary ||
     responseData?.payment_summary ||
+    nestedData?.stats ||
     nestedData?.summary ||
     nestedData?.payment_summary ||
     null;
@@ -198,10 +276,21 @@ const normalizePaymentResponse = (responseData: any) => {
     nestedData?.meta ||
     null;
 
-  return { records, summary, pagination };
+  return {
+    records,
+    stats,
+    pagination,
+  };
 };
 
-const createCsv = (records: PaymentRecord[], startIndex: number) => {
+// =====================================================
+// CSV
+// =====================================================
+
+const createCsv = (
+  records: PaymentRecord[],
+  startIndex: number
+) => {
   const headers = [
     "S.No.",
     "Order Reference",
@@ -217,6 +306,7 @@ const createCsv = (records: PaymentRecord[], startIndex: number) => {
   ];
 
   const rows = [headers.map(escapeCsvValue).join(",")];
+
   records.forEach((payment, index) => {
     const row = [
       startIndex + index + 1,
@@ -231,6 +321,7 @@ const createCsv = (records: PaymentRecord[], startIndex: number) => {
       payment.payment_gateway || "",
       formatDate(payment.created_at),
     ];
+
     rows.push(row.map(escapeCsvValue).join(","));
   });
 
@@ -258,21 +349,31 @@ const StatCard: React.FC<StatCardProps> = ({
 }) => (
   <motion.div
     variants={itemVariants}
-    whileHover={{ y: -4, boxShadow: "0 16px 32px -18px rgba(45,111,232,0.28)" }}
+    whileHover={{
+      y: -4,
+      boxShadow: "0 16px 32px -18px rgba(45,111,232,0.28)",
+    }}
     className="relative min-h-[100px] overflow-hidden rounded-[20px] border border-[#DCE6F2] bg-white p-5 shadow-[0_8px_24px_rgba(45,111,232,0.06)]"
   >
     <div className={`absolute left-0 right-0 top-0 h-[3px] ${accent}`} />
+
     <div className="pointer-events-none absolute -right-7 -top-7 h-24 w-24 rounded-full border border-[#4F8FF7]/15" />
+
     <div className="relative z-10 flex items-start justify-between gap-4">
       <div className="min-w-0">
         <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6B7280]">
           {title}
         </p>
+
         <p className="mt-2 break-words text-[27px] font-bold tracking-tight text-[#111827]">
           {value}
         </p>
-        <p className="mt-1 text-[11px] text-[#6B7280]">{subtitle}</p>
+
+        <p className="mt-1 text-[11px] text-[#6B7280]">
+          {subtitle}
+        </p>
       </div>
+
       <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[13px] bg-[#EAF3FF] text-[#2D6FE8]">
         {icon}
       </div>
@@ -288,6 +389,7 @@ const Payment: React.FC = () => {
   // ---------------------------------------------------
   // PERMISSIONS
   // ---------------------------------------------------
+
   const {
     hasPermission,
     isSuperAdmin,
@@ -296,18 +398,22 @@ const Payment: React.FC = () => {
 
   const canViewPayments = useMemo(
     () => isSuperAdmin || hasPermission("Payment.view"),
-    [isSuperAdmin, hasPermission],
+    [isSuperAdmin, hasPermission]
   );
 
   const canExportPayments = useMemo(
     () => isSuperAdmin || hasPermission("Payment.export"),
-    [isSuperAdmin, hasPermission],
+    [isSuperAdmin, hasPermission]
   );
 
   // ---------------------------------------------------
   // LOGO
   // ---------------------------------------------------
-  const [logoUrl, setLogoUrl] = useState<string | null>(DEFAULT_LOGO_URL);
+
+  const [logoUrl, setLogoUrl] = useState<string | null>(
+    DEFAULT_LOGO_URL
+  );
+
   const [logoLoading, setLogoLoading] = useState(true);
 
   useEffect(() => {
@@ -316,6 +422,7 @@ const Payment: React.FC = () => {
     const fetchLogo = async () => {
       try {
         const response: any = await logoApi.getLogo();
+
         const possibleLogos: unknown[] = [
           response?.data?.data?.logo,
           response?.data?.logo,
@@ -327,18 +434,24 @@ const Payment: React.FC = () => {
 
         const resolvedLogo = possibleLogos.find(
           (value): value is string =>
-            typeof value === "string" && /^https?:\/\//i.test(value.trim()),
+            typeof value === "string" &&
+            /^https?:\/\//i.test(value.trim())
         );
 
-        if (!cancelled && resolvedLogo) setLogoUrl(resolvedLogo.trim());
+        if (!cancelled && resolvedLogo) {
+          setLogoUrl(resolvedLogo.trim());
+        }
       } catch (error) {
         console.error("Logo API error:", error);
       } finally {
-        if (!cancelled) setLogoLoading(false);
+        if (!cancelled) {
+          setLogoLoading(false);
+        }
       }
     };
 
     void fetchLogo();
+
     return () => {
       cancelled = true;
     };
@@ -347,8 +460,13 @@ const Payment: React.FC = () => {
   // ---------------------------------------------------
   // DATA + FILTER STATE
   // ---------------------------------------------------
+
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
-  const [summary, setSummary] = useState<PaymentSummary | null>(null);
+
+  const [statsData, setStatsData] = useState<PaymentStats | null>(
+    null
+  );
+
   const [pagination, setPagination] = useState<PaymentPagination>({
     current_page: 1,
     per_page: ITEMS_PER_PAGE,
@@ -358,18 +476,28 @@ const Payment: React.FC = () => {
     to: 0,
   });
 
-  const [initialPaymentsLoading, setInitialPaymentsLoading] = useState(true);
+  const [initialPaymentsLoading, setInitialPaymentsLoading] =
+    useState(true);
+
   const [loading, setLoading] = useState(false);
+
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+
+  const [statusFilter, setStatusFilter] = useState("all");
+
   const [currentPage, setCurrentPage] = useState(1);
+
   const [refreshKey, setRefreshKey] = useState(0);
+
   const [downloadingCsv, setDownloadingCsv] = useState(false);
+
   const hasLoadedRef = useRef(false);
 
-  // Debounce only the search text. The request is held until both values match,
-  // preventing an unnecessary request for every key pressed.
+  // ---------------------------------------------------
+  // SEARCH DEBOUNCE
+  // ---------------------------------------------------
+
   useEffect(() => {
     const timeout = window.setTimeout(() => {
       setDebouncedSearch(search.trim());
@@ -379,8 +507,9 @@ const Payment: React.FC = () => {
   }, [search]);
 
   // ---------------------------------------------------
-  // SERVER-SIDE GET / PAYMENT FILTER / PAGINATION
+  // SERVER SIDE API
   // ---------------------------------------------------
+
   useEffect(() => {
     if (permissionsLoading) return;
 
@@ -390,7 +519,6 @@ const Payment: React.FC = () => {
       return;
     }
 
-    // Wait for the debounce to finish before making a request.
     if (search.trim() !== debouncedSearch) return;
 
     const controller = new AbortController();
@@ -398,7 +526,10 @@ const Payment: React.FC = () => {
 
     const fetchPayments = async () => {
       setLoading(true);
-      if (!hasLoadedRef.current) setInitialPaymentsLoading(true);
+
+      if (!hasLoadedRef.current) {
+        setInitialPaymentsLoading(true);
+      }
 
       try {
         const response = await paymentManagementApi.getAll(
@@ -408,44 +539,64 @@ const Payment: React.FC = () => {
             page: currentPage,
             per_page: ITEMS_PER_PAGE,
           },
-          controller.signal,
+          controller.signal
         );
 
         if (!active) return;
 
         if (!response.data?.success) {
-          toast.error(response.data?.message || "Unable to fetch payment records.");
+          toast.error(
+            response.data?.message ||
+              "Unable to fetch payment records."
+          );
           return;
         }
 
         const normalized = normalizePaymentResponse(response.data);
+
         setPayments(normalized.records);
-        setSummary(normalized.summary);
+
+        setStatsData(normalized.stats);
 
         const apiPagination = normalized.pagination || {};
+
+        const apiTotal = Number(
+          apiPagination.total ?? normalized.records.length
+        );
+
+        const apiPerPage = Number(
+          apiPagination.per_page || ITEMS_PER_PAGE
+        );
+
         const resolvedPagination: PaymentPagination = {
-          current_page: Number(apiPagination.current_page || currentPage),
-          per_page: Number(apiPagination.per_page || ITEMS_PER_PAGE),
-          total: Number(apiPagination.total ?? normalized.records.length),
+          current_page: Number(
+            apiPagination.current_page || currentPage
+          ),
+
+          per_page: apiPerPage,
+
+          total: apiTotal,
+
           last_page: Number(
             apiPagination.last_page ||
-              Math.max(
-                1,
-                Math.ceil(
-                  Number(apiPagination.total ?? normalized.records.length) /
-                    Number(apiPagination.per_page || ITEMS_PER_PAGE),
-                ),
-              ),
+              Math.max(1, Math.ceil(apiTotal / apiPerPage))
           ),
-          from: apiPagination.from ?? (normalized.records.length ? (currentPage - 1) * ITEMS_PER_PAGE + 1 : 0),
-          to: apiPagination.to ?? Math.min(currentPage * ITEMS_PER_PAGE, Number(apiPagination.total ?? normalized.records.length)),
+
+          from:
+            apiPagination.from ??
+            (normalized.records.length
+              ? (currentPage - 1) * apiPerPage + 1
+              : 0),
+
+          to:
+            apiPagination.to ??
+            Math.min(currentPage * apiPerPage, apiTotal),
         };
 
         setPagination(resolvedPagination);
+
         hasLoadedRef.current = true;
 
-        // Honour the page returned by the backend (for example if it clamps
-        // an invalid page to the last available page).
         if (
           resolvedPagination.current_page &&
           resolvedPagination.current_page !== currentPage
@@ -454,9 +605,12 @@ const Payment: React.FC = () => {
         }
       } catch (error: any) {
         if (!active || controller.signal.aborted) return;
+
         console.error("Fetch payment records error:", error);
+
         toast.error(
-          error?.response?.data?.message || "Unable to fetch payment records.",
+          error?.response?.data?.message ||
+            "Unable to fetch payment records."
         );
       } finally {
         if (active) {
@@ -483,63 +637,105 @@ const Payment: React.FC = () => {
   ]);
 
   // ---------------------------------------------------
-  // SUMMARY CARDS
-  // These values come from the API summary, not just the
-  // currently loaded page of 20 records.
+  // SUMMARY CARDS - DIRECTLY FROM API STATS
   // ---------------------------------------------------
+
   const stats = useMemo(() => {
     const loadedAmount = payments.reduce(
       (sum, item) => sum + Number(item.amount_paid || 0),
-      0,
+      0
     );
-
-    const total = Number(
-      summary?.total_payments?.value ?? pagination.total ?? payments.length,
-    );
-    const confirmed = Number(summary?.confirmed_payments?.value ?? 0);
-    const pending = Number(summary?.pending_payments?.value ?? 0);
-    const amount = Number(summary?.total_amount?.value ?? loadedAmount);
 
     return {
-      totalPayments: total,
-      confirmedPayments: confirmed,
-      pendingPayments: pending,
-      totalAmount: amount,
+      totalPayments: Number(
+        statsData?.total_payments?.value ??
+          pagination.total ??
+          payments.length
+      ),
+
+      confirmedPayments: Number(
+        statsData?.confirmed_payments?.value ?? 0
+      ),
+
+      // Delivered count comes from API stats.
+      deliveredPayments: Number(
+        statsData?.delivered_payments?.value ?? 0
+      ),
+
+      totalAmount: Number(
+        statsData?.total_amount?.value ?? loadedAmount
+      ),
+
       totalSubtitle:
-        summary?.total_payments?.sub || "All payment records matching the filters",
+        statsData?.total_payments?.sub ||
+        "All loaded payment records",
+
       confirmedSubtitle:
-        summary?.confirmed_payments?.sub || "Successfully confirmed",
-      pendingSubtitle:
-        summary?.pending_payments?.sub || "Currently pending",
+        statsData?.confirmed_payments?.sub ||
+        "Successfully confirmed",
+
+      deliveredSubtitle:
+        statsData?.delivered_payments?.sub ||
+        "Successfully delivered",
+
       amountSubtitle:
-        summary?.total_amount?.sub || "Across matching payment records",
+        statsData?.total_amount?.sub ||
+        "Across loaded payment records",
     };
-  }, [summary, pagination.total, payments]);
+  }, [statsData, pagination.total, payments]);
 
   // ---------------------------------------------------
-  // PAGINATION VALUES
+  // PAGINATION
   // ---------------------------------------------------
+
   const totalEntries = Number(pagination.total || 0);
+
   const totalPages = Math.max(
     1,
     Number(
       pagination.last_page ||
-        Math.ceil(totalEntries / Number(pagination.per_page || ITEMS_PER_PAGE)),
-    ),
+        Math.ceil(
+          totalEntries /
+            Number(pagination.per_page || ITEMS_PER_PAGE)
+        )
+    )
   );
-  const startIndex = (currentPage - 1) * Number(pagination.per_page || ITEMS_PER_PAGE);
-  const startEntry = totalEntries === 0 ? 0 : Number(pagination.from ?? startIndex + 1);
-  const endEntry = totalEntries === 0 ? 0 : Number(pagination.to ?? Math.min(startIndex + payments.length, totalEntries));
+
+  const startIndex =
+    (currentPage - 1) *
+    Number(pagination.per_page || ITEMS_PER_PAGE);
+
+  const startEntry =
+    totalEntries === 0
+      ? 0
+      : Number(pagination.from ?? startIndex + 1);
+
+  const endEntry =
+    totalEntries === 0
+      ? 0
+      : Number(
+          pagination.to ??
+            Math.min(startIndex + payments.length, totalEntries)
+        );
 
   useEffect(() => {
-    if (currentPage > totalPages) setCurrentPage(totalPages);
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
   }, [currentPage, totalPages]);
 
   const paginationPages = useMemo(() => {
     if (totalPages <= 5) {
-      return Array.from({ length: totalPages }, (_, index) => index + 1);
+      return Array.from(
+        { length: totalPages },
+        (_, index) => index + 1
+      );
     }
-    if (currentPage <= 3) return [1, 2, 3, 4, 5];
+
+    if (currentPage <= 3) {
+      return [1, 2, 3, 4, 5];
+    }
+
     if (currentPage >= totalPages - 2) {
       return [
         totalPages - 4,
@@ -549,6 +745,7 @@ const Payment: React.FC = () => {
         totalPages,
       ];
     }
+
     return [
       currentPage - 2,
       currentPage - 1,
@@ -559,56 +756,90 @@ const Payment: React.FC = () => {
   }, [currentPage, totalPages]);
 
   // ---------------------------------------------------
-  // FILTER LABEL + CSV
-  // Note: with server pagination, this page exports the
-  // records currently returned by the API (up to 20).
+  // CSV EXPORT
   // ---------------------------------------------------
+
   const activeFilterLabel = useMemo(() => {
     const parts: string[] = [];
-    if (statusFilter !== "all") parts.push(formatStatus(statusFilter));
-    if (search.trim()) parts.push("Search");
+
+    if (statusFilter !== "all") {
+      parts.push(formatStatus(statusFilter));
+    }
+
+    if (search.trim()) {
+      parts.push("Search");
+    }
+
     return parts.length ? parts.join("-") : "all-payments";
   }, [statusFilter, search]);
 
   const handleDownloadCsv = () => {
     if (!canExportPayments) {
-      toast.error("You do not have permission to export payment records.");
+      toast.error(
+        "You do not have permission to export payment records."
+      );
       return;
     }
 
     if (downloadingCsv) return;
+
     if (payments.length === 0) {
-      toast.error("No payment records are available on this page to export.");
+      toast.error(
+        "No payment records are available on this page to export."
+      );
       return;
     }
 
     setDownloadingCsv(true);
+
     try {
       const csvContent = createCsv(payments, startIndex);
-      const blob = new Blob(["\uFEFF", csvContent], {
-        type: "text/csv;charset=utf-8;",
-      });
+
+      const blob = new Blob(
+        ["\uFEFF", csvContent],
+        { type: "text/csv;charset=utf-8;" }
+      );
+
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement("a");
+
       link.href = url;
-      const today = new Date().toISOString().slice(0, 10);
+
+      const today = new Date()
+        .toISOString()
+        .slice(0, 10);
+
       const slug = activeFilterLabel
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-+|-+$/g, "");
-      link.download = `payments-${slug || "filtered"}-page-${currentPage}-${today}.csv`;
+
+      link.download =
+        `payments-${slug || "filtered"}-page-${currentPage}-${today}.csv`;
+
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+
       window.URL.revokeObjectURL(url);
-      toast.success(`${payments.length} payment record${payments.length === 1 ? "" : "s"} exported from this page.`);
+
+      toast.success(
+        `${payments.length} payment record${payments.length === 1 ? "" : "s"} exported from this page.`
+      );
     } catch (error) {
       console.error("CSV download error:", error);
-      toast.error("Failed to download CSV. Please try again.");
+
+      toast.error(
+        "Failed to download CSV. Please try again."
+      );
     } finally {
       setDownloadingCsv(false);
     }
   };
+
+  // ---------------------------------------------------
+  // RESET FILTERS
+  // ---------------------------------------------------
 
   const resetFilters = () => {
     setSearch("");
@@ -618,11 +849,14 @@ const Payment: React.FC = () => {
   };
 
   const pageLoading =
-    permissionsLoading || logoLoading || initialPaymentsLoading;
+    permissionsLoading ||
+    logoLoading ||
+    initialPaymentsLoading;
 
-  // ---------------------------------------------------
+  // =====================================================
   // ACCESS STATES
-  // ---------------------------------------------------
+  // =====================================================
+
   if (pageLoading) {
     return <PermissionLoadingState logoUrl={logoUrl} />;
   }
@@ -634,7 +868,11 @@ const Payment: React.FC = () => {
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EEF5FF] text-[#C23B32]">
             <FiAlertCircle size={26} />
           </div>
-          <h2 className="text-lg font-bold text-[#111827]">Access Denied</h2>
+
+          <h2 className="text-lg font-bold text-[#111827]">
+            Access Denied
+          </h2>
+
           <p className="mt-2 text-sm text-[#6B7280]">
             You don't have permission to access this section.
           </p>
@@ -643,9 +881,10 @@ const Payment: React.FC = () => {
     );
   }
 
-  // ---------------------------------------------------
+  // =====================================================
   // UI
-  // ---------------------------------------------------
+  // =====================================================
+
   return (
     <motion.div
       variants={containerVariants}
@@ -654,6 +893,7 @@ const Payment: React.FC = () => {
       className="min-h-screen bg-white p-4 font-poppins sm:p-5 lg:p-7"
     >
       {/* HEADER */}
+
       <motion.div
         variants={itemVariants}
         className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center"
@@ -663,15 +903,19 @@ const Payment: React.FC = () => {
             <span className="h-1.5 w-1.5 rounded-full bg-[#2D6FE8]" />
             <span className="h-1.5 w-1.5 rounded-full bg-[#FACC15]" />
             <span className="h-1.5 w-1.5 rounded-full bg-[#4F8FF7]" />
+
             <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#2D6FE8]">
               Finance &amp; Payments
             </span>
           </div>
+
           <h1 className="text-[20px] font-medium tracking-tight text-[#111827] sm:text-[22px]">
             Payment Summary
           </h1>
+
           <p className="mt-0.5 text-sm text-[#111827]">
-            Review payment transactions, order references, gateway details and payment statuses.
+            Review payment transactions, order references,
+            gateway details and payment statuses.
           </p>
         </div>
 
@@ -680,16 +924,27 @@ const Payment: React.FC = () => {
             <button
               type="button"
               onClick={handleDownloadCsv}
-              disabled={downloadingCsv || loading || payments.length === 0}
+              disabled={
+                downloadingCsv ||
+                loading ||
+                payments.length === 0
+              }
               title={`Export the ${payments.length} records on this page as CSV`}
               className="flex h-11 items-center justify-center gap-2 rounded-xl border border-[#2D6FE8]/20 bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] px-4 text-sm font-bold text-white transition hover:-translate-y-0.5 hover:shadow-[0_12px_22px_-8px_rgba(45,111,232,0.6)] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {downloadingCsv ? (
-                <FiRefreshCw size={16} className="animate-spin" />
+                <FiRefreshCw
+                  size={16}
+                  className="animate-spin"
+                />
               ) : (
                 <FiDownload size={16} />
               )}
-              {downloadingCsv ? "Downloading..." : "Download CSV"}
+
+              {downloadingCsv
+                ? "Downloading..."
+                : "Download CSV"}
+
               <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold">
                 {payments.length}
               </span>
@@ -698,44 +953,67 @@ const Payment: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setRefreshKey((value) => value + 1)}
+            onClick={() =>
+              setRefreshKey((value) => value + 1)
+            }
             disabled={loading}
             className="flex h-11 items-center justify-center gap-2 rounded-xl border border-[#2D6FE8]/20 bg-white px-4 text-sm font-bold text-[#2D6FE8] transition hover:border-[#4F8FF7]/40 hover:bg-[#EAF3FF] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <FiRefreshCw size={16} className={loading ? "animate-spin" : ""} />
+            <FiRefreshCw
+              size={16}
+              className={loading ? "animate-spin" : ""}
+            />
             Refresh
           </button>
         </div>
       </motion.div>
 
       {/* API SUMMARY STATS */}
+
       <motion.div
         variants={containerVariants}
         className="mb-5 mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
       >
         <StatCard
-          title={summary?.total_payments?.label || "Total Payments"}
+          title={
+            statsData?.total_payments?.label ||
+            "Total Payments"
+          }
           value={stats.totalPayments.toLocaleString("en-IN")}
           subtitle={stats.totalSubtitle}
           icon={<FiCreditCard size={21} />}
           accent="bg-gradient-to-r from-[#4F8FF7] via-[#2D6FE8] to-[#2D6FE8]"
         />
+
         <StatCard
-          title={summary?.confirmed_payments?.label || "Confirmed Payments"}
+          title={
+            statsData?.confirmed_payments?.label ||
+            "Confirmed Payments"
+          }
           value={stats.confirmedPayments.toLocaleString("en-IN")}
           subtitle={stats.confirmedSubtitle}
           icon={<FiActivity size={21} />}
           accent="bg-gradient-to-r from-[#4F8FF7] to-[#2D6FE8]"
         />
+
+        {/* DELIVERED CARD - REPLACES PENDING PAYMENTS */}
+
         <StatCard
-          title={summary?.pending_payments?.label || "Pending Payments"}
-          value={stats.pendingPayments.toLocaleString("en-IN")}
-          subtitle={stats.pendingSubtitle}
-          icon={<FiRefreshCw size={21} />}
-          accent="bg-gradient-to-r from-[#FACC15] to-[#A16207]"
+          title={
+            statsData?.delivered_payments?.label ||
+            "Delivered"
+          }
+          value={stats.deliveredPayments.toLocaleString("en-IN")}
+          subtitle={stats.deliveredSubtitle}
+          icon={<FiActivity size={21} />}
+          accent="bg-gradient-to-r from-[#4F8FF7] to-[#2D6FE8]"
         />
+
         <StatCard
-          title={summary?.total_amount?.label || "Total Amount"}
+          title={
+            statsData?.total_amount?.label ||
+            "Total Amount"
+          }
           value={formatAmount(stats.totalAmount)}
           subtitle={stats.amountSubtitle}
           icon={<FiCreditCard size={21} />}
@@ -744,18 +1022,23 @@ const Payment: React.FC = () => {
       </motion.div>
 
       {/* MAIN CARD */}
+
       <motion.div
         variants={itemVariants}
         className="relative overflow-hidden rounded-[22px] border border-[#DCE6F2] bg-white shadow-[0_8px_30px_rgba(45,111,232,0.06)]"
       >
         {/* FILTER BAR */}
+
         <div className="border-b border-[#DCE6F2] p-4 sm:p-5">
           <div className="flex flex-wrap items-center gap-3">
+            {/* SEARCH */}
+
             <div className="relative min-w-[200px] flex-1">
               <FiSearch
                 size={18}
                 className="absolute left-4 top-1/2 -translate-y-1/2 text-[#2D6FE8]"
               />
+
               <input
                 type="text"
                 value={search}
@@ -764,13 +1047,15 @@ const Payment: React.FC = () => {
                   setCurrentPage(1);
                 }}
                 placeholder="Search order, transaction, customer, email..."
-                className="h-11 w-full rounded-xl border border-[#DCE6F2] bg-[#F4F8FD] pl-11 pr-4 text-sm text-[#111827] outline-none transition placeholder:text-[#6B7280] focus:border-[#2D6FE8] focus:bg-white focus:ring-2 focus:ring-[#4F8FF7]/10"
+                className="h-11 w-full rounded-xl border border-[#DCE6F2] bg-[#F4F8FD] pl-11 pr-10 text-sm text-[#111827] outline-none transition placeholder:text-[#6B7280] focus:border-[#2D6FE8] focus:bg-white focus:ring-2 focus:ring-[#4F8FF7]/10"
               />
+
               {search && (
                 <button
                   type="button"
                   onClick={() => {
                     setSearch("");
+                    setDebouncedSearch("");
                     setCurrentPage(1);
                   }}
                   aria-label="Clear search"
@@ -780,6 +1065,8 @@ const Payment: React.FC = () => {
                 </button>
               )}
             </div>
+
+            {/* STATUS FILTER */}
 
             <div className="flex max-w-full flex-nowrap items-center gap-2 overflow-x-auto pb-0.5">
               {STATUS_OPTIONS.map((status) => (
@@ -796,7 +1083,9 @@ const Payment: React.FC = () => {
                       : "border border-[#DCE6F2] bg-[#F4F8FD] text-[#6B7280] hover:border-[#4F8FF7]/30 hover:bg-[#EAF3FF] hover:text-[#2D6FE8]"
                   }`}
                 >
-                  {status === "all" ? "All" : formatStatus(status)}
+                  {status === "all"
+                    ? "All"
+                    : formatStatus(status)}
                 </button>
               ))}
             </div>
@@ -812,26 +1101,36 @@ const Payment: React.FC = () => {
               </button>
             )}
           </div>
+
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
             <p className="text-[11px] text-[#6B7280]">
               Showing server results for{" "}
               <span className="font-bold text-[#111827]">
-                {statusFilter === "all" ? "All statuses" : formatStatus(statusFilter)}
+                {statusFilter === "all"
+                  ? "All statuses"
+                  : formatStatus(statusFilter)}
               </span>
+
               {debouncedSearch && (
                 <>
                   {" "}matching{" "}
-                  <span className="font-bold text-[#111827]">“{debouncedSearch}”</span>
+                  <span className="font-bold text-[#111827]">
+                    “{debouncedSearch}”
+                  </span>
                 </>
               )}
             </p>
+
             <p className="text-[10px] font-semibold text-[#6B7280]">
-              {loading ? "Updating results..." : `${ITEMS_PER_PAGE} records per page`}
+              {loading
+                ? "Updating results..."
+                : `${pagination.per_page || ITEMS_PER_PAGE} records per page`}
             </p>
           </div>
         </div>
 
         {/* DESKTOP TABLE */}
+
         <div className="hidden lg:block">
           <table className="w-full table-fixed border-collapse">
             <colgroup>
@@ -845,32 +1144,79 @@ const Payment: React.FC = () => {
               <col className="w-[8%]" />
               <col className="w-[15%]" />
             </colgroup>
+
             <thead>
               <tr className="bg-[#4F8FF7]">
-                <th className="rounded-tl-2xl px-2 py-3.5 text-left text-[9px] font-bold uppercase tracking-[0.1em] text-white">S.No.</th>
-                <th className="px-2 py-3.5 text-left text-[9px] font-bold uppercase tracking-[0.1em] text-white">Order Ref.</th>
-                <th className="px-2 py-3.5 text-left text-[9px] font-bold uppercase tracking-[0.1em] text-white">User</th>
-                <th className="px-2 py-3.5 text-center text-[9px] font-bold uppercase tracking-[0.1em] text-white">Account</th>
-                <th className="px-2 py-3.5 text-left text-[9px] font-bold uppercase tracking-[0.1em] text-white">Transaction ID</th>
-                <th className="px-2 py-3.5 text-right text-[9px] font-bold uppercase tracking-[0.1em] text-white">Amount</th>
-                <th className="px-2 py-3.5 text-center text-[9px] font-bold uppercase tracking-[0.1em] text-white">Status</th>
-                <th className="px-2 py-3.5 text-center text-[9px] font-bold uppercase tracking-[0.1em] text-white">Gateway</th>
-                <th className="rounded-tr-2xl px-2 py-3.5 text-center text-[9px] font-bold uppercase tracking-[0.1em] text-white">Created At</th>
+                <th className="rounded-tl-2xl px-2 py-3.5 text-left text-[9px] font-bold uppercase tracking-[0.1em] text-white">
+                  S.No.
+                </th>
+
+                <th className="px-2 py-3.5 text-left text-[9px] font-bold uppercase tracking-[0.1em] text-white">
+                  Order Ref.
+                </th>
+
+                <th className="px-2 py-3.5 text-left text-[9px] font-bold uppercase tracking-[0.1em] text-white">
+                  User
+                </th>
+
+                <th className="px-2 py-3.5 text-center text-[9px] font-bold uppercase tracking-[0.1em] text-white">
+                  Account
+                </th>
+
+                <th className="px-2 py-3.5 text-left text-[9px] font-bold uppercase tracking-[0.1em] text-white">
+                  Transaction ID
+                </th>
+
+                <th className="px-2 py-3.5 text-right text-[9px] font-bold uppercase tracking-[0.1em] text-white">
+                  Amount
+                </th>
+
+                <th className="px-2 py-3.5 text-center text-[9px] font-bold uppercase tracking-[0.1em] text-white">
+                  Status
+                </th>
+
+                <th className="px-2 py-3.5 text-center text-[9px] font-bold uppercase tracking-[0.1em] text-white">
+                  Gateway
+                </th>
+
+                <th className="rounded-tr-2xl px-2 py-3.5 text-center text-[9px] font-bold uppercase tracking-[0.1em] text-white">
+                  Created At
+                </th>
               </tr>
             </thead>
-            <tbody className={loading ? "opacity-60 transition-opacity" : "transition-opacity"}>
+
+            <tbody
+              className={
+                loading
+                  ? "opacity-60 transition-opacity"
+                  : "transition-opacity"
+              }
+            >
               {payments.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="px-5 py-16 text-center">
                     <div className="flex flex-col items-center">
                       <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EAF3FF] text-[#2D6FE8]">
-                        {loading ? <FiRefreshCw size={24} className="animate-spin" /> : <FiSearch size={24} />}
+                        {loading ? (
+                          <FiRefreshCw
+                            size={24}
+                            className="animate-spin"
+                          />
+                        ) : (
+                          <FiSearch size={24} />
+                        )}
                       </div>
+
                       <p className="mt-4 text-sm font-bold text-[#111827]">
-                        {loading ? "Loading payments..." : "No payment records found"}
+                        {loading
+                          ? "Loading payments..."
+                          : "No payment records found"}
                       </p>
+
                       <p className="mt-1 text-xs text-[#6B7280]">
-                        {loading ? "Please wait while payment records are fetched." : "Try another search or status filter."}
+                        {loading
+                          ? "Please wait while payment records are fetched."
+                          : "Try another search or status filter."}
                       </p>
                     </div>
                   </td>
@@ -894,57 +1240,106 @@ const Payment: React.FC = () => {
                           {startIndex + index + 1}
                         </span>
                       </td>
+
                       <td className="px-2 py-3">
                         <div className="flex items-center gap-2">
                           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-white">
                             <FiCreditCard size={14} />
                           </div>
-                          <p className="truncate text-xs font-bold text-[#111827]" title={payment.order_reference}>
+
+                          <p
+                            className="truncate text-xs font-bold text-[#111827]"
+                            title={payment.order_reference || ""}
+                          >
                             {payment.order_reference || "—"}
                           </p>
                         </div>
                       </td>
+
                       <td className="px-2 py-3">
                         <div className="flex items-center gap-2">
                           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-[10px] font-bold text-white">
                             {getInitials(customerName)}
                           </div>
+
                           <div className="min-w-0">
-                            <p className="truncate text-xs font-bold text-[#111827]" title={customerName}>{customerName}</p>
-                            {customerEmail && <p className="truncate text-[10px] text-[#6B7280]" title={customerEmail}>{customerEmail}</p>}
-                            {customerPhone && <p className="truncate text-[10px] font-semibold text-[#6B7280]">{customerPhone}</p>}
+                            <p
+                              className="truncate text-xs font-bold text-[#111827]"
+                              title={customerName}
+                            >
+                              {customerName}
+                            </p>
+
+                            {customerEmail && (
+                              <p
+                                className="truncate text-[10px] text-[#6B7280]"
+                                title={customerEmail}
+                              >
+                                {customerEmail}
+                              </p>
+                            )}
+
+                            {customerPhone && (
+                              <p className="truncate text-[10px] font-semibold text-[#6B7280]">
+                                {customerPhone}
+                              </p>
+                            )}
                           </div>
                         </div>
                       </td>
+
                       <td className="px-2 py-3 text-center">
-                        <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[9px] font-bold ${getAccountTypeBadge(payment.account_type)}`}>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[9px] font-bold ${getAccountTypeBadge(payment.account_type)}`}
+                        >
                           <FiUser size={10} />
                           {formatAccountType(payment.account_type)}
                         </span>
                       </td>
+
                       <td className="px-2 py-3">
-                        <p className="truncate text-[11px] font-semibold text-[#6B7280]" title={payment.gateway_transaction_id}>
+                        <p
+                          className="truncate text-[11px] font-semibold text-[#6B7280]"
+                          title={payment.gateway_transaction_id || ""}
+                        >
                           {payment.gateway_transaction_id || "—"}
                         </p>
                       </td>
+
                       <td className="px-2 py-3 text-right">
-                        <span className="text-xs font-bold text-[#2D6FE8]">{formatAmount(payment.amount_paid)}</span>
+                        <span className="text-xs font-bold text-[#2D6FE8]">
+                          {formatAmount(payment.amount_paid)}
+                        </span>
                       </td>
+
                       <td className="px-2 py-3 text-center">
-                        <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[9px] font-bold ${getStatusClass(payment.status)}`}>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[9px] font-bold ${getStatusClass(payment.status)}`}
+                        >
                           <span className="h-1.5 w-1.5 rounded-full bg-current" />
                           {formatStatus(payment.status)}
                         </span>
                       </td>
+
                       <td className="px-2 py-3 text-center">
-                        <span className="inline-flex max-w-full items-center truncate rounded-lg border border-[#DCE6F2] bg-[#F4F8FD] px-2 py-1 text-[9px] font-bold capitalize text-[#6B7280]" title={payment.payment_gateway}>
+                        <span
+                          className="inline-flex max-w-full items-center truncate rounded-lg border border-[#DCE6F2] bg-[#F4F8FD] px-2 py-1 text-[9px] font-bold capitalize text-[#6B7280]"
+                          title={payment.payment_gateway || ""}
+                        >
                           {payment.payment_gateway || "—"}
                         </span>
                       </td>
+
                       <td className="px-2 py-3 text-center">
                         <div className="flex items-center justify-center gap-1.5">
-                          <FiCalendar size={12} className="shrink-0 text-[#2D6FE8]" />
-                          <span className="text-[10px] font-semibold text-[#6B7280]">{formatDate(payment.created_at)}</span>
+                          <FiCalendar
+                            size={12}
+                            className="shrink-0 text-[#2D6FE8]"
+                          />
+
+                          <span className="text-[10px] font-semibold text-[#6B7280]">
+                            {formatDate(payment.created_at)}
+                          </span>
                         </div>
                       </td>
                     </motion.tr>
@@ -956,9 +1351,16 @@ const Payment: React.FC = () => {
         </div>
 
         {/* MOBILE CARDS */}
+
         <div className="block lg:hidden">
           {payments.length > 0 ? (
-            <div className={loading ? "opacity-60 transition-opacity" : "transition-opacity"}>
+            <div
+              className={
+                loading
+                  ? "opacity-60 transition-opacity"
+                  : "transition-opacity"
+              }
+            >
               {payments.map((payment, index) => {
                 const customerName = getCustomerName(payment);
                 const customerEmail = getCustomerEmail(payment);
@@ -975,54 +1377,113 @@ const Payment: React.FC = () => {
                         <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-white">
                           <FiCreditCard size={17} />
                         </div>
+
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-bold text-[#111827]">{payment.order_reference || "—"}</p>
-                          <p className="mt-1 max-w-[220px] truncate text-[10px] text-[#6B7280]">{payment.gateway_transaction_id || "—"}</p>
+                          <p className="truncate text-sm font-bold text-[#111827]">
+                            {payment.order_reference || "—"}
+                          </p>
+
+                          <p className="mt-1 max-w-[220px] truncate text-[10px] text-[#6B7280]">
+                            {payment.gateway_transaction_id || "—"}
+                          </p>
                         </div>
                       </div>
-                      <span className="text-[10px] font-bold text-[#6B7280]">#{startIndex + index + 1}</span>
+
+                      <span className="text-[10px] font-bold text-[#6B7280]">
+                        #{startIndex + index + 1}
+                      </span>
                     </div>
+
+                    {/* CUSTOMER */}
 
                     <div className="mt-3 flex items-center gap-3 rounded-xl border border-[#DCE6F2] bg-[#F8FBFF] p-3">
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-[12px] font-bold text-white">
                         {getInitials(customerName)}
                       </div>
+
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-bold text-[#111827]">{customerName}</p>
-                        {customerEmail && <p className="mt-0.5 truncate text-[11px] text-[#6B7280]">{customerEmail}</p>}
-                        {customerPhone && <p className="mt-0.5 text-[11px] font-semibold text-[#6B7280]">{customerPhone}</p>}
+                        <p className="truncate text-sm font-bold text-[#111827]">
+                          {customerName}
+                        </p>
+
+                        {customerEmail && (
+                          <p className="mt-0.5 truncate text-[11px] text-[#6B7280]">
+                            {customerEmail}
+                          </p>
+                        )}
+
+                        {customerPhone && (
+                          <p className="mt-0.5 text-[11px] font-semibold text-[#6B7280]">
+                            {customerPhone}
+                          </p>
+                        )}
                       </div>
-                      <span className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[9px] font-bold ${getAccountTypeBadge(payment.account_type)}`}>
+
+                      <span
+                        className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[9px] font-bold ${getAccountTypeBadge(payment.account_type)}`}
+                      >
                         <FiUser size={10} />
                         {formatAccountType(payment.account_type)}
                       </span>
                     </div>
 
+                    {/* PAYMENT DETAILS */}
+
                     <div className="mt-4 grid grid-cols-2 gap-3">
                       <div className="rounded-xl border border-[#4F8FF7]/20 bg-[#EAF3FF] p-3">
-                        <p className="text-[9px] font-bold uppercase tracking-wide text-[#2D6FE8]">Amount Paid</p>
-                        <p className="mt-1 text-sm font-bold text-[#2D6FE8]">{formatAmount(payment.amount_paid)}</p>
+                        <p className="text-[9px] font-bold uppercase tracking-wide text-[#2D6FE8]">
+                          Amount Paid
+                        </p>
+
+                        <p className="mt-1 text-sm font-bold text-[#2D6FE8]">
+                          {formatAmount(payment.amount_paid)}
+                        </p>
                       </div>
+
                       <div className="rounded-xl border border-[#DCE6F2] bg-[#F4F8FD] p-3">
-                        <p className="text-[9px] font-bold uppercase tracking-wide text-[#6B7280]">Status</p>
-                        <span className={`mt-1.5 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[9px] font-bold ${getStatusClass(payment.status)}`}>
+                        <p className="text-[9px] font-bold uppercase tracking-wide text-[#6B7280]">
+                          Status
+                        </p>
+
+                        <span
+                          className={`mt-1.5 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[9px] font-bold ${getStatusClass(payment.status)}`}
+                        >
                           <span className="h-1.5 w-1.5 rounded-full bg-current" />
                           {formatStatus(payment.status)}
                         </span>
                       </div>
+
                       <div className="rounded-xl border border-[#DCE6F2] bg-[#F4F8FD] p-3">
-                        <p className="text-[9px] font-bold uppercase tracking-wide text-[#6B7280]">Gateway</p>
-                        <p className="mt-1 text-sm font-bold capitalize text-[#6B7280]">{payment.payment_gateway || "—"}</p>
+                        <p className="text-[9px] font-bold uppercase tracking-wide text-[#6B7280]">
+                          Gateway
+                        </p>
+
+                        <p className="mt-1 text-sm font-bold capitalize text-[#6B7280]">
+                          {payment.payment_gateway || "—"}
+                        </p>
                       </div>
+
                       <div className="rounded-xl border border-[#DCE6F2] bg-[#F4F8FD] p-3">
-                        <p className="text-[9px] font-bold uppercase tracking-wide text-[#6B7280]">Created At</p>
-                        <p className="mt-1 text-xs font-semibold text-[#6B7280]">{formatDate(payment.created_at)}</p>
+                        <p className="text-[9px] font-bold uppercase tracking-wide text-[#6B7280]">
+                          Created At
+                        </p>
+
+                        <p className="mt-1 text-xs font-semibold text-[#6B7280]">
+                          {formatDate(payment.created_at)}
+                        </p>
                       </div>
                     </div>
 
+                    {/* TRANSACTION ID */}
+
                     <div className="mt-3 rounded-xl border border-[#DCE6F2] bg-[#F4F8FD] p-3">
-                      <p className="text-[9px] font-bold uppercase tracking-wide text-[#6B7280]">Transaction ID</p>
-                      <p className="mt-1 break-all text-xs font-semibold text-[#6B7280]">{payment.gateway_transaction_id || "—"}</p>
+                      <p className="text-[9px] font-bold uppercase tracking-wide text-[#6B7280]">
+                        Transaction ID
+                      </p>
+
+                      <p className="mt-1 break-all text-xs font-semibold text-[#6B7280]">
+                        {payment.gateway_transaction_id || "—"}
+                      </p>
                     </div>
                   </motion.div>
                 );
@@ -1031,32 +1492,60 @@ const Payment: React.FC = () => {
           ) : (
             <div className="flex flex-col items-center bg-white px-5 py-16 text-center">
               <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EAF3FF] text-[#2D6FE8]">
-                {loading ? <FiRefreshCw size={24} className="animate-spin" /> : <FiSearch size={24} />}
+                {loading ? (
+                  <FiRefreshCw
+                    size={24}
+                    className="animate-spin"
+                  />
+                ) : (
+                  <FiSearch size={24} />
+                )}
               </div>
+
               <p className="mt-4 text-sm font-bold text-[#111827]">
-                {loading ? "Loading payments..." : "No payment records found"}
+                {loading
+                  ? "Loading payments..."
+                  : "No payment records found"}
               </p>
+
               <p className="mt-1 text-xs text-[#6B7280]">
-                {loading ? "Please wait while payment records are fetched." : "Try another search or status filter."}
+                {loading
+                  ? "Please wait while payment records are fetched."
+                  : "Try another search or status filter."}
               </p>
             </div>
           )}
         </div>
 
         {/* SERVER PAGINATION */}
+
         {totalEntries > 0 && (
           <div className="border-t border-[#DCE6F2] bg-[#F8FBFF] px-4 py-4 sm:px-5">
             <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
               <p className="text-xs text-[#6B7280]">
-                Showing <span className="font-bold text-[#111827]">{startEntry}</span> to{" "}
-                <span className="font-bold text-[#111827]">{endEntry}</span> of{" "}
-                <span className="font-bold text-[#111827]">{totalEntries.toLocaleString("en-IN")}</span> entries
+                Showing{" "}
+                <span className="font-bold text-[#111827]">
+                  {startEntry}
+                </span>{" "}
+                to{" "}
+                <span className="font-bold text-[#111827]">
+                  {endEntry}
+                </span>{" "}
+                of{" "}
+                <span className="font-bold text-[#111827]">
+                  {totalEntries.toLocaleString("en-IN")}
+                </span>{" "}
+                entries
               </p>
 
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                  onClick={() =>
+                    setCurrentPage((page) =>
+                      Math.max(1, page - 1)
+                    )
+                  }
                   disabled={currentPage <= 1 || loading}
                   aria-label="Previous page"
                   className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#DCE6F2] bg-white text-[#2D6FE8] transition hover:bg-[#EAF3FF] disabled:cursor-not-allowed disabled:opacity-30"
@@ -1070,7 +1559,9 @@ const Payment: React.FC = () => {
                     type="button"
                     onClick={() => setCurrentPage(page)}
                     disabled={loading}
-                    aria-current={currentPage === page ? "page" : undefined}
+                    aria-current={
+                      currentPage === page ? "page" : undefined
+                    }
                     className={`flex h-9 min-w-9 items-center justify-center rounded-lg px-3 text-xs font-bold disabled:cursor-not-allowed ${
                       currentPage === page
                         ? "bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-white shadow-[0_6px_14px_-6px_rgba(45,111,232,0.5)]"
@@ -1083,8 +1574,14 @@ const Payment: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
-                  disabled={currentPage >= totalPages || loading}
+                  onClick={() =>
+                    setCurrentPage((page) =>
+                      Math.min(totalPages, page + 1)
+                    )
+                  }
+                  disabled={
+                    currentPage >= totalPages || loading
+                  }
                   aria-label="Next page"
                   className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#DCE6F2] bg-white text-[#2D6FE8] transition hover:bg-[#EAF3FF] disabled:cursor-not-allowed disabled:opacity-30"
                 >
