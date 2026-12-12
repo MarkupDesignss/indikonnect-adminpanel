@@ -63,6 +63,7 @@ const AttributesManagement = lazy(
 // USERS
 // =====================================================
 
+const KycVerification = lazy(() => import("@/pages/KycVerification/KycVerification"));
 const UserManagement = lazy(() => import("@/pages/User/UserManagement"));
 const UpdateProfile = lazy(() => import("@/pages/User/UpdateProfile"));
 const ChangePassword = lazy(() => import("@/pages/User/ChangePassword"));
@@ -326,6 +327,7 @@ const pageCatalog: PageCatalogItem[] = [
 
   // Users
   { path: "UserManagement", element: <UserManagement /> },
+  { path: "KycVerification", element: <KycVerification /> },
   {
     path: "UpdateProfile",
     element: <UpdateProfile />,

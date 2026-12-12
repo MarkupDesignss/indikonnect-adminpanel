@@ -389,6 +389,14 @@ export const menuItems: MenuItem[] = [
     ],
   },
 
+  {
+    path: "/KycVerification",
+    label: "Manual KYC Review",
+    icon: "verified_user",
+    module: "kyc",
+    permission: "kyc.approve",
+  },
+
   // =====================================================
   // CORRECTION REQUESTS
   // =====================================================

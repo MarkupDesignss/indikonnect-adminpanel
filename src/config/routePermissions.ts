@@ -30,6 +30,8 @@ export function canAccessRoute(portal: PortalType | null, path: string, checks: 
   if (!portalAllowsRoute(portal, canonical)) return false;
   const item = existing.get(normalized);
   if (!item) return false;
+  // Manual documents are limited to explicitly authorized admin reviewers.
+  if (normalized === '/kycverification') return (portal === 'admin' || portal === 'superadmin') && checks.hasPermission('kyc.approve');
   if (checks.isSuperAdmin && portal === 'superadmin') return true;
   if (item.isPublic) return true; // authenticated account routes only
   if (item.allOf?.length && !checks.hasAllPermissions(item.allOf)) return false;
