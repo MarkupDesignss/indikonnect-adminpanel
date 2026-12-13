@@ -391,7 +391,7 @@ export const menuItems: MenuItem[] = [
 
   {
     path: "/KycVerification",
-    label: "Manual KYC Review",
+    label: "Manual KYC Verification",
     icon: "verified_user",
     module: "kyc",
     permission: "kyc.approve",
