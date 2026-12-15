@@ -33,6 +33,7 @@ import {
   FiClock,
   FiRefreshCw,
   FiRotateCcw,
+  FiEdit,
 } from "react-icons/fi";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "react-hot-toast";
@@ -384,6 +385,13 @@ export interface OrderItem {
   is_cancel_return_allowed?: boolean;
   courier_tracking_id?: string;
   courierTrackingNumber?: string;
+  shipping_details?: {
+    courier_tracking_id?: string | null;
+    courier_company?: string;
+    delivery_notes?: string | null;
+    courier_delivery_date?: string | null;
+    status?: string;
+  } | null;
   indiaPost?: IndiaPostOrderSummary | null;
   invoice?: { id: number; invoice_number: string } | null;
 }
@@ -1239,6 +1247,7 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
     indiaPost: verifiedItemIndiaPost(orderDetails, item),
     courier_tracking_id: itemTrackingNumber(orderDetails, item),
     courierTrackingNumber: itemTrackingNumber(orderDetails, item),
+    shipping_details: item.shipping_details || null,
     legacyInvoiceNumber: getLegacyInvoiceNumber(item),
     invoiceNumber: item.invoice?.invoice_number || undefined,
     invoice_number: item.invoice?.invoice_number || undefined,
@@ -1939,6 +1948,26 @@ const normalizeItemStatus = (item: OrderItem) =>
     .toLowerCase()
     .replace(/\s+/g, "_");
 
+const TRACKING_EDITABLE_STATUSES = new Set([
+  "dispatched",
+  "partial_dispatched",
+  "shipped",
+  "partial_shipped",
+]);
+
+const getItemTrackingNumber = (item?: OrderItem | null): string => {
+  const raw = item?.courier_tracking_id ?? item?.courierTrackingNumber;
+  if (typeof raw !== "string") return "";
+  const trackingNumber = raw.trim();
+  return trackingNumber && trackingNumber.toLowerCase() !== "n/a"
+    ? trackingNumber
+    : "";
+};
+
+const canEditItemTracking = (item: OrderItem): boolean =>
+  TRACKING_EDITABLE_STATUSES.has(normalizeItemStatus(item)) &&
+  Boolean(getItemTrackingNumber(item));
+
 const canBeDispatched = (item: OrderItem) =>
   ["confirmed", "undelivered"].includes(normalizeItemStatus(item));
 
@@ -2033,7 +2062,7 @@ interface DispatchPopupProps {
   onClose: () => void;
   order: Order | null;
   selectedItems?: OrderItem[];
-  onDispatch: (trackingDetails: any) => void;
+  onDispatch: (trackingDetails: any) => void | Promise<void>;
   isFullOrder?: boolean;
 }
 
@@ -2048,169 +2077,273 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
   const [trackingNumber, setTrackingNumber] = useState("");
   const [courierName, setCourierName] = useState("");
   const [otherCourierName, setOtherCourierName] = useState("");
-  const [expectedDelivery, setExpectedDelivery] = useState("");
   const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const minDate = toYMD(new Date());
+  // Items selected for dispatch or tracking update
+  const sourceItems = isFullOrder
+    ? order?.items || []
+    : selectedItems;
 
+  // Allow confirmed items, undelivered items and already dispatched
+  // items having a tracking number.
+  const itemsToDispatch = sourceItems.filter((dispatchItem) => {
+    const status = normalizeItemStatus(dispatchItem);
+
+    const isNewDispatch = canBeDispatched(dispatchItem);
+
+    const isUndeliveredRedispatch = status === "undelivered";
+
+    const isExistingTrackingEdit = canEditItemTracking(dispatchItem);
+
+    return (
+      isNewDispatch ||
+      isUndeliveredRedispatch ||
+      isExistingTrackingEdit
+    );
+  });
+
+  const isRedispatch = itemsToDispatch.some(
+    (dispatchItem) =>
+      normalizeItemStatus(dispatchItem) === "undelivered"
+  );
+
+  const isTrackingEdit = itemsToDispatch.some(canEditItemTracking);
+
+  const oldTracking = getItemTrackingNumber(itemsToDispatch[0]);
+
+  // Prefill existing tracking information
   useEffect(() => {
-    if (isOpen) {
-      setTrackingNumber("");
+    if (!isOpen) return;
+
+    const firstItem = (
+      isFullOrder ? order?.items || [] : selectedItems
+    )[0];
+
+    const existingCourier =
+      firstItem?.shipping_details?.courier_company ||
+      order?.courierCompany ||
+      "";
+
+    setTrackingNumber(getItemTrackingNumber(firstItem));
+
+    if (existingCourier === "India Post" || existingCourier === "BVC") {
+      setCourierName(existingCourier);
+      setOtherCourierName("");
+    } else if (existingCourier) {
+      setCourierName("Other");
+      setOtherCourierName(existingCourier);
+    } else {
       setCourierName("");
       setOtherCourierName("");
-      setExpectedDelivery("");
-      setNotes("");
-      setError(null);
     }
-  }, [isOpen, order?.id]);
+
+    setNotes(firstItem?.shipping_details?.delivery_notes || "");
+    setError(null);
+  }, [isOpen, isFullOrder, order?.id, order?.courierCompany, selectedItems]);
 
   if (!isOpen || !order) return null;
 
-  const itemsToDispatch = (isFullOrder ? order.items || [] : selectedItems).filter(
-    canBeDispatched,
-  );
-  const isRedispatch = itemsToDispatch.some(
-    (item) => normalizeItemStatus(item) === "undelivered",
-  );
-  const oldTracking = itemsToDispatch[0]?.courier_tracking_id;
+  const finalCourierName =
+    courierName === "Other"
+      ? otherCourierName.trim()
+      : courierName;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
     if (loading) return;
 
-    const finalCourierName =
-      courierName === "Other" ? otherCourierName.trim() : courierName;
+    setError(null);
+
+    if (itemsToDispatch.length === 0) {
+      setError("No eligible items found for dispatch or tracking update.");
+      return;
+    }
+
+    if (!trackingNumber.trim()) {
+      setError("Please enter a tracking number.");
+      return;
+    }
 
     if (!courierName || !finalCourierName) {
       setError("Please select or enter a courier name.");
       return;
     }
-    if (!trackingNumber.trim()) {
-      setError("Please enter a tracking number.");
-      return;
-    }
-    if (isRedispatch && trackingNumber.trim() === oldTracking) {
-      setError("Please enter a new tracking number.");
+
+    // For undelivered items, a new tracking number is mandatory.
+    // For dispatched items, the existing tracking number can remain unchanged.
+    if (
+      isRedispatch &&
+      trackingNumber.trim() === oldTracking.trim()
+    ) {
+      setError("Please enter a new tracking number for re-dispatch.");
       return;
     }
 
     setLoading(true);
-    setError(null);
-    try {
 
-      const dispatchData: any = {
-        order_reference: order.id,
-        courier_tracking_id: trackingNumber.trim(),
-        courier_company: finalCourierName,
-        delivery_notes: notes || undefined,
-        courier_delivery_date: expectedDelivery || undefined,
+    try {
+      const trackingDetails = {
+        orderId: order.id,
+
+        trackingNumber: trackingNumber.trim(),
+
+        courierName: finalCourierName,
+
+        notes: notes.trim(),
+
+        items: itemsToDispatch,
+
+        itemIds: itemsToDispatch.map(
+          (dispatchItem) =>
+            dispatchItem.lineId ?? dispatchItem.id
+        ),
+
+        oldTrackingNumber: oldTracking,
+
+        isFullOrder,
+
+        isRedispatch,
+
+        isTrackingEdit,
+
+        action: isRedispatch
+          ? "redispatch"
+          : isTrackingEdit
+            ? "update_tracking"
+            : "dispatch",
       };
-      if (isRedispatch) {
-        const item = itemsToDispatch[0];
-        const res = await orderApi.updateCourierDetails({
-          order_reference: order.id,
-          order_line_id: Number(item.lineId ?? item.id),
-          new_tracking_id: trackingNumber.trim(),
-          courier_company: finalCourierName,
-          delivery_notes: notes.trim() || undefined,
-        });
-        // ye API kabhi "success" field nahi bhejti, isliye sirf false check
-        if (res.data?.success === false) {
-          throw new Error(res.data.message || "Failed to update tracking");
-        }
-        toast.success(res.data?.message || "New tracking number saved");
-        onDispatch({ orderId: order.id, trackingNumber: trackingNumber.trim() });
-        onClose();
-        return;
-      }
-      if (isFullOrder) {
-        dispatchData.dispatch_all = true;
-      } else {
-        dispatchData.items = itemsToDispatch.map((item) => ({
-          order_line_id: item.lineId || parseInt(item.id),
-        }));
-      }
-      const response = await orderApi.dispatchOrder(dispatchData);
-      if (response.data.success) {
-        toast.success(`Successfully dispatched ${itemsToDispatch.length} item(s)`);
-        onDispatch({
-          orderId: order.id,
-          itemCount: itemsToDispatch.length,
-          trackingNumber: trackingNumber.trim(),
-          courierName: finalCourierName,
-          expectedDelivery,
-          notes,
-          isFullOrder,
-        });
-        onClose();
-      } else {
-        setError(response.data.message || "Failed to dispatch order");
-        toast.error(response.data.message || "Failed to dispatch order");
-      }
+
+      await onDispatch(trackingDetails);
+
+      onClose();
     } catch (err: any) {
-      const errorMsg =
-        err?.response?.data?.message || err?.message || "An error occurred while dispatching";
-      setError(errorMsg);
-      toast.error(errorMsg);
-      console.error(err);
+      setError(
+        err?.message ||
+          "Something went wrong. Please try again."
+      );
     } finally {
       setLoading(false);
     }
   };
 
+  const popupTitle = isRedispatch
+    ? "Re-dispatch Item"
+    : isTrackingEdit
+      ? "Edit Tracking Details"
+      : isFullOrder
+        ? "Dispatch Entire Order"
+        : `Dispatch ${itemsToDispatch.length} Items`;
+
+  const submitLabel = loading
+    ? "Processing..."
+    : isRedispatch
+      ? "Update Tracking"
+      : isTrackingEdit
+        ? "Save Tracking Changes"
+        : isFullOrder
+          ? `Dispatch Entire Order (${itemsToDispatch.length} Items)`
+          : `Dispatch ${itemsToDispatch.length} Items`;
+
   return (
     <ModalShell
       onClose={onClose}
+      maxWidth="max-w-4xl"
       eyebrow="Fulfillment"
       title={
         <>
           <FiTruck className="text-[#2D6FE8]" />
-          {isRedispatch
-            ? "Re-dispatch Item"
-            : isFullOrder
-              ? "Dispatch Entire Order"
-              : `Dispatch ${itemsToDispatch.length} Items`}
+          {popupTitle}
         </>
       }
       subtitle={`${order.id} • ${order.customer}`}
     >
       <div className="max-h-[calc(95vh-180px)] overflow-y-auto">
-        <form onSubmit={handleSubmit} className="space-y-5 p-5 sm:p-6">
+        <form
+          onSubmit={handleSubmit}
+          className="space-y-6 p-5 sm:p-7"
+        >
           {error && <ErrorBanner message={error} />}
+
           {isRedispatch && (
-            <p className="rounded-xl bg-[#FFF7D6] p-3 text-xs text-[#A16207]">
-              Old tracking number: <b>{oldTracking || "N/A"}</b>
-            </p>
+            <div className="rounded-xl border border-[#FACC15]/40 bg-[#FFF7D6] p-3">
+              <p className="text-xs font-semibold text-[#A16207]">
+                Previous Tracking Number
+              </p>
+              <p className="mt-1 text-sm font-bold text-[#92400E]">
+                {oldTracking || "N/A"}
+              </p>
+              <p className="mt-1 text-xs text-[#A16207]">
+                Please enter a new tracking number for re-dispatch.
+              </p>
+            </div>
           )}
-          <div className="space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EAF3FF] text-[#2D6FE8]">
-                <FiTruck size={17} />
+
+          {isTrackingEdit && (
+            <div className="rounded-xl border border-[#2D6FE8]/20 bg-[#EAF3FF] p-3">
+              <div className="flex items-center gap-2">
+                <FiEdit size={15} className="text-[#2D6FE8]" />
+                <p className="text-xs font-bold text-[#2D6FE8]">
+                  Edit Existing Tracking Details
+                </p>
               </div>
-              <h3 className="font-bold text-[#111827]">Tracking Details</h3>
+              <p className="mt-1 text-xs text-[#4B5563]">
+                You can update the tracking number, courier name and
+                notes. The existing tracking number can also remain unchanged.
+              </p>
+            </div>
+          )}
+
+          {/* Tracking Details */}
+          <div className="space-y-5">
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EAF3FF] text-[#2D6FE8]">
+                <FiTruck size={20} />
+              </div>
+
+              <div>
+                <h3 className="text-lg font-bold text-[#111827]">
+                  Tracking Details
+                </h3>
+                <p className="text-xs text-[#6B7280]">
+                  Enter courier and shipment information.
+                </p>
+              </div>
             </div>
 
+            {/* Tracking Number & Courier */}
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div>
                 <label className={labelClass}>
-                  Tracking Number <span className="text-[#C23B32]">*</span>
+                  Tracking Number{" "}
+                  <span className="text-[#C23B32]">*</span>
                 </label>
+
                 <input
                   type="text"
                   value={trackingNumber}
-                  onChange={(e) => setTrackingNumber(e.target.value)}
+                  onChange={(e) => {
+                    setTrackingNumber(e.target.value);
+                    setError(null);
+                  }}
                   placeholder="Enter tracking number"
                   className={inputClass}
                   required
                   disabled={loading}
                 />
               </div>
+
               <div>
-                <label htmlFor="dispatch-courier-name" className={labelClass}>
-                  Courier Name <span className="text-[#C23B32]">*</span>
+                <label
+                  htmlFor="dispatch-courier-name"
+                  className={labelClass}
+                >
+                  Courier Name{" "}
+                  <span className="text-[#C23B32]">*</span>
                 </label>
+
                 <div className="relative">
                   <select
                     id="dispatch-courier-name"
@@ -2220,33 +2353,56 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
                       setOtherCourierName("");
                       setError(null);
                     }}
-                    className={`${inputClass} appearance-none pr-10 ${courierName ? "text-[#111827]" : "text-[#9CA3AF]"}`}
+                    className={`${inputClass} appearance-none pr-10 ${
+                      courierName
+                        ? "text-[#111827]"
+                        : "text-[#9CA3AF]"
+                    }`}
                     required
                     disabled={loading}
                   >
                     <option value="" disabled>
                       Select courier
                     </option>
-                    <option value="India Post">India Post</option>
-                    <option value="BVC">BVC</option>
-                    <option value="Other">Other</option>
+
+                    <option value="India Post">
+                      India Post
+                    </option>
+
+                    <option value="BVC">
+                      BVC
+                    </option>
+
+                    <option value="Other">
+                      Other
+                    </option>
                   </select>
+
                   <FiChevronDown
                     aria-hidden="true"
                     size={17}
                     className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-[#6B7280]"
                   />
                 </div>
+
                 {courierName === "Other" && (
                   <div className="mt-3">
-                    <label htmlFor="dispatch-other-courier-name" className={labelClass}>
-                      Other Courier Name <span className="text-[#C23B32]">*</span>
+                    <label
+                      htmlFor="dispatch-other-courier-name"
+                      className={labelClass}
+                    >
+                      Other Courier Name{" "}
+                      <span className="text-[#C23B32]">*</span>
                     </label>
+
                     <input
                       id="dispatch-other-courier-name"
                       type="text"
                       value={otherCourierName}
-                      onChange={(e) => setOtherCourierName(e.target.value)}
+                      onChange={(e) => {
+                        setOtherCourierName(e.target.value);
+                        setError(null);
+                      }}
                       placeholder="Enter courier name"
                       className={inputClass}
                       required
@@ -2256,8 +2412,13 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
                 )}
               </div>
             </div>
+
+            {/* Notes */}
             <div>
-              <label className={labelClass}>Notes (Optional)</label>
+              <label className={labelClass}>
+                Notes (Optional)
+              </label>
+
               <textarea
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
@@ -2269,28 +2430,32 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
             </div>
           </div>
 
+          {/* Footer Buttons */}
           <div className="flex flex-col gap-3 border-t border-[#2D6FE8]/10 pt-5 sm:flex-row">
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 rounded-xl border border-[#2D6FE8]/20 bg-white px-4 py-3 text-sm font-semibold text-[#111827] transition hover:border-[#2D6FE8]/30 hover:bg-[#F4F8FD] hover:text-[#2D6FE8]"
               disabled={loading}
+              className="flex-1 rounded-xl border border-[#2D6FE8]/20 bg-white px-4 py-3 text-sm font-semibold text-[#111827] transition hover:border-[#2D6FE8]/30 hover:bg-[#F4F8FD] hover:text-[#2D6FE8] disabled:cursor-not-allowed disabled:opacity-60"
             >
               Cancel
             </button>
+
             <button
               type="submit"
               disabled={loading || itemsToDispatch.length === 0}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] px-4 py-3 text-sm font-bold text-white shadow-[0_8px_18px_-8px_rgba(45,111,232,0.6)] transition hover:-translate-y-0.5 hover:shadow-[0_12px_22px_-8px_rgba(45,111,232,0.7)] disabled:cursor-not-allowed disabled:opacity-70"
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] px-4 py-3 text-sm font-bold text-white shadow-[0_8px_18px_-8px_rgba(45,111,232,0.6)] transition hover:-translate-y-0.5 hover:shadow-[0_12px_22px_-8px_rgba(45,111,232,0.7)] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {loading ? <FiLoader size={17} className="animate-spin" /> : <FiTruck size={17} />}
-              {loading
-                ? "Processing..."
-                : isRedispatch
-                  ? "Update Tracking"
-                  : isFullOrder
-                    ? `Dispatch Entire Order (${itemsToDispatch.length} items)`
-                    : `Dispatch ${itemsToDispatch.length} Items`}
+              {loading ? (
+                <FiLoader
+                  size={17}
+                  className="animate-spin"
+                />
+              ) : (
+                <FiTruck size={17} />
+              )}
+
+              {submitLabel}
             </button>
           </div>
         </form>
@@ -3169,8 +3334,11 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
         brandId: item.brand_id,
         is_cancel_return_allowed: Boolean(item.is_cancel_return_allowed),
         indiaPost: verifiedItemIndiaPost(apiOrder, item),
-        courier_tracking_id: item.courier_tracking_id || item.shipping_details?.courier_tracking_id || "N/A",
-        courierTrackingNumber: item.courier_tracking_id || item.shipping_details?.courier_tracking_id || "N/A",
+        courier_tracking_id:
+          item.courier_tracking_id || item.shipping_details?.courier_tracking_id || undefined,
+        courierTrackingNumber:
+          item.courier_tracking_id || item.shipping_details?.courier_tracking_id || undefined,
+        shipping_details: item.shipping_details || null,
         legacyInvoiceNumber: getLegacyInvoiceNumber(item),
         invoiceNumber: item.invoice?.invoice_number || undefined,
         invoice_number: item.invoice?.invoice_number || undefined,
@@ -3754,6 +3922,95 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
     setShowDispatchPopup(true);
   };
 
+  const openTrackingEdit = (group: OrderGroup, item: OrderItem) => {
+    setSelectedOrderForDispatch(group);
+    setSelectedItemsForDispatch([item]);
+    setShowDispatchPopup(true);
+  };
+
+  const handleDispatchSubmit = async (trackingDetails: any) => {
+    const order = selectedOrderForDispatch;
+    if (!order) {
+      throw new Error("Please select an order and try again.");
+    }
+
+    const orderReference = order.orderReference || order.id;
+    const selectedItems = Array.isArray(trackingDetails?.items)
+      ? (trackingDetails.items as OrderItem[])
+      : [];
+
+    if (!orderReference) {
+      throw new Error("Order reference is missing. Please refresh the orders list.");
+    }
+    if (selectedItems.length === 0) {
+      throw new Error("No order item was selected.");
+    }
+
+    const lineIds = selectedItems.map((item) =>
+      Number(item.lineId ?? item.id),
+    );
+    if (lineIds.some((lineId) => !Number.isSafeInteger(lineId) || lineId <= 0)) {
+      throw new Error("A valid order item ID is missing. Please refresh the orders list.");
+    }
+
+    try {
+      if (trackingDetails.isTrackingEdit || trackingDetails.isRedispatch) {
+        // This endpoint accepts one order line per request. Keep the update
+        // tied to the selected item so another item's tracking ID is untouched.
+        let lastMessage = "";
+        for (const orderLineId of lineIds) {
+          const response = await orderApi.updateCourierDetails({
+            order_reference: orderReference,
+            order_line_id: orderLineId,
+            new_tracking_id: String(trackingDetails.trackingNumber || "").trim(),
+            courier_company: String(trackingDetails.courierName || "").trim(),
+            ...(trackingDetails.notes
+              ? { delivery_notes: String(trackingDetails.notes).trim() }
+              : {}),
+          });
+
+          if (response?.data?.success === false) {
+            throw new Error(response?.data?.message || "Failed to update courier details.");
+          }
+          lastMessage = response?.data?.message || lastMessage;
+        }
+
+        toast.success(
+          lastMessage ||
+            (trackingDetails.isRedispatch
+              ? "Courier details updated successfully."
+              : "Tracking details updated successfully."),
+        );
+      } else {
+        const response = await orderApi.dispatchOrder({
+          order_reference: orderReference,
+          ...(trackingDetails.isFullOrder
+            ? { dispatch_all: true }
+            : { items: lineIds.map((order_line_id) => ({ order_line_id })) }),
+          courier_tracking_id: String(trackingDetails.trackingNumber || "").trim(),
+          courier_company: String(trackingDetails.courierName || "").trim(),
+          ...(trackingDetails.notes
+            ? { delivery_notes: String(trackingDetails.notes).trim() }
+            : {}),
+        });
+
+        if (response?.data?.success === false) {
+          throw new Error(response?.data?.message || "Failed to dispatch order item.");
+        }
+        toast.success(response?.data?.message || "Order item dispatched successfully.");
+      }
+
+      await loadOrders();
+    } catch (error: any) {
+      console.error("Dispatch / courier tracking update failed:", error);
+      throw new Error(
+        error?.response?.data?.message ||
+          error?.message ||
+          "Unable to save courier details. Please try again.",
+      );
+    }
+  };
+
   const openShip = (group: OrderGroup, item: OrderItem) => {
     setSelectedOrderForShip(group);
     setSelectedItemsForShip([item]);
@@ -3954,10 +4211,9 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
     const isDispatchable = status === "confirmed" && canDispatch;
     const isShipable = status === "dispatched" && canShip;
 
-    // For shipped items, show BOTH actions together when the user has delivery access.
+    // For shipped or delivered items, show BOTH actions together when the user has delivery access.
     const isDeliverable = (status === "shipped" || status === "undelivered") && canDeliver;
-    const isUndeliverable = status === "shipped" && canMarkUndelivered;
-    const isDelivered = status === "delivered";
+    const isUndeliverable = (status === "shipped" || status === "delivered") && canMarkUndelivered;
     const isMarking = markingUndelivered.has(`${group.id}-${Number(item.lineId ?? item.id)}`);
     const hasInvoice = Boolean(item.invoiceNumber);
     const itemMenuId = `item:${group.id}:${item.id}`;
@@ -4036,13 +4292,16 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
           </button>
         )}
 
-        {isDelivered && (
-          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#2D6FE8]">
-            <FiCheck size={14} /> Delivered
-          </span>
+        {canEditItemTracking(item) && (
+          <button
+            type="button"
+            onClick={() => openTrackingEdit(group, item)}
+            className={`${base} ${blueStrong}`}
+            title="Edit Tracking Number"
+          >
+            <FiEdit size={14} /> Edit Tracking
+          </button>
         )}
-
-        {/* ITEM three-dot: only Invoice (stays item-wise) */}
         {hasInvoice && group.orderId && canViewInvoice && (
           <div className="action-menu-container relative">
             <button
@@ -4422,15 +4681,6 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
                 <div className="space-y-3 bg-[#FAFBFF] p-3 lg:hidden">
                   {group.items.map((item) => {
                     const st = item.delivery_status || item.status || "pending";
-                    const itemStatus = normalizeItemStatus(item);
-                    const isDispatchable = itemStatus === "confirmed" && canDispatch;
-                    const isShipable = itemStatus === "dispatched" && canShip;
-                    const isDeliverable =
-                      (itemStatus === "shipped" || itemStatus === "undelivered") && canDeliver;
-                    const isUndeliverable = itemStatus === "shipped" && canMarkUndelivered;
-                    const isMarking =
-                      markingUndelivered.has(`${group.id}-${Number(item.lineId ?? item.id)}`);
-                    const hasInvoice = Boolean(item.invoiceNumber);
 
                     return (
                       <div key={`${group.id}-${item.id}`} className="rounded-xl border border-[#2D6FE8]/10 bg-white p-3 shadow-sm">
@@ -4495,57 +4745,8 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
                           </div>
                         )}
 
-                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                          {isDispatchable && (
-                            <button type="button" onClick={() => openDispatchChoicePopup(group, item)} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#2D6FE8] px-3 py-2 text-[11px] font-bold text-white">
-                              <FiTruck size={13} /> Dispatch
-                            </button>
-                          )}
-                          {isShipable && (
-                            <button type="button" onClick={() => openShip(group, item)} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#2D6FE8] px-3 py-2 text-[11px] font-bold text-white">
-                              <FiSend size={13} /> Ship
-                            </button>
-                          )}
-                          {itemStatus === "undelivered" && canDispatch && (
-                            <button
-                              type="button"
-                              onClick={() => openRedispatch(group, item)}
-                              disabled={isMarking}
-                              className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#2D6FE8] px-3 py-2 text-[11px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                            >
-                              <FiTruck size={13} /> Re-dispatch
-                            </button>
-                          )}
-                          {isDeliverable && (
-                            <button
-                              type="button"
-                              onClick={() => openDeliver(group, item)}
-                              disabled={isMarking}
-                              className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#2D6FE8] px-3 py-2 text-[11px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                            >
-                              <FiCheckCircle size={13} /> Deliver
-                            </button>
-                          )}
-                          {isUndeliverable && (
-                            <button
-                              type="button"
-                              onClick={() => setUndeliveredTarget({ order: group, item })}
-                              disabled={isMarking}
-                              className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#C23B32] px-3 py-2 text-[11px] font-bold text-white disabled:opacity-60"
-                            >
-                              {isMarking ? <FiLoader size={13} className="animate-spin" /> : <FiRotateCcw size={13} />}
-                              {isMarking ? "Saving..." : "Undelivered"}
-                            </button>
-                          )}
-                          {hasInvoice && group.orderId && canViewInvoice && (
-                            <button
-                              type="button"
-                              onClick={() => handleOpenInvoicePdf(group.orderId!, item.lineId || parseInt(item.id))}
-                              className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#EAF3FF] px-3 py-2 text-[11px] font-bold text-[#2D6FE8]"
-                            >
-                              <FiFileText size={13} /> Invoice
-                            </button>
-                          )}
+                        <div className="mt-3">
+                          {renderItemActionButtons(group, item)}
                         </div>
                       </div>
                     );
@@ -4925,9 +5126,7 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
         onClose={closeDispatchPopup}
         order={selectedOrderForDispatch}
         selectedItems={selectedItemsForDispatch}
-        onDispatch={() => {
-          loadOrders();
-        }}
+        onDispatch={handleDispatchSubmit}
         isFullOrder={false}
       />
       <ShipPopup

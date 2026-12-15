@@ -1413,7 +1413,7 @@ const SalesReportproducts = () => {
         "Account Type",
         "Username",
         "Shipping State",
-        "Postcode",
+        "Pincode",
         "Product Name",
         "Product Code",
         "Product Slug",
