@@ -387,10 +387,10 @@ export interface OrderItem {
   courierTrackingNumber?: string;
   shipping_details?: {
     courier_tracking_id?: string | null;
-    courier_company?: string;
+    courier_company?: string | null;
     delivery_notes?: string | null;
     courier_delivery_date?: string | null;
-    status?: string;
+    status?: string | null;
   } | null;
   indiaPost?: IndiaPostOrderSummary | null;
   invoice?: { id: number; invoice_number: string } | null;
@@ -1247,7 +1247,6 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
     indiaPost: verifiedItemIndiaPost(orderDetails, item),
     courier_tracking_id: itemTrackingNumber(orderDetails, item),
     courierTrackingNumber: itemTrackingNumber(orderDetails, item),
-    shipping_details: item.shipping_details || null,
     legacyInvoiceNumber: getLegacyInvoiceNumber(item),
     invoiceNumber: item.invoice?.invoice_number || undefined,
     invoice_number: item.invoice?.invoice_number || undefined,
@@ -1948,28 +1947,30 @@ const normalizeItemStatus = (item: OrderItem) =>
     .toLowerCase()
     .replace(/\s+/g, "_");
 
-const TRACKING_EDITABLE_STATUSES = new Set([
-  "dispatched",
-  "partial_dispatched",
-  "shipped",
-  "partial_shipped",
-]);
-
-const getItemTrackingNumber = (item?: OrderItem | null): string => {
-  const raw = item?.courier_tracking_id ?? item?.courierTrackingNumber;
-  if (typeof raw !== "string") return "";
-  const trackingNumber = raw.trim();
-  return trackingNumber && trackingNumber.toLowerCase() !== "n/a"
-    ? trackingNumber
-    : "";
-};
-
-const canEditItemTracking = (item: OrderItem): boolean =>
-  TRACKING_EDITABLE_STATUSES.has(normalizeItemStatus(item)) &&
-  Boolean(getItemTrackingNumber(item));
-
 const canBeDispatched = (item: OrderItem) =>
   ["confirmed", "undelivered"].includes(normalizeItemStatus(item));
+
+/** Return a real tracking value; API/UI placeholders must never count as an AWB. */
+const getUsableTrackingNumber = (...values: unknown[]): string => {
+  for (const value of values) {
+    if (typeof value !== "string") continue;
+    const tracking = value.trim();
+    if (!tracking) continue;
+    if (["n/a", "na", "null", "undefined", "-"].includes(tracking.toLowerCase())) {
+      continue;
+    }
+    return tracking;
+  }
+  return "";
+};
+
+const itemHasTrackingNumber = (item: OrderItem) =>
+  Boolean(
+    getUsableTrackingNumber(
+      item.courier_tracking_id,
+      item.shipping_details?.courier_tracking_id,
+    ),
+  );
 
 // =====================================================
 // DISPATCH CHOICE POPUP
@@ -2086,47 +2087,51 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
     ? order?.items || []
     : selectedItems;
 
-  // Allow confirmed items, undelivered items and already dispatched
-  // items having a tracking number.
+  // Eligible actions:
+  // - confirmed: first dispatch
+  // - dispatched + a real tracking ID: edit tracking details
+  // - undelivered or delivered: re-dispatch; the current tracking ID may be reused
   const itemsToDispatch = sourceItems.filter((dispatchItem) => {
     const status = normalizeItemStatus(dispatchItem);
-
     const isNewDispatch = canBeDispatched(dispatchItem);
+    const isRedispatchable = ["undelivered", "delivered"].includes(status);
+    const isExistingTrackingEdit =
+      status === "dispatched" && itemHasTrackingNumber(dispatchItem);
 
-    const isUndeliveredRedispatch = status === "undelivered";
-
-    const isExistingTrackingEdit = canEditItemTracking(dispatchItem);
-
-    return (
-      isNewDispatch ||
-      isUndeliveredRedispatch ||
-      isExistingTrackingEdit
-    );
+    return isNewDispatch || isRedispatchable || isExistingTrackingEdit;
   });
 
-  const isRedispatch = itemsToDispatch.some(
-    (dispatchItem) =>
-      normalizeItemStatus(dispatchItem) === "undelivered"
+  const isRedispatch = itemsToDispatch.some((dispatchItem) =>
+    ["undelivered", "delivered"].includes(normalizeItemStatus(dispatchItem)),
   );
 
-  const isTrackingEdit = itemsToDispatch.some(canEditItemTracking);
+  const isTrackingEdit = itemsToDispatch.some(
+    (dispatchItem) =>
+      normalizeItemStatus(dispatchItem) === "dispatched" &&
+      itemHasTrackingNumber(dispatchItem),
+  );
 
-  const oldTracking = getItemTrackingNumber(itemsToDispatch[0]);
+  const oldTracking = getUsableTrackingNumber(
+    itemsToDispatch[0]?.courier_tracking_id,
+    itemsToDispatch[0]?.shipping_details?.courier_tracking_id,
+  );
 
-  // Prefill existing tracking information
+  // Prefill existing tracking information for both edit and re-dispatch.
   useEffect(() => {
     if (!isOpen) return;
 
-    const firstItem = (
-      isFullOrder ? order?.items || [] : selectedItems
-    )[0];
+    const eligibleStatuses = ["confirmed", "dispatched", "undelivered", "delivered"];
+    const firstItem = (isFullOrder ? order?.items || [] : selectedItems).find((item) =>
+      eligibleStatuses.includes(normalizeItemStatus(item)),
+    );
 
-    const existingCourier =
-      firstItem?.shipping_details?.courier_company ||
-      order?.courierCompany ||
-      "";
+    const existingCourier = firstItem?.shipping_details?.courier_company || "";
+    const existingTracking = getUsableTrackingNumber(
+      firstItem?.courier_tracking_id,
+      firstItem?.shipping_details?.courier_tracking_id,
+    );
 
-    setTrackingNumber(getItemTrackingNumber(firstItem));
+    setTrackingNumber(existingTracking);
 
     if (existingCourier === "India Post" || existingCourier === "BVC") {
       setCourierName(existingCourier);
@@ -2139,9 +2144,9 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
       setOtherCourierName("");
     }
 
-    setNotes(firstItem?.shipping_details?.delivery_notes || "");
+    setNotes("");
     setError(null);
-  }, [isOpen, isFullOrder, order?.id, order?.courierCompany, selectedItems]);
+  }, [isOpen, isFullOrder, order?.id, selectedItems]);
 
   if (!isOpen || !order) return null;
 
@@ -2172,16 +2177,9 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
       return;
     }
 
-    // For undelivered items, a new tracking number is mandatory.
-    // For dispatched items, the existing tracking number can remain unchanged.
-    if (
-      isRedispatch &&
-      trackingNumber.trim() === oldTracking.trim()
-    ) {
-      setError("Please enter a new tracking number for re-dispatch.");
-      return;
-    }
-
+    // Re-dispatch may reuse the existing tracking ID or submit a new one.
+    // In both cases, handleDispatch sends the final entered value to
+    // POST /orders/update-courier-details as `new_tracking_id`.
     setLoading(true);
 
     try {
@@ -2276,7 +2274,8 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
                 {oldTracking || "N/A"}
               </p>
               <p className="mt-1 text-xs text-[#A16207]">
-                Please enter a new tracking number for re-dispatch.
+                You can keep the existing tracking number or enter a new one.
+                The entered value will be sent to the courier update API.
               </p>
             </div>
           )}
@@ -2994,6 +2993,8 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
 
   const [orders, setOrders] = useState<any[]>([]);
   const [pagination, setPagination] = useState<OrderPagination | null>(null);
+  // Item total supplied by /admin/all-orders stats (with a current-page fallback).
+  const [totalItems, setTotalItems] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -3173,7 +3174,16 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
 
       setOrders(rows);
       setPagination(pg);
-      onStatsChangeRef.current?.(normalizeStats(body));
+      const normalizedStats = normalizeStats(body);
+      setTotalItems(
+        normalizedStats?.total_items ??
+          rows.reduce(
+            (count: number, order: any) =>
+              count + (Array.isArray(order?.items) ? order.items.length : 0),
+            0,
+          ),
+      );
+      onStatsChangeRef.current?.(normalizedStats);
     } catch (err: any) {
       if (requestId !== orderRequestIdRef.current) return;
       setError(
@@ -3240,13 +3250,22 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
         return;
       }
 
+      const exportedItemsCount = all.reduce(
+        (count: number, order: any) =>
+          count + (Array.isArray(order?.items) ? order.items.length : 0),
+        0,
+      );
+
       const slug = activeFilterLabel
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-+|-+$/g, "");
       const { downloadOrdersCsv } = await import("./csvUtils");
       downloadOrdersCsv(all.map(convertToOrderGroup), `orders-${slug || "filtered"}`);
-      toast.success(`Exported ${all.length} orders`, { id: toastId });
+      toast.success(
+        `Exported ${exportedItemsCount.toLocaleString("en-IN")} items from ${all.length.toLocaleString("en-IN")} orders`,
+        { id: toastId },
+      );
     } catch (err: any) {
       toast.error(err?.response?.data?.message || err?.message || "CSV export failed", {
         id: toastId,
@@ -3335,9 +3354,15 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
         is_cancel_return_allowed: Boolean(item.is_cancel_return_allowed),
         indiaPost: verifiedItemIndiaPost(apiOrder, item),
         courier_tracking_id:
-          item.courier_tracking_id || item.shipping_details?.courier_tracking_id || undefined,
+          getUsableTrackingNumber(
+            item.courier_tracking_id,
+            item.shipping_details?.courier_tracking_id,
+          ) || undefined,
         courierTrackingNumber:
-          item.courier_tracking_id || item.shipping_details?.courier_tracking_id || undefined,
+          getUsableTrackingNumber(
+            item.courier_tracking_id,
+            item.shipping_details?.courier_tracking_id,
+          ) || undefined,
         shipping_details: item.shipping_details || null,
         legacyInvoiceNumber: getLegacyInvoiceNumber(item),
         invoiceNumber: item.invoice?.invoice_number || undefined,
@@ -3861,6 +3886,92 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
     return errorMessage;
   };
 
+  /**
+   * Save manual courier details. First dispatch uses /orders/dispatch;
+   * tracking edits and re-dispatches use /orders/update-courier-details
+   * once per order line. Re-dispatch accepts either the same or a new
+   * tracking number and sends that value as `new_tracking_id`.
+   */
+  const handleDispatch = async (trackingDetails: any) => {
+    const orderReference = String(
+      selectedOrderForDispatch?.orderReference ||
+        selectedOrderForDispatch?.id ||
+        trackingDetails?.orderId ||
+        "",
+    ).trim();
+
+    if (!orderReference) {
+      throw new Error("Order reference is missing. Please refresh the order and try again.");
+    }
+
+    const itemIds = Array.from(
+      new Set(
+        (trackingDetails?.itemIds || [])
+          .map((id: unknown) => Number(id))
+          .filter((id: number) => Number.isSafeInteger(id) && id > 0),
+      ),
+    ) as number[];
+
+    if (!itemIds.length) {
+      throw new Error("A valid order item is required for this courier update.");
+    }
+
+    const trackingNumber = String(trackingDetails?.trackingNumber || "").trim();
+    const courierCompany = String(trackingDetails?.courierName || "").trim();
+    const deliveryNotes = String(trackingDetails?.notes || "").trim();
+
+    if (!trackingNumber || !courierCompany) {
+      throw new Error("Tracking number and courier company are required.");
+    }
+
+    if (trackingDetails?.action === "dispatch") {
+      const response = await orderApi.dispatchOrder({
+        order_reference: orderReference,
+        dispatch_all: Boolean(trackingDetails.isFullOrder),
+        items: itemIds.map((order_line_id) => ({ order_line_id })),
+        courier_tracking_id: trackingNumber,
+        courier_company: courierCompany,
+        ...(deliveryNotes ? { delivery_notes: deliveryNotes } : {}),
+      });
+
+      if (response?.data?.success === false || !response?.data?.success) {
+        throw new Error(response?.data?.message || "Courier dispatch failed.");
+      }
+
+      toast.success(response?.data?.message || "Order dispatched successfully.");
+    } else {
+      // The endpoint accepts one order line per request. Do not use the regular
+      // dispatch endpoint for an existing or delivered order line.
+      for (const orderLineId of itemIds) {
+        const response = await orderApi.updateCourierDetails({
+          order_reference: orderReference,
+          order_line_id: orderLineId,
+          new_tracking_id: trackingNumber,
+          courier_company: courierCompany,
+          ...(deliveryNotes ? { delivery_notes: deliveryNotes } : {}),
+        });
+
+        const updateBody: any = response?.data;
+        const updateResult: any = updateBody?.data ?? updateBody;
+        if (updateBody?.success === false || updateResult?.success === false) {
+          throw new Error(
+            updateBody?.message ||
+              updateResult?.message ||
+              "Courier tracking update failed.",
+          );
+        }
+      }
+
+      toast.success(
+        trackingDetails?.action === "redispatch"
+          ? "Order re-dispatched and tracking details updated."
+          : "Tracking details updated successfully.",
+      );
+    }
+
+    await loadOrders();
+  };
+
   const closeViewPopup = () => {
     setShowViewPopup(false);
     setSelectedOrderForView(null);
@@ -3920,95 +4031,6 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
     setSelectedOrderForDispatch(group);
     setSelectedItemsForDispatch([item]);
     setShowDispatchPopup(true);
-  };
-
-  const openTrackingEdit = (group: OrderGroup, item: OrderItem) => {
-    setSelectedOrderForDispatch(group);
-    setSelectedItemsForDispatch([item]);
-    setShowDispatchPopup(true);
-  };
-
-  const handleDispatchSubmit = async (trackingDetails: any) => {
-    const order = selectedOrderForDispatch;
-    if (!order) {
-      throw new Error("Please select an order and try again.");
-    }
-
-    const orderReference = order.orderReference || order.id;
-    const selectedItems = Array.isArray(trackingDetails?.items)
-      ? (trackingDetails.items as OrderItem[])
-      : [];
-
-    if (!orderReference) {
-      throw new Error("Order reference is missing. Please refresh the orders list.");
-    }
-    if (selectedItems.length === 0) {
-      throw new Error("No order item was selected.");
-    }
-
-    const lineIds = selectedItems.map((item) =>
-      Number(item.lineId ?? item.id),
-    );
-    if (lineIds.some((lineId) => !Number.isSafeInteger(lineId) || lineId <= 0)) {
-      throw new Error("A valid order item ID is missing. Please refresh the orders list.");
-    }
-
-    try {
-      if (trackingDetails.isTrackingEdit || trackingDetails.isRedispatch) {
-        // This endpoint accepts one order line per request. Keep the update
-        // tied to the selected item so another item's tracking ID is untouched.
-        let lastMessage = "";
-        for (const orderLineId of lineIds) {
-          const response = await orderApi.updateCourierDetails({
-            order_reference: orderReference,
-            order_line_id: orderLineId,
-            new_tracking_id: String(trackingDetails.trackingNumber || "").trim(),
-            courier_company: String(trackingDetails.courierName || "").trim(),
-            ...(trackingDetails.notes
-              ? { delivery_notes: String(trackingDetails.notes).trim() }
-              : {}),
-          });
-
-          if (response?.data?.success === false) {
-            throw new Error(response?.data?.message || "Failed to update courier details.");
-          }
-          lastMessage = response?.data?.message || lastMessage;
-        }
-
-        toast.success(
-          lastMessage ||
-            (trackingDetails.isRedispatch
-              ? "Courier details updated successfully."
-              : "Tracking details updated successfully."),
-        );
-      } else {
-        const response = await orderApi.dispatchOrder({
-          order_reference: orderReference,
-          ...(trackingDetails.isFullOrder
-            ? { dispatch_all: true }
-            : { items: lineIds.map((order_line_id) => ({ order_line_id })) }),
-          courier_tracking_id: String(trackingDetails.trackingNumber || "").trim(),
-          courier_company: String(trackingDetails.courierName || "").trim(),
-          ...(trackingDetails.notes
-            ? { delivery_notes: String(trackingDetails.notes).trim() }
-            : {}),
-        });
-
-        if (response?.data?.success === false) {
-          throw new Error(response?.data?.message || "Failed to dispatch order item.");
-        }
-        toast.success(response?.data?.message || "Order item dispatched successfully.");
-      }
-
-      await loadOrders();
-    } catch (error: any) {
-      console.error("Dispatch / courier tracking update failed:", error);
-      throw new Error(
-        error?.response?.data?.message ||
-          error?.message ||
-          "Unable to save courier details. Please try again.",
-      );
-    }
   };
 
   const openShip = (group: OrderGroup, item: OrderItem) => {
@@ -4214,6 +4236,10 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
     // For shipped or delivered items, show BOTH actions together when the user has delivery access.
     const isDeliverable = (status === "shipped" || status === "undelivered") && canDeliver;
     const isUndeliverable = (status === "shipped" || status === "delivered") && canMarkUndelivered;
+    const canRedispatchItem =
+      (status === "undelivered" || status === "delivered") && canDispatch;
+    const canEditTracking =
+      status === "dispatched" && itemHasTrackingNumber(item) && canDispatch;
     const isMarking = markingUndelivered.has(`${group.id}-${Number(item.lineId ?? item.id)}`);
     const hasInvoice = Boolean(item.invoiceNumber);
     const itemMenuId = `item:${group.id}:${item.id}`;
@@ -4251,13 +4277,13 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
           </button>
         )}
 
-        {status === "undelivered" && canDispatch && (
+        {canRedispatchItem && (
           <button
             type="button"
             onClick={() => openRedispatch(group, item)}
             disabled={isMarking}
             className={`${base} ${blue} disabled:cursor-not-allowed disabled:opacity-60`}
-            title="Re-dispatch with new tracking number"
+            title="Re-dispatch using the current or a new tracking number"
           >
             <FiTruck size={14} /> Re-dispatch
           </button>
@@ -4292,12 +4318,14 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
           </button>
         )}
 
-        {canEditItemTracking(item) && (
+        {/* Edit is available only while the item is dispatched and has a real tracking ID. */}
+        {canEditTracking && (
           <button
             type="button"
-            onClick={() => openTrackingEdit(group, item)}
-            className={`${base} ${blueStrong}`}
-            title="Edit Tracking Number"
+            onClick={() => openRedispatch(group, item)}
+            disabled={isMarking}
+            className={`${base} ${blueStrong} disabled:cursor-not-allowed disabled:opacity-60`}
+            title="Edit tracking details"
           >
             <FiEdit size={14} /> Edit Tracking
           </button>
@@ -4681,6 +4709,7 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
                 <div className="space-y-3 bg-[#FAFBFF] p-3 lg:hidden">
                   {group.items.map((item) => {
                     const st = item.delivery_status || item.status || "pending";
+                    // Action buttons are shared with the desktop table below.
 
                     return (
                       <div key={`${group.id}-${item.id}`} className="rounded-xl border border-[#2D6FE8]/10 bg-white p-3 shadow-sm">
@@ -4745,7 +4774,7 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
                           </div>
                         )}
 
-                        <div className="mt-3">
+                        <div className="mt-2">
                           {renderItemActionButtons(group, item)}
                         </div>
                       </div>
@@ -4968,11 +4997,11 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
                   type="button"
                   onClick={handleExportAll}
                   disabled={exporting || loading}
-                  title={`Export all ${totalOrders} matching orders as CSV`}
+                  title={`Export CSV containing ${totalItems.toLocaleString("en-IN")} items`}
                   className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] px-4 text-xs font-bold text-white  transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {exporting ? <FiLoader size={14} className="animate-spin" /> : <FiDownload size={14} />}
-                  {exporting ? "Exporting..." : `Download CSV (${totalOrders.toLocaleString("en-IN")})`}
+                  {exporting ? "Exporting..." : `Download CSV (${totalItems.toLocaleString("en-IN")} Items)`}
                 </button>
               )}
             </div>
@@ -5126,7 +5155,7 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
         onClose={closeDispatchPopup}
         order={selectedOrderForDispatch}
         selectedItems={selectedItemsForDispatch}
-        onDispatch={handleDispatchSubmit}
+        onDispatch={handleDispatch}
         isFullOrder={false}
       />
       <ShipPopup

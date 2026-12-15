@@ -6,6 +6,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+
 import {
   FiCalendar,
   FiRefreshCw,
@@ -18,21 +19,43 @@ import {
   FiCheck,
   FiFileText,
   FiX,
+  FiFilter,
+  FiClock,
 } from "react-icons/fi";
+
 import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
-import * as XLSX from "xlsx"
+import * as XLSX from "xlsx";
 
 import commissionApi, {
   type CommissionCalendarResponse,
   type CommissionExportRow,
 } from "../../api/endpoints/commissionApi";
+
 import logoApi from "../../api/endpoints/logoApi";
 import { usePermissions } from "../../pages/permissions/usePermissions";
 import PermissionLoadingState from "@/components/common/PermissionLoadingState";
 
+/* =====================================================
+   CONSTANTS
+===================================================== */
+
 const DEFAULT_LOGO_URL =
   "https://www.markupdesigns.net/indikonnect/storage/logos/MmVFOudCiVU3Y8C0sf2gEEXna5jSKroCDj8xYMo0.png";
+
+const THEME = {
+  primary: "#2D6FE8",
+  primaryDark: "#1E40AF",
+  primarySoft: "#EAF3FF",
+  border: "#DCE6F2",
+  background: "#F4F8FD",
+  text: "#111827",
+  muted: "#6B7280",
+  green: "#15803D",
+  greenSoft: "#DCFCE7",
+  red: "#C23B32",
+  redSoft: "#FEE2E2",
+};
 
 const VIEW_PERMISSION_KEYS = [
   "finance.commission-export",
@@ -47,11 +70,16 @@ const EXPORT_PERMISSION_KEYS = [
   "finance.commissionExport",
 ];
 
+/* =====================================================
+   TYPES
+===================================================== */
+
 interface CommissionWeekOption {
   week_no: number;
   start_date: string;
   end_date: string;
   label: string;
+  is_current?: boolean;
 }
 
 interface AppliedCommissionFilters {
@@ -66,26 +94,33 @@ type CommissionResponse = CommissionCalendarResponse & {
   periods?: Array<{ label?: string | null }>;
 };
 
+/* =====================================================
+   ANIMATIONS
+===================================================== */
+
 const containerVariants = {
   hidden: { opacity: 0 },
   visible: {
     opacity: 1,
-    transition: { staggerChildren: 0.045 },
+    transition: { staggerChildren: 0.035 },
   },
 };
 
 const itemVariants = {
-  hidden: { opacity: 0, y: 14 },
+  hidden: { opacity: 0, y: 10 },
   visible: {
     opacity: 1,
     y: 0,
     transition: {
-      type: "spring" as const,
-      stiffness: 100,
-      damping: 15,
+      duration: 0.25,
+      ease: "easeOut" as const,
     },
   },
 };
+
+/* =====================================================
+   HELPERS
+===================================================== */
 
 const formatDate = (value?: string | null) => {
   if (!value) return "—";
@@ -101,7 +136,9 @@ const formatDate = (value?: string | null) => {
   });
 };
 
-const formatNumber = (value: number | string | null | undefined) =>
+const formatNumber = (
+  value: number | string | null | undefined,
+) =>
   Number(value || 0).toLocaleString("en-IN", {
     maximumFractionDigits: 2,
   });
@@ -117,20 +154,49 @@ const buildWeekOptions = (calendar: any): CommissionWeekOption[] => {
 
       if (!Number.isFinite(weekNo)) return;
 
-      if (!map.has(weekNo)) {
+      const existing = map.get(weekNo);
+
+      if (!existing) {
         map.set(weekNo, {
           week_no: weekNo,
           start_date: week.start_date,
           end_date: week.end_date,
           label: `Week ${weekNo}`,
+          is_current: week.is_current === true,
         });
+      } else if (week.is_current === true) {
+        existing.is_current = true;
       }
     });
   });
 
-  return Array.from(map.values()).sort(
-    (a, b) => a.week_no - b.week_no,
-  );
+  const options = Array.from(map.values());
+
+  const currentWeekNo = options.find(
+    (option) => option.is_current,
+  )?.week_no;
+
+  return options.sort((a, b) => {
+    if (a.is_current) return -1;
+    if (b.is_current) return 1;
+
+    if (currentWeekNo == null) {
+      return b.week_no - a.week_no;
+    }
+
+    const aIsPast = a.week_no < currentWeekNo;
+    const bIsPast = b.week_no < currentWeekNo;
+
+    if (aIsPast && bIsPast) {
+      return b.week_no - a.week_no;
+    }
+
+    if (!aIsPast && !bIsPast) {
+      return a.week_no - b.week_no;
+    }
+
+    return aIsPast ? -1 : 1;
+  });
 };
 
 const getRowPeriodLabel = (row: CommissionExportRow) => {
@@ -174,15 +240,9 @@ const rowMatchesSearch = (
     .includes(query);
 };
 
-// =====================================================
-// EXCEL EXPORT
-// Creates one XLSX workbook with two worksheets:
-//
-// 1. Selected Commission Period
-// 2. Purchase Not Made
-//
-// GSTIN, PAN Number and PAN Verified included in both.
-// =====================================================
+/* =====================================================
+   EXCEL EXPORT
+===================================================== */
 
 const EXCEL_HEADERS = [
   "BA ID",
@@ -222,7 +282,9 @@ const buildExcelSheet = (
 
     const yearValue =
       row.year ??
-      (parsedPeriod ? Number(parsedPeriod[2]) : selectedYear);
+      (parsedPeriod
+        ? Number(parsedPeriod[2])
+        : selectedYear);
 
     return [
       String(row.ba_id ?? ""),
@@ -233,21 +295,13 @@ const buildExcelSheet = (
       row.gross_commission ?? "",
       row.tds_amount ?? "",
       row.net_commission ?? "",
-
-      // GSTIN
       String(row.gst_in ?? ""),
-
-      // PAN Number
       String(row.pan_number ?? ""),
-
-      // PAN Verification Status
       row.pan_verified === true
         ? "Yes"
         : row.pan_verified === false
           ? "No"
           : "",
-
-      // Bank Details
       String(row.bank_holder_name ?? ""),
       String(row.bank_account_number ?? ""),
       String(row.bank_ifsc ?? ""),
@@ -260,25 +314,28 @@ const buildExcelSheet = (
   ]);
 
   worksheet["!cols"] = [
-    { wch: 19 }, // BA ID
-    { wch: 29 }, // Distributor Name
-    { wch: 34 }, // Email
-    { wch: 10 }, // Week
-    { wch: 10 }, // Year
-    { wch: 24 }, // Gross Commission
-    { wch: 19 }, // TDS Amount
-    { wch: 20 }, // Net Commission
-    { wch: 24 }, // GSTIN
-    { wch: 19 }, // PAN Number
-    { wch: 16 }, // PAN Verified
-    { wch: 29 }, // Name at Bank
-    { wch: 25 }, // Bank Account Number
-    { wch: 20 }, // Bank IFSC Code
+    { wch: 19 },
+    { wch: 29 },
+    { wch: 34 },
+    { wch: 10 },
+    { wch: 10 },
+    { wch: 24 },
+    { wch: 19 },
+    { wch: 20 },
+    { wch: 24 },
+    { wch: 19 },
+    { wch: 16 },
+    { wch: 29 },
+    { wch: 25 },
+    { wch: 20 },
   ];
 
-  // Keep GSTIN, PAN, Account Number and IFSC as text.
-  // This prevents Excel from changing their values.
-  for (let rowIndex = 1; rowIndex <= body.length; rowIndex += 1) {
+  // Preserve sensitive identifiers as text in Excel.
+  for (
+    let rowIndex = 1;
+    rowIndex <= body.length;
+    rowIndex += 1
+  ) {
     [8, 9, 12, 13].forEach((columnIndex) => {
       const address = XLSX.utils.encode_cell({
         r: rowIndex,
@@ -351,12 +408,22 @@ const exportToExcel = (
   toast.success("Excel report downloaded successfully.");
 };
 
-// =====================================================
-// ACCESS DENIED
-// =====================================================
+/* =====================================================
+   SMALL UI COMPONENTS
+===================================================== */
+
+const FieldLabel = ({
+  children,
+}: {
+  children: React.ReactNode;
+}) => (
+  <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.08em] text-[#6B7280]">
+    {children}
+  </label>
+);
 
 const AccessDeniedState: React.FC = () => (
-  <div className="flex min-h-[60vh] w-full items-center justify-center bg-[#F4F8FD] p-6 font-poppins">
+  <div className="flex min-h-[60vh] w-full items-center justify-center bg-[#F4F8FD] p-5">
     <div className="w-full max-w-md rounded-2xl border border-[#DCE6F2] bg-white p-8 text-center shadow-sm">
       <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FEF2F2] text-[#C23B32]">
         <FiFileText size={24} />
@@ -373,14 +440,14 @@ const AccessDeniedState: React.FC = () => (
   </div>
 );
 
-// =====================================================
-// WEEK DROPDOWN
-// =====================================================
+/* =====================================================
+   WEEK DROPDOWN
+===================================================== */
 
 const WeekDropdown: React.FC<{
   options: CommissionWeekOption[];
   value: number | null;
-  onChange: (val: number | null) => void;
+  onChange: (value: number | null) => void;
   disabled?: boolean;
 }> = ({
   options,
@@ -413,7 +480,7 @@ const WeekDropdown: React.FC<{
   }, []);
 
   const filteredOptions = useMemo(() => {
-    if (!search) return options;
+    if (!search.trim()) return options;
 
     const query = search.toLowerCase();
 
@@ -439,23 +506,23 @@ const WeekDropdown: React.FC<{
         type="button"
         disabled={disabled}
         onClick={() => setIsOpen((previous) => !previous)}
-        className="flex h-9 w-full items-center justify-between rounded-lg border border-[#D6E2F0] bg-white px-2.5 text-[11px] font-bold text-[#111827] outline-none transition hover:border-[#2D6FE8]/40 focus:border-[#2D6FE8] focus:ring-2 focus:ring-[#2D6FE8]/15 disabled:cursor-not-allowed disabled:opacity-50"
+        className="flex h-11 w-full items-center justify-between gap-2 rounded-lg border border-[#DCE3EC] bg-white px-3 text-sm font-semibold text-[#111827] outline-none transition hover:border-[#2D6FE8]/60 focus:border-[#2D6FE8] focus:ring-2 focus:ring-[#2D6FE8]/10 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:opacity-60"
       >
-        <span className="flex items-center gap-1.5 truncate">
+        <span className="flex min-w-0 items-center gap-2">
           <FiLayers
-            size={13}
+            size={15}
             className="shrink-0 text-[#6B7280]"
           />
 
           <span className="truncate">
             {value == null
               ? "All Weeks"
-              : selectedOption?.label ?? `Week ${value}`}
+              : `${selectedOption?.label ?? `Week ${value}`}`}
           </span>
         </span>
 
         <FiChevronDown
-          size={14}
+          size={15}
           className={`shrink-0 text-[#6B7280] transition-transform ${
             isOpen ? "rotate-180" : ""
           }`}
@@ -465,17 +532,17 @@ const WeekDropdown: React.FC<{
       <AnimatePresence>
         {isOpen && !disabled && (
           <motion.div
-            initial={{ opacity: 0, y: -10 }}
+            initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
+            exit={{ opacity: 0, y: 8 }}
             transition={{ duration: 0.15 }}
-            className="absolute right-0 z-50 mt-2 w-[260px] overflow-hidden rounded-xl border border-[#DCE6F2] bg-white shadow-xl"
+            className="absolute right-0 z-[100] mt-2 w-[300px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-[#DCE6F2] bg-white shadow-xl"
           >
-            <div className="border-b border-[#DCE6F2] p-2">
+            <div className="border-b border-[#EDF1F6] p-2.5">
               <div className="relative">
                 <FiSearch
                   size={14}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6B7280]"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-[#9CA3AF]"
                 />
 
                 <input
@@ -485,13 +552,13 @@ const WeekDropdown: React.FC<{
                   onChange={(event) =>
                     setSearch(event.target.value)
                   }
-                  className="h-8 w-full rounded-lg bg-[#F4F8FD] pl-8 pr-3 text-xs text-[#111827] outline-none focus:bg-white focus:ring-2 focus:ring-[#2D6FE8]/15"
                   onClick={(event) => event.stopPropagation()}
+                  className="h-9 w-full rounded-lg border border-[#E5EBF2] bg-[#F8FAFC] pl-9 pr-3 text-xs text-[#111827] outline-none focus:border-[#2D6FE8] focus:bg-white"
                 />
               </div>
             </div>
 
-            <div className="max-h-[260px] overflow-y-auto p-1 custom-scrollbar">
+            <div className="custom-scrollbar max-h-[280px] overflow-y-auto p-1.5">
               <button
                 type="button"
                 onClick={() => {
@@ -499,18 +566,19 @@ const WeekDropdown: React.FC<{
                   setIsOpen(false);
                   setSearch("");
                 }}
-                className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs transition ${
-                  value == null
+                className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-xs transition ${
+                  value === null
                     ? "bg-[#EAF3FF] font-bold text-[#2D6FE8]"
-                    : "text-[#111827] hover:bg-[#F4F8FD]"
+                    : "text-[#374151] hover:bg-[#F7F9FC]"
                 }`}
               >
                 All Weeks
-                {value == null && <FiCheck size={14} />}
+
+                {value === null && <FiCheck size={15} />}
               </button>
 
               {filteredOptions.length === 0 ? (
-                <p className="px-3 py-4 text-center text-xs text-[#6B7280]">
+                <p className="px-3 py-5 text-center text-xs text-[#9CA3AF]">
                   No weeks found.
                 </p>
               ) : (
@@ -523,16 +591,24 @@ const WeekDropdown: React.FC<{
                       setIsOpen(false);
                       setSearch("");
                     }}
-                    className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs transition ${
+                    className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-xs transition ${
                       value === option.week_no
                         ? "bg-[#EAF3FF] font-bold text-[#2D6FE8]"
-                        : "text-[#111827] hover:bg-[#F4F8FD]"
+                        : "text-[#374151] hover:bg-[#F7F9FC]"
                     }`}
                   >
-                    <span className="flex flex-col">
-                      <span>{option.label}</span>
+                    <span className="flex min-w-0 flex-col">
+                      <span className="flex items-center gap-2">
+                        <span>{option.label}</span>
 
-                      <span className="text-[10px] font-normal text-[#6B7280]">
+                        {option.is_current && (
+                          <span className="rounded-full bg-[#DCFCE7] px-2 py-0.5 text-[9px] font-bold text-[#15803D]">
+                            CURRENT
+                          </span>
+                        )}
+                      </span>
+
+                      <span className="mt-1 text-[10px] font-normal text-[#9CA3AF]">
                         {formatDate(option.start_date)} –{" "}
                         {formatDate(option.end_date)}
                       </span>
@@ -540,7 +616,7 @@ const WeekDropdown: React.FC<{
 
                     {value === option.week_no && (
                       <FiCheck
-                        size={14}
+                        size={15}
                         className="shrink-0"
                       />
                     )}
@@ -555,12 +631,16 @@ const WeekDropdown: React.FC<{
   );
 };
 
-// =====================================================
-// COMMISSION VIEW
-// =====================================================
+/* =====================================================
+   MAIN COMMISSION VIEW
+===================================================== */
 
 const CommissionView: React.FC = () => {
   const currentYear = new Date().getFullYear();
+
+  /* =====================================================
+     PERMISSIONS
+  ===================================================== */
 
   const {
     hasPermission,
@@ -570,7 +650,8 @@ const CommissionView: React.FC = () => {
   } = usePermissions();
 
   const hasAnyPermission = useCallback(
-    (keys: string[]) => keys.some((key) => hasPermission(key)),
+    (keys: string[]) =>
+      keys.some((key) => hasPermission(key)),
     [hasPermission],
   );
 
@@ -600,45 +681,15 @@ const CommissionView: React.FC = () => {
     ],
   );
 
+  /* =====================================================
+     LOGO
+  ===================================================== */
+
   const [logoUrl, setLogoUrl] = useState<string | null>(
     DEFAULT_LOGO_URL,
   );
 
   const [logoLoading, setLogoLoading] = useState(true);
-
-  const [selectedYear, setSelectedYear] = useState(currentYear);
-  const [selectedWeek, setSelectedWeek] = useState<number | null>(
-    null,
-  );
-
-  const [draftFromDate, setDraftFromDate] = useState("");
-  const [draftToDate, setDraftToDate] = useState("");
-
-  const [appliedFilters, setAppliedFilters] =
-    useState<AppliedCommissionFilters | null>(null);
-
-  const [weekOptions, setWeekOptions] = useState<
-    CommissionWeekOption[]
-  >([]);
-
-  const [weekOptionsLoading, setWeekOptionsLoading] =
-    useState(false);
-
-  const weekRequestIdRef = useRef(0);
-
-  const [search, setSearch] = useState("");
-
-  const [data, setData] = useState<CommissionResponse | null>(
-    null,
-  );
-
-  const [loading, setLoading] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const [errorMessage, setErrorMessage] = useState("");
-
-  const requestIdRef = useRef(0);
-
-  // LOGO API
 
   useEffect(() => {
     let cancelled = false;
@@ -681,7 +732,54 @@ const CommissionView: React.FC = () => {
     };
   }, []);
 
-  // FETCH WEEK OPTIONS
+  /* =====================================================
+     FILTER STATE
+  ===================================================== */
+
+  const [selectedYear, setSelectedYear] = useState(currentYear);
+
+  const [selectedWeek, setSelectedWeek] =
+    useState<number | null>(null);
+
+  const [draftFromDate, setDraftFromDate] = useState("");
+  const [draftToDate, setDraftToDate] = useState("");
+
+  const [appliedFilters, setAppliedFilters] =
+    useState<AppliedCommissionFilters | null>(null);
+
+  /* =====================================================
+     WEEK OPTIONS
+  ===================================================== */
+
+  const [weekOptions, setWeekOptions] = useState<
+    CommissionWeekOption[]
+  >([]);
+
+  const [weekOptionsLoading, setWeekOptionsLoading] =
+    useState(false);
+
+  const weekRequestIdRef = useRef(0);
+
+  /* =====================================================
+     DATA STATE
+  ===================================================== */
+
+  const [search, setSearch] = useState("");
+
+  const [data, setData] =
+    useState<CommissionResponse | null>(null);
+
+  const [loading, setLoading] = useState(false);
+
+  const [refreshing, setRefreshing] = useState(false);
+
+  const [errorMessage, setErrorMessage] = useState("");
+
+  const requestIdRef = useRef(0);
+
+  /* =====================================================
+     FETCH WEEK OPTIONS
+  ===================================================== */
 
   const fetchWeekOptions = useCallback(async () => {
     if (!canViewCommission) return;
@@ -736,7 +834,9 @@ const CommissionView: React.FC = () => {
     fetchWeekOptions,
   ]);
 
-  // FETCH COMMISSION DATA
+  /* =====================================================
+     FETCH COMMISSION
+  ===================================================== */
 
   const fetchCommission = useCallback(
     async (
@@ -812,16 +912,20 @@ const CommissionView: React.FC = () => {
     [canViewCommission],
   );
 
-  // FILTER STATES
+  /* =====================================================
+     FILTER ACTIONS
+  ===================================================== */
 
   const hasAppliedFilters = appliedFilters !== null;
 
   const hasPendingChanges = Boolean(
     appliedFilters &&
-      (selectedYear !== appliedFilters.year ||
+      (
+        selectedYear !== appliedFilters.year ||
         selectedWeek !== appliedFilters.week ||
         draftFromDate !== appliedFilters.fromDate ||
-        draftToDate !== appliedFilters.toDate),
+        draftToDate !== appliedFilters.toDate
+      ),
   );
 
   const canReset = Boolean(
@@ -850,16 +954,14 @@ const CommissionView: React.FC = () => {
     setWeekOptions([]);
   };
 
-  const handleWeekChange = (value: number | null) => {
+  const handleWeekChange = (
+    value: number | null,
+  ) => {
     setSelectedWeek(value);
   };
 
   const handleFromDateChange = (value: string) => {
-    if (
-      value &&
-      draftToDate &&
-      value > draftToDate
-    ) {
+    if (value && draftToDate && value > draftToDate) {
       toast.error(
         "From date cannot be later than To date.",
       );
@@ -870,11 +972,7 @@ const CommissionView: React.FC = () => {
   };
 
   const handleToDateChange = (value: string) => {
-    if (
-      value &&
-      draftFromDate &&
-      value < draftFromDate
-    ) {
+    if (value && draftFromDate && value < draftFromDate) {
       toast.error(
         "To date cannot be earlier than From date.",
       );
@@ -913,6 +1011,7 @@ const CommissionView: React.FC = () => {
     };
 
     setAppliedFilters(filters);
+
     void fetchCommission(filters);
   };
 
@@ -921,12 +1020,16 @@ const CommissionView: React.FC = () => {
 
     setSelectedYear(currentYear);
     setSelectedWeek(null);
+
     setDraftFromDate("");
     setDraftToDate("");
+
     setAppliedFilters(null);
+
     setSearch("");
     setData(null);
     setErrorMessage("");
+
     setLoading(false);
     setRefreshing(false);
   };
@@ -949,7 +1052,9 @@ const CommissionView: React.FC = () => {
     void fetchCommission(appliedFilters, true);
   };
 
-  // API DATA
+  /* =====================================================
+     API DATA
+  ===================================================== */
 
   const rows = useMemo(
     () => data?.data || [],
@@ -977,7 +1082,9 @@ const CommissionView: React.FC = () => {
     );
   }, [purchaseNotRows, search]);
 
-  // DOWNLOAD EXCEL
+  /* =====================================================
+     EXCEL DOWNLOAD
+  ===================================================== */
 
   const handleDownloadExcel = () => {
     if (!canExportCommission) {
@@ -1006,17 +1113,23 @@ const CommissionView: React.FC = () => {
     let commissionSheetName: string;
 
     if (filters.fromDate || filters.toDate) {
-      filename = `commission-date-range-${filters.year}-${filters.fromDate || "start"}-to-${filters.toDate || "end"}.xlsx`;
+      filename =
+        `commission-date-range-${filters.year}-` +
+        `${filters.fromDate || "start"}-to-` +
+        `${filters.toDate || "end"}.xlsx`;
 
-      commissionSheetName = `Date Range-${filters.year}`;
+      commissionSheetName =
+        `Date Range-${filters.year}`;
     } else if (filters.week !== null) {
       filename = `W${filters.week}-${filters.year}.xlsx`;
 
-      commissionSheetName = `W${filters.week}-${filters.year}`;
+      commissionSheetName =
+        `W${filters.week}-${filters.year}`;
     } else {
       filename = `Year-${filters.year}.xlsx`;
 
-      commissionSheetName = `Year-${filters.year}`;
+      commissionSheetName =
+        `Year-${filters.year}`;
     }
 
     exportToExcel(
@@ -1029,7 +1142,9 @@ const CommissionView: React.FC = () => {
     );
   };
 
-  // DISPLAY PERIOD
+  /* =====================================================
+     DISPLAY PERIOD
+  ===================================================== */
 
   const displayPeriod = useMemo(() => {
     if (!appliedFilters) return "Not Applied";
@@ -1063,57 +1178,66 @@ const CommissionView: React.FC = () => {
     [currentYear],
   );
 
-  // PAGE STATES
+  /* =====================================================
+     PAGE STATES
+  ===================================================== */
 
-  const pageLoading = permissionsLoading || logoLoading;
+  const pageLoading =
+    permissionsLoading || logoLoading;
 
   if (pageLoading) {
-    return <PermissionLoadingState logoUrl={logoUrl} />;
+    return (
+      <PermissionLoadingState logoUrl={logoUrl} />
+    );
   }
 
   if (!canViewCommission) {
     return <AccessDeniedState />;
   }
 
-  // =====================================================
-  // UI
-  // =====================================================
+  /* =====================================================
+     UI
+  ===================================================== */
 
   return (
     <motion.div
-      className="min-h-screen p-4 font-poppins sm:p-6"
+      className="min-h-screen w-full bg-white px-4 py-5 font-poppins sm:px-6 sm:py-6 lg:px-8"
       initial="hidden"
       animate="visible"
       variants={containerVariants}
     >
-      {/* HEADER */}
+      {/* =================================================
+          HEADER
+      ================================================= */}
 
       <motion.div
         variants={itemVariants}
-        className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center"
+        className="mb-7 flex flex-col justify-between gap-5 sm:flex-row sm:items-center"
       >
-        <div>
-          <div className="mb-1 flex items-center gap-2">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#2D6FE8]" />
-            <span className="h-1.5 w-1.5 rounded-full bg-[#FACC15]" />
-            <span className="h-1.5 w-1.5 rounded-full bg-[#4F8FF7]" />
+        <div className="min-w-0">
+          <div className="mb-2 flex items-center gap-2">
+            <span className="h-2 w-2 rounded-full bg-[#2D6FE8]" />
+            <span className="h-2 w-2 rounded-full bg-[#FACC15]" />
+            <span className="h-2 w-2 rounded-full bg-[#4F8FF7]" />
 
-            <span className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#2D6FE8]">
+            <span className="ml-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#2D6FE8]">
               Finance Management
             </span>
           </div>
 
-          <h1 className="text-[20px] font-medium tracking-tight text-[#111827] sm:text-[22px]">
+          <h1 className="text-2xl font-semibold tracking-tight text-[#111827] sm:text-[25px]">
             Commission Data
           </h1>
 
-          <p className="mt-0.5 text-sm text-[#111827]">
-            Filter by week, year or custom date range, then
-            export both reports to an Excel workbook.
+          <p className="mt-1.5 text-sm leading-6 text-[#6B7280]">
+            Filter by week, year or custom date range, then export
+            both reports to an Excel workbook.
           </p>
         </div>
 
-        <div className="flex shrink-0 flex-nowrap items-center gap-2 self-start sm:self-auto">
+        {/* HEADER ACTIONS */}
+
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handleRefresh}
@@ -1122,16 +1246,15 @@ const CommissionView: React.FC = () => {
               refreshing ||
               !hasAppliedFilters
             }
-            className="flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#D6E2F0] bg-white px-3.5 text-xs font-bold text-[#111827] shadow-sm transition hover:border-[#2D6FE8]/35 hover:bg-[#F4F8FD] disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-[#DCE3EC] bg-white px-4 text-sm font-semibold text-[#374151] shadow-sm transition hover:border-[#2D6FE8]/40 hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:opacity-45"
           >
             <FiRefreshCw
-              size={14}
+              size={16}
               className={`text-[#2D6FE8] ${
-                loading || refreshing
-                  ? "animate-spin"
-                  : ""
+                refreshing ? "animate-spin" : ""
               }`}
             />
+
             Refresh
           </button>
 
@@ -1141,147 +1264,84 @@ const CommissionView: React.FC = () => {
               onClick={handleDownloadExcel}
               disabled={
                 loading ||
+                !hasAppliedFilters ||
                 (!filteredRows.length &&
                   !filteredPurchaseNotRows.length)
               }
-              className="flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#2D6FE8] px-3.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#2D6FE8] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <FiDownload size={14} />
+              <FiDownload size={16} />
+
               Export Excel
             </button>
           )}
         </div>
       </motion.div>
 
-      {/* SELECTED PERIOD SUMMARY */}
-
-      {!loading && data?.week_range && appliedFilters && (
-        <motion.div
-          variants={itemVariants}
-          className="mb-6 flex flex-col justify-between gap-3 rounded-2xl border border-[#2D6FE8]/25 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:p-5"
-        >
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#EAF3FF] text-[#2D6FE8]">
-              <FiTrendingUp size={20} />
-            </div>
-
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#2D6FE8]">
-                Selected Period
-              </p>
-
-              <h2 className="mt-0.5 text-base font-bold text-[#111827]">
-                {displayPeriod} • {appliedFilters.year}
-              </h2>
-
-              <p className="mt-0.5 text-xs text-[#6B7280]">
-                {formatDate(data.week_range.start)} –{" "}
-                {formatDate(data.week_range.end)}
-              </p>
-            </div>
-          </div>
-
-          {data.summary && (
-            <div className="flex flex-wrap items-center gap-4 text-xs">
-              <div className="flex flex-col">
-                <span className="text-[10px] uppercase tracking-wide text-[#6B7280]">
-                  Distributors
-                </span>
-
-                <span className="font-bold text-[#111827]">
-                  {formatNumber(
-                    data.summary.total_distributors,
-                  )}
-                </span>
-              </div>
-
-              <div className="flex flex-col">
-                <span className="text-[10px] uppercase tracking-wide text-[#6B7280]">
-                  Gross
-                </span>
-
-                <span className="font-bold tabular-nums text-[#111827]">
-                  ₹{formatNumber(data.summary.total_gross)}
-                </span>
-              </div>
-
-              <div className="flex flex-col">
-                <span className="text-[10px] uppercase tracking-wide text-[#6B7280]">
-                  TDS
-                </span>
-
-                <span className="font-bold tabular-nums text-[#C23B32]">
-                  ₹{formatNumber(data.summary.total_tds)}
-                </span>
-              </div>
-
-              <div className="flex flex-col">
-                <span className="text-[10px] uppercase tracking-wide text-[#6B7280]">
-                  Net
-                </span>
-
-                <span className="font-bold tabular-nums text-[#168653]">
-                  ₹{formatNumber(data.summary.total_net)}
-                </span>
-              </div>
-            </div>
-          )}
-        </motion.div>
-      )}
-
-      {/* FILTER SECTION */}
+      {/* =================================================
+          FILTER PANEL
+      ================================================= */}
 
       <motion.div
         variants={itemVariants}
-        className="flex flex-col overflow-hidden rounded-2xl border border-[#DCE6F2] bg-white shadow-sm"
+        className="mb-6 overflow-visible rounded-[20px] border border-[#DCE3EC] bg-white shadow-[0_2px_12px_rgba(15,23,42,0.035)]"
       >
-        <div className="border-b border-[#DCE6F2] bg-white p-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(180px,1fr)_88px_132px_132px_132px_108px_88px] lg:items-end lg:gap-2">
+        {/* FILTERS */}
+
+        <div className="p-4 sm:p-5">
+          <div
+            className="
+              grid grid-cols-1 gap-4
+              sm:grid-cols-2
+              lg:grid-cols-[minmax(240px,1.7fr)_110px_minmax(145px,0.95fr)_minmax(145px,1fr)_minmax(145px,1fr)_136px_105px]
+              lg:items-end
+              lg:gap-2.5
+              xl:gap-3
+            "
+          >
             {/* SEARCH */}
 
-            <div className="relative w-full min-w-0">
-              <span className="mb-1 block text-[9px] font-bold uppercase tracking-wide text-[#6B7280]">
-                Search
-              </span>
+            <div className="min-w-0">
+              <FieldLabel>Search</FieldLabel>
 
-              <FiSearch
-                size={15}
-                className="absolute left-3 top-[30px] -translate-y-1/2 text-[#6B7280]"
-              />
+              <div className="group relative">
+                <FiSearch
+                  size={17}
+                  className="absolute left-4 top-1/2 -translate-y-1/2 text-[#7B8794] transition group-focus-within:text-[#2D6FE8]"
+                />
 
-              <input
-                type="text"
-                value={search}
-                onChange={(event) =>
-                  setSearch(event.target.value)
-                }
-                placeholder="BA ID, name, email..."
-                className="h-9 w-full rounded-lg border border-[#D6E2F0] bg-[#F8FBFF] pl-9 pr-9 text-[11px] text-[#111827] outline-none transition placeholder:text-[#9CA3AF] focus:border-[#2D6FE8] focus:bg-white focus:ring-2 focus:ring-[#2D6FE8]/15"
-              />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(event) =>
+                    setSearch(event.target.value)
+                  }
+                  placeholder="BA ID, name, email..."
+                  className="h-11 w-full rounded-lg border border-[#D6DFE9] bg-[#F8FAFC] pl-11 pr-10 text-sm text-[#111827] outline-none transition placeholder:text-[#9CA3AF] hover:border-[#C1D0E1] focus:border-[#2D6FE8] focus:bg-white focus:ring-2 focus:ring-[#2D6FE8]/10"
+                />
 
-              {search && (
-                <button
-                  type="button"
-                  onClick={() => setSearch("")}
-                  className="absolute right-2.5 top-[30px] -translate-y-1/2 text-[#6B7280] hover:text-[#111827]"
-                  aria-label="Clear search"
-                >
-                  <FiX size={13} />
-                </button>
-              )}
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch("")}
+                    aria-label="Clear search"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#9CA3AF] transition hover:text-[#C23B32]"
+                  >
+                    <FiX size={15} />
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* YEAR */}
 
-            <div className="w-full min-w-0">
-              <label className="mb-1 block text-[9px] font-bold uppercase tracking-wide text-[#6B7280]">
-                Year
-              </label>
+            <div className="min-w-0">
+              <FieldLabel>Year</FieldLabel>
 
               <div className="relative">
                 <FiCalendar
-                  size={13}
-                  className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#6B7280]"
+                  size={15}
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#7B8794]"
                 />
 
                 <select
@@ -1289,8 +1349,8 @@ const CommissionView: React.FC = () => {
                   onChange={(event) =>
                     handleYearChange(event.target.value)
                   }
-                  className="h-9 w-full appearance-none rounded-lg border border-[#D6E2F0] bg-white pl-7 pr-5 text-[11px] font-bold text-[#111827] outline-none transition hover:border-[#2D6FE8]/40 focus:border-[#2D6FE8] focus:ring-2 focus:ring-[#2D6FE8]/15"
                   aria-label="Select year"
+                  className="h-11 w-full cursor-pointer appearance-none rounded-lg border border-[#D6DFE9] bg-white pl-9 pr-8 text-sm font-semibold text-[#111827] outline-none transition hover:border-[#2D6FE8]/50 focus:border-[#2D6FE8] focus:ring-2 focus:ring-[#2D6FE8]/10"
                 >
                   {yearOptions.map((year) => (
                     <option key={year} value={year}>
@@ -1300,18 +1360,16 @@ const CommissionView: React.FC = () => {
                 </select>
 
                 <FiChevronDown
-                  size={12}
-                  className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[#6B7280]"
+                  size={14}
+                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#7B8794]"
                 />
               </div>
             </div>
 
             {/* WEEK */}
 
-            <div className="w-full min-w-0">
-              <label className="mb-1 block text-[9px] font-bold uppercase tracking-wide text-[#6B7280]">
-                Week
-              </label>
+            <div className="min-w-0">
+              <FieldLabel>Week</FieldLabel>
 
               <WeekDropdown
                 options={weekOptions}
@@ -1324,7 +1382,7 @@ const CommissionView: React.FC = () => {
               />
 
               {weekOptionsLoading && (
-                <p className="mt-1 text-[9px] text-[#6B7280]">
+                <p className="mt-1 text-[10px] text-[#9CA3AF]">
                   Loading weeks...
                 </p>
               )}
@@ -1332,94 +1390,101 @@ const CommissionView: React.FC = () => {
 
             {/* FROM DATE */}
 
-            <div className="w-full min-w-0">
-              <label
-                htmlFor="commission-from-date"
-                className="mb-1 block text-[9px] font-bold uppercase tracking-wide text-[#6B7280]"
-              >
-                From Date
-              </label>
+            <div className="min-w-0">
+              <FieldLabel>From Date</FieldLabel>
 
-              <input
-                id="commission-from-date"
-                type="date"
-                value={draftFromDate}
-                max={draftToDate || undefined}
-                onChange={(event) =>
-                  handleFromDateChange(event.target.value)
-                }
-                className="h-9 w-full rounded-lg border border-[#D6E2F0] bg-white px-2 text-[10px] font-semibold text-[#111827] outline-none transition focus:border-[#2D6FE8] focus:ring-2 focus:ring-[#2D6FE8]/15"
-              />
+              <div className="relative">
+                <input
+                  id="commission-from-date"
+                  type="date"
+                  value={draftFromDate}
+                  max={draftToDate || undefined}
+                  onChange={(event) =>
+                    handleFromDateChange(event.target.value)
+                  }
+                  className="h-11 w-full min-w-0 rounded-lg border border-[#D6DFE9] bg-white px-3 text-sm font-medium text-[#374151] outline-none transition hover:border-[#2D6FE8]/50 focus:border-[#2D6FE8] focus:ring-2 focus:ring-[#2D6FE8]/10"
+                />
+              </div>
             </div>
 
             {/* TO DATE */}
 
-            <div className="w-full min-w-0">
-              <label
-                htmlFor="commission-to-date"
-                className="mb-1 block text-[9px] font-bold uppercase tracking-wide text-[#6B7280]"
-              >
-                To Date
-              </label>
+            <div className="min-w-0">
+              <FieldLabel>To Date</FieldLabel>
 
-              <input
-                id="commission-to-date"
-                type="date"
-                value={draftToDate}
-                min={draftFromDate || undefined}
-                onChange={(event) =>
-                  handleToDateChange(event.target.value)
-                }
-                className="h-9 w-full rounded-lg border border-[#D6E2F0] bg-white px-2 text-[10px] font-semibold text-[#111827] outline-none transition focus:border-[#2D6FE8] focus:ring-2 focus:ring-[#2D6FE8]/15"
-              />
+              <div className="relative">
+                <input
+                  id="commission-to-date"
+                  type="date"
+                  value={draftToDate}
+                  min={draftFromDate || undefined}
+                  onChange={(event) =>
+                    handleToDateChange(event.target.value)
+                  }
+                  className="h-11 w-full min-w-0 rounded-lg border border-[#D6DFE9] bg-white px-3 text-sm font-medium text-[#374151] outline-none transition hover:border-[#2D6FE8]/50 focus:border-[#2D6FE8] focus:ring-2 focus:ring-[#2D6FE8]/10"
+                />
+              </div>
             </div>
 
             {/* APPLY FILTER */}
 
-            <button
-              type="button"
-              onClick={handleApplyFilter}
-              disabled={loading || refreshing}
-              className="flex h-9 w-full min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#2D6FE8] px-2 text-[11px] font-bold text-white shadow-sm transition hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {loading ? (
-                <FiRefreshCw
-                  size={13}
-                  className="animate-spin"
-                />
-              ) : (
-                <FiCheck size={13} />
-              )}
+            <div className="min-w-0">
+              <FieldLabel>
+                <span className="invisible">Apply</span>
+              </FieldLabel>
 
-              Apply Filter
-            </button>
+              <button
+                type="button"
+                onClick={handleApplyFilter}
+                disabled={loading || refreshing}
+                className="flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#2D6FE8] px-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1E40AF] hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {loading ? (
+                  <FiRefreshCw
+                    size={15}
+                    className="animate-spin"
+                  />
+                ) : (
+                  <FiCheck size={16} />
+                )}
+
+                Apply Filter
+              </button>
+            </div>
 
             {/* RESET */}
 
-            <button
-              type="button"
-              onClick={handleReset}
-              disabled={!canReset}
-              className="flex h-9 w-full min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#D6E2F0] bg-white px-2 text-[11px] font-bold text-[#374151] shadow-sm transition hover:border-[#C23B32]/30 hover:bg-[#FEF2F2] hover:text-[#C23B32] disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <FiX size={13} />
-              Reset
-            </button>
+            <div className="min-w-0">
+              <FieldLabel>
+                <span className="invisible">Reset</span>
+              </FieldLabel>
+
+              <button
+                type="button"
+                onClick={handleReset}
+                disabled={!canReset}
+                className="flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-[#E1E6ED] bg-white px-3 text-sm font-semibold text-[#6B7280] transition hover:border-[#F0B7B3] hover:bg-[#FEF5F5] hover:text-[#C23B32] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <FiX size={16} />
+                Reset
+              </button>
+            </div>
           </div>
 
-          {hasAppliedFilters && hasPendingChanges && (
-            <p className="mt-3 text-[10px] font-medium text-[#B7791F]">
-              You have changed filters. Click Apply Filter to
-              update commission data.
-            </p>
-          )}
+          {/* FILTER DESCRIPTION */}
 
-          {!hasAppliedFilters && (
-            <p className="mt-3 text-[10px] text-[#6B7280]">
-              Select your filters and click Apply Filter to
-              load commission data.
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-[#858E9A]">
+              Select your filters and click Apply Filter to load commission data.
             </p>
-          )}
+
+            {hasPendingChanges && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF7E6] px-3 py-1 text-[10px] font-semibold text-[#B7791F]">
+                <FiClock size={12} />
+                Unapplied filter changes
+              </span>
+            )}
+          </div>
         </div>
 
         {/* APPLIED DATE RANGE */}
@@ -1427,42 +1492,157 @@ const CommissionView: React.FC = () => {
         {appliedFilters &&
           (appliedFilters.fromDate ||
             appliedFilters.toDate) && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[#DCE6F2] bg-[#F8FBFF] px-4 py-2.5">
-              <span className="text-[9px] font-bold uppercase tracking-wide text-[#6B7280]">
-                Applied date range
+            <div className="flex flex-wrap items-center gap-3 border-t border-[#E8EDF3] bg-[#FAFCFF] px-4 py-3 sm:px-5">
+              <span className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
+                Applied Date Range
               </span>
 
-              <span className="inline-flex items-center gap-1.5 text-[10px]">
-                <span className="font-bold text-[#6B7280]">
-                  From Date:
-                </span>
-
-                <span className="rounded-md border border-[#2D6FE8]/20 bg-[#EAF3FF] px-2 py-1 font-bold text-[#2D6FE8]">
-                  {appliedFilters.fromDate
-                    ? formatDate(appliedFilters.fromDate)
-                    : "Not set"}
-                </span>
+              <span className="rounded-lg border border-[#DCE6F2] bg-[#EAF3FF] px-3 py-1.5 text-[11px] font-semibold text-[#2D6FE8]">
+                From:{" "}
+                {appliedFilters.fromDate
+                  ? formatDate(appliedFilters.fromDate)
+                  : "Not set"}
               </span>
 
-              <span className="inline-flex items-center gap-1.5 text-[10px]">
-                <span className="font-bold text-[#6B7280]">
-                  To Date:
-                </span>
-
-                <span className="rounded-md border border-[#2D6FE8]/20 bg-[#EAF3FF] px-2 py-1 font-bold text-[#2D6FE8]">
-                  {appliedFilters.toDate
-                    ? formatDate(appliedFilters.toDate)
-                    : "Not set"}
-                </span>
+              <span className="rounded-lg border border-[#DCE6F2] bg-[#EAF3FF] px-3 py-1.5 text-[11px] font-semibold text-[#2D6FE8]">
+                To:{" "}
+                {appliedFilters.toDate
+                  ? formatDate(appliedFilters.toDate)
+                  : "Not set"}
               </span>
             </div>
           )}
+      </motion.div>
 
-        {/* COMMISSION TABLE */}
+      {/* =================================================
+          SELECTED PERIOD SUMMARY
+      ================================================= */}
 
-        <div className="relative overflow-x-auto">
+      {!loading &&
+        data?.week_range &&
+        appliedFilters && (
+          <motion.div
+            variants={itemVariants}
+            className="mb-5 flex flex-col justify-between gap-4 rounded-2xl border border-[#DCE6F2] bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:p-5"
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#EAF3FF] text-[#2D6FE8]">
+                <FiTrendingUp size={20} />
+              </div>
+
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.13em] text-[#2D6FE8]">
+                  Selected Period
+                </p>
+
+                <h2 className="mt-1 text-base font-bold text-[#111827]">
+                  {displayPeriod} • {appliedFilters.year}
+                </h2>
+
+                <p className="mt-1 text-xs text-[#858E9A]">
+                  {formatDate(data.week_range.start)} –{" "}
+                  {formatDate(data.week_range.end)}
+                </p>
+              </div>
+            </div>
+
+            {data.summary && (
+              <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
+                <div>
+                  <p className="text-[10px] font-medium uppercase tracking-wide text-[#8B95A3]">
+                    Distributors
+                  </p>
+
+                  <p className="mt-1 text-sm font-bold text-[#111827]">
+                    {formatNumber(
+                      data.summary.total_distributors,
+                    )}
+                  </p>
+                </div>
+
+                <div>
+                  <p className="text-[10px] font-medium uppercase tracking-wide text-[#8B95A3]">
+                    Gross
+                  </p>
+
+                  <p className="mt-1 text-sm font-bold text-[#111827]">
+                    ₹{formatNumber(data.summary.total_gross)}
+                  </p>
+                </div>
+
+                <div>
+                  <p className="text-[10px] font-medium uppercase tracking-wide text-[#8B95A3]">
+                    TDS
+                  </p>
+
+                  <p className="mt-1 text-sm font-bold text-[#C23B32]">
+                    ₹{formatNumber(data.summary.total_tds)}
+                  </p>
+                </div>
+
+                <div>
+                  <p className="text-[10px] font-medium uppercase tracking-wide text-[#8B95A3]">
+                    Net
+                  </p>
+
+                  <p className="mt-1 text-sm font-bold text-[#15803D]">
+                    ₹{formatNumber(data.summary.total_net)}
+                  </p>
+                </div>
+              </div>
+            )}
+          </motion.div>
+        )}
+
+      {/* =================================================
+          COMMISSION TABLE PANEL
+      ================================================= */}
+
+      <motion.div
+        variants={itemVariants}
+        className="overflow-hidden rounded-[20px] border border-[#DCE3EC] bg-white shadow-[0_2px_12px_rgba(15,23,42,0.035)]"
+      >
+        {/* TABLE HEADER */}
+
+        <div className="flex flex-col justify-between gap-3 border-b border-[#E7EDF4] px-4 py-4 sm:flex-row sm:items-center sm:px-5">
+          <div>
+            <div className="flex items-center gap-2">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EAF3FF] text-[#2D6FE8]">
+                <FiFileText size={17} />
+              </div>
+
+              <div>
+                <h2 className="text-sm font-bold text-[#111827]">
+                  Commission Records
+                </h2>
+
+                <p className="mt-0.5 text-[11px] text-[#8B95A3]">
+                  Distributor commission and payment information
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {hasAppliedFilters && !loading && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-lg border border-[#DCE6F2] bg-[#F8FAFC] px-3 py-1.5 text-[10px] font-semibold text-[#6B7280]">
+                Period: {displayPeriod}
+              </span>
+
+              <span className="rounded-lg bg-[#EAF3FF] px-3 py-1.5 text-[10px] font-bold text-[#2D6FE8]">
+                {filteredRows.length.toLocaleString("en-IN")} Records
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* TABLE BODY */}
+
+        <div className="relative min-h-[300px]">
+          {/* LOADING */}
+
           {loading ? (
-            <div className="flex min-h-[300px] flex-col items-center justify-center">
+            <div className="flex min-h-[360px] flex-col items-center justify-center px-5">
               <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EAF3FF] text-[#2D6FE8]">
                 <FiRefreshCw
                   size={24}
@@ -1473,33 +1653,47 @@ const CommissionView: React.FC = () => {
               <p className="mt-4 text-sm font-bold text-[#111827]">
                 Loading commission data...
               </p>
+
+              <p className="mt-1 text-xs text-[#9CA3AF]">
+                Please wait while we fetch your records.
+              </p>
             </div>
           ) : !hasAppliedFilters ? (
-            <div className="flex min-h-[300px] flex-col items-center justify-center px-5 text-center">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EAF3FF] text-[#2D6FE8]">
-                <FiLayers size={24} />
+            /* INITIAL STATE */
+
+            <div className="flex min-h-[360px] flex-col items-center justify-center px-5 py-12 text-center">
+              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#EAF3FF] text-[#2D6FE8]">
+                <FiLayers size={27} />
               </div>
 
-              <p className="mt-4 text-sm font-bold text-[#111827]">
-                Commission data not loaded
+              <h3 className="mt-5 text-base font-bold text-[#111827]">
+                Commission Data
+              </h3>
+
+              <p className="mt-1.5 max-w-md text-xs leading-6 text-[#8B95A3]">
+                Select a year, week or custom date range from
+                the filters above and click Apply Filter to
+                view commission records.
               </p>
 
-              <p className="mt-1 max-w-md text-xs leading-5 text-[#6B7280]">
-                Select Year, Week or Date Range above and click
-                Apply Filter to view commission records.
-              </p>
+              <div className="mt-4 flex items-center gap-2 rounded-lg bg-[#F8FAFC] px-3 py-2 text-[10px] font-medium text-[#8B95A3]">
+                <FiFilter size={13} />
+                Your commission report will appear here.
+              </div>
             </div>
           ) : errorMessage && !data ? (
-            <div className="flex min-h-[280px] flex-col items-center justify-center px-5 text-center">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FCEEEE] text-[#C23B32]">
+            /* ERROR STATE */
+
+            <div className="flex min-h-[320px] flex-col items-center justify-center px-5 py-10 text-center">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FEE2E2] text-[#C23B32]">
                 <FiAlertCircle size={25} />
               </div>
 
-              <h2 className="mt-4 text-sm font-bold text-[#111827]">
+              <h3 className="mt-4 text-base font-bold text-[#111827]">
                 Unable to load commission data
-              </h2>
+              </h3>
 
-              <p className="mt-1 max-w-lg text-xs text-[#6B7280]">
+              <p className="mt-1.5 max-w-lg text-xs leading-6 text-[#6B7280]">
                 {errorMessage}
               </p>
 
@@ -1507,10 +1701,10 @@ const CommissionView: React.FC = () => {
                 type="button"
                 onClick={handleRefresh}
                 disabled={refreshing}
-                className="mt-4 flex h-9 items-center gap-2 rounded-lg bg-[#2D6FE8] px-4 text-xs font-bold text-white transition hover:bg-[#1E40AF] disabled:opacity-50"
+                className="mt-5 inline-flex h-10 items-center gap-2 rounded-lg bg-[#2D6FE8] px-4 text-xs font-semibold text-white transition hover:bg-[#1E40AF] disabled:opacity-50"
               >
                 <FiRefreshCw
-                  size={13}
+                  size={14}
                   className={
                     refreshing ? "animate-spin" : ""
                   }
@@ -1519,202 +1713,210 @@ const CommissionView: React.FC = () => {
               </button>
             </div>
           ) : filteredRows.length > 0 ? (
-            <table className="min-w-full whitespace-nowrap text-left text-xs">
-              <thead className="bg-[#4F8FF7] text-[11px] tracking-wide text-white">
-                <tr>
-                  <th className="w-12 px-3 py-4 text-center font-semibold">
-                    S.No
-                  </th>
+            /* COMMISSION TABLE */
 
-                  <th className="px-3 py-4 font-semibold">
-                    BA ID
-                  </th>
-
-                  <th className="px-3 py-4 font-semibold">
-                    Distributor
-                  </th>
-
-                  <th className="px-3 py-4 font-semibold">
-                    Email
-                  </th>
-
-                  <th className="px-3 py-4 text-center font-semibold">
-                    Period
-                  </th>
-
-                  <th className="px-3 py-4 text-right font-semibold">
-                    Gross (₹)
-                  </th>
-
-                  <th className="px-3 py-4 text-right font-semibold">
-                    TDS Rate
-                  </th>
-
-                  <th className="px-3 py-4 text-right font-semibold">
-                    TDS (₹)
-                  </th>
-
-                  <th className="px-3 py-4 text-right font-semibold">
-                    Net (₹)
-                  </th>
-
-                  {/* GSTIN COLUMN */}
-
-                  <th className="px-3 py-4 font-semibold">
-                    GSTIN
-                  </th>
-
-                  {/* PAN COLUMN */}
-
-                  <th className="px-3 py-4 font-semibold">
-                    PAN Number
-                  </th>
-
-                  <th className="px-3 py-4 text-center font-semibold">
-                    PAN Verified
-                  </th>
-
-                  <th className="px-3 py-4 font-semibold">
-                    Bank Holder
-                  </th>
-
-                  <th className="px-3 py-4 font-semibold">
-                    Account
-                  </th>
-
-                  <th className="px-3 py-4 font-semibold">
-                    IFSC
-                  </th>
-                </tr>
-              </thead>
-
-              <tbody className="divide-y divide-[#E9EFF7]">
-                {filteredRows.map((row, index) => (
-                  <tr
-                    key={`${row.ba_id}-${row.week ?? getRowPeriodLabel(row)}-${index}`}
-                    className="transition hover:bg-[#F8FBFF]"
-                  >
-                    <td className="px-3 py-4 text-center font-bold text-[#6B7280]">
-                      {index + 1}
-                    </td>
-
-                    <td className="px-3 py-4">
-                      <span className="inline-flex rounded bg-[#EAF3FF] px-2 py-1 text-[11px] font-bold text-[#2D6FE8]">
-                        {row.ba_id || "—"}
-                      </span>
-                    </td>
-
-                    <td className="px-3 py-4 font-medium text-[#111827]">
-                      {row.distributor_name || "—"}
-                    </td>
-
-                    <td className="px-3 py-4 text-[#6B7280]">
-                      {row.email || "—"}
-                    </td>
-
-                    <td className="px-3 py-4 text-center">
-                      <span className="inline-flex max-w-[180px] items-center justify-center rounded-full bg-[#F4F8FD] px-2.5 py-1 text-[10px] font-bold text-[#2D6FE8]">
-                        {getRowPeriodLabel(row)}
-                      </span>
-                    </td>
-
-                    <td className="px-3 py-4 text-right font-medium tabular-nums text-[#111827]">
-                      {formatNumber(row.gross_commission)}
-                    </td>
-
-                    <td className="px-3 py-4 text-right tabular-nums text-[#111827]">
-                      {row.tds_rate_percent != null
-                        ? `${row.tds_rate_percent}%`
-                        : "—"}
-                    </td>
-
-                    <td className="px-3 py-4 text-right font-medium tabular-nums text-[#C23B32]">
-                      {formatNumber(row.tds_amount)}
-                    </td>
-
-                    <td className="px-3 py-4 text-right font-bold tabular-nums text-[#168653]">
-                      {formatNumber(row.net_commission)}
-                    </td>
-
-                    {/* GSTIN VALUE */}
-
-                    <td className="px-3 py-4 font-mono text-[11px] font-medium text-[#111827]">
-                      {row.gst_in || (
-                        <span className="text-[#9CA3AF]">
-                          —
-                        </span>
-                      )}
-                    </td>
-
-                    {/* PAN NUMBER VALUE */}
-
-                    <td className="px-3 py-4 font-mono text-[11px] font-medium text-[#111827]">
-                      {row.pan_number || (
-                        <span className="text-[#9CA3AF]">
-                          —
-                        </span>
-                      )}
-                    </td>
-
-                    {/* PAN VERIFIED VALUE */}
-
-                    <td className="px-3 py-4 text-center">
-                      {row.pan_verified === true ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#DCFCE7] px-2 py-0.5 text-[10px] font-bold text-[#15803D]">
-                          <FiCheck size={10} />
-                          Yes
-                        </span>
-                      ) : row.pan_verified === false ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#FEE2E2] px-2 py-0.5 text-[10px] font-bold text-[#C23B32]">
-                          No
-                        </span>
-                      ) : (
-                        <span className="text-[#9CA3AF]">
-                          —
-                        </span>
-                      )}
-                    </td>
-
-                    <td className="px-3 py-4 text-[#111827]">
-                      {row.bank_holder_name || "—"}
-                    </td>
-
-                    <td className="px-3 py-4 font-mono text-[#111827]">
-                      {row.bank_account_number || "—"}
-                    </td>
-
-                    <td className="px-3 py-4 font-mono text-[#6B7280]">
-                      {row.bank_ifsc || "—"}
-                    </td>
+            <div className="custom-scrollbar w-full overflow-x-auto">
+              <table className="min-w-[1450px] w-full border-collapse text-left">
+                <thead className="bg-[#F5F8FC]">
+                  <tr>
+                    {[
+                      "S.No",
+                      "BA ID",
+                      "Distributor",
+                      "Email",
+                      "Period",
+                      "Gross (₹)",
+                      "TDS Rate",
+                      "TDS (₹)",
+                      "Net (₹)",
+                      "GSTIN",
+                      "PAN Number",
+                      "PAN Verified",
+                      "Bank Holder",
+                      "Account",
+                      "IFSC",
+                    ].map((heading, index) => (
+                      <th
+                        key={heading}
+                        className={`whitespace-nowrap border-b border-[#E4EAF1] px-3.5 py-4 text-[10px] font-bold uppercase tracking-wide text-[#687589] ${
+                          index === 0 || index === 11
+                            ? "text-center"
+                            : ""
+                        } ${
+                          index === 5 ||
+                          index === 6 ||
+                          index === 7 ||
+                          index === 8
+                            ? "text-right"
+                            : ""
+                        }`}
+                      >
+                        {heading}
+                      </th>
+                    ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+
+                <tbody className="divide-y divide-[#EDF1F5]">
+                  {filteredRows.map((row, index) => (
+                    <tr
+                      key={`${row.ba_id}-${row.week ?? getRowPeriodLabel(row)}-${index}`}
+                      className="transition-colors hover:bg-[#F8FBFF]"
+                    >
+                      {/* SERIAL */}
+
+                      <td className="px-3.5 py-4 text-center text-xs font-semibold text-[#9CA3AF]">
+                        {index + 1}
+                      </td>
+
+                      {/* BA ID */}
+
+                      <td className="px-3.5 py-4">
+                        <span className="inline-flex rounded-md bg-[#EAF3FF] px-2.5 py-1.5 text-[10px] font-bold text-[#2D6FE8]">
+                          {row.ba_id || "—"}
+                        </span>
+                      </td>
+
+                      {/* DISTRIBUTOR */}
+
+                      <td className="px-3.5 py-4">
+                        <span className="text-xs font-semibold text-[#111827]">
+                          {row.distributor_name || "—"}
+                        </span>
+                      </td>
+
+                      {/* EMAIL */}
+
+                      <td className="px-3.5 py-4 text-xs text-[#6B7280]">
+                        {row.email || "—"}
+                      </td>
+
+                      {/* PERIOD */}
+
+                      <td className="px-3.5 py-4 text-center">
+                        <span className="inline-flex rounded-full bg-[#F0F5FC] px-2.5 py-1 text-[10px] font-bold text-[#2D6FE8]">
+                          {getRowPeriodLabel(row)}
+                        </span>
+                      </td>
+
+                      {/* GROSS */}
+
+                      <td className="px-3.5 py-4 text-right text-xs font-semibold tabular-nums text-[#111827]">
+                        {formatNumber(row.gross_commission)}
+                      </td>
+
+                      {/* TDS RATE */}
+
+                      <td className="px-3.5 py-4 text-right text-xs text-[#374151]">
+                        {row.tds_rate_percent != null
+                          ? `${row.tds_rate_percent}%`
+                          : "—"}
+                      </td>
+
+                      {/* TDS */}
+
+                      <td className="px-3.5 py-4 text-right text-xs font-semibold tabular-nums text-[#C23B32]">
+                        {formatNumber(row.tds_amount)}
+                      </td>
+
+                      {/* NET */}
+
+                      <td className="px-3.5 py-4 text-right text-xs font-bold tabular-nums text-[#15803D]">
+                        {formatNumber(row.net_commission)}
+                      </td>
+
+                      {/* GSTIN */}
+
+                      <td className="px-3.5 py-4 font-mono text-[11px] text-[#374151]">
+                        {row.gst_in || "—"}
+                      </td>
+
+                      {/* PAN */}
+
+                      <td className="px-3.5 py-4 font-mono text-[11px] text-[#374151]">
+                        {row.pan_number || "—"}
+                      </td>
+
+                      {/* PAN VERIFIED */}
+
+                      <td className="px-3.5 py-4 text-center">
+                        {row.pan_verified === true ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#DCFCE7] px-2.5 py-1 text-[10px] font-bold text-[#15803D]">
+                            <FiCheck size={11} />
+                            Yes
+                          </span>
+                        ) : row.pan_verified === false ? (
+                          <span className="inline-flex rounded-full bg-[#FEE2E2] px-2.5 py-1 text-[10px] font-bold text-[#C23B32]">
+                            No
+                          </span>
+                        ) : (
+                          <span className="text-xs text-[#9CA3AF]">
+                            —
+                          </span>
+                        )}
+                      </td>
+
+                      {/* BANK HOLDER */}
+
+                      <td className="px-3.5 py-4 text-xs text-[#374151]">
+                        {row.bank_holder_name || "—"}
+                      </td>
+
+                      {/* ACCOUNT */}
+
+                      <td className="px-3.5 py-4 font-mono text-[11px] text-[#374151]">
+                        {row.bank_account_number || "—"}
+                      </td>
+
+                      {/* IFSC */}
+
+                      <td className="px-3.5 py-4 font-mono text-[11px] font-semibold text-[#6B7280]">
+                        {row.bank_ifsc || "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           ) : (
-            <div className="flex min-h-[260px] flex-col items-center justify-center px-5 text-center">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F4F8FD] text-[#6B7280]">
+            /* EMPTY SEARCH RESULTS */
+
+            <div className="flex min-h-[320px] flex-col items-center justify-center px-5 py-10 text-center">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F3F6FA] text-[#8B95A3]">
                 <FiSearch size={24} />
               </div>
 
-              <p className="mt-4 text-sm font-bold text-[#111827]">
+              <h3 className="mt-4 text-sm font-bold text-[#111827]">
                 No commission records found
+              </h3>
+
+              <p className="mt-1.5 max-w-sm text-xs leading-6 text-[#9CA3AF]">
+                No records match your search or selected filters.
+                Try another week, year or date range.
               </p>
 
-              <p className="mt-1 text-xs text-[#6B7280]">
-                Try another week, year, date range, or search
-                term.
-              </p>
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch("")}
+                  className="mt-4 rounded-lg border border-[#DCE6F2] px-4 py-2 text-xs font-semibold text-[#2D6FE8] transition hover:bg-[#EAF3FF]"
+                >
+                  Clear Search
+                </button>
+              )}
             </div>
           )}
         </div>
 
-        {/* FOOTER */}
+        {/* =================================================
+            FOOTER
+        ================================================= */}
 
         {!loading &&
           !errorMessage &&
           hasAppliedFilters && (
-            <div className="flex flex-col items-center justify-between gap-4 border-t border-[#DCE6F2] bg-white px-5 py-4 sm:flex-row">
-              <p className="text-xs text-[#6B7280]">
+            <div className="flex flex-col justify-between gap-2 border-t border-[#E7EDF4] bg-white px-4 py-4 sm:flex-row sm:items-center sm:px-5">
+              <p className="text-xs text-[#8B95A3]">
                 Showing{" "}
                 <span className="font-bold text-[#111827]">
                   {filteredRows.length ? 1 : 0}
@@ -1730,10 +1932,11 @@ const CommissionView: React.FC = () => {
                 entries
               </p>
 
-              <span className="text-xs text-[#6B7280]">
-                {filteredRows.length.toLocaleString("en-IN")}{" "}
-                matching record
-                {filteredRows.length === 1 ? "" : "s"}
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#6B7280]">
+                <FiFileText size={13} className="text-[#2D6FE8]" />
+
+                {filteredRows.length.toLocaleString("en-IN")} matching
+                record{filteredRows.length === 1 ? "" : "s"}
               </span>
             </div>
           )}

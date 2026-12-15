@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, {
@@ -273,7 +272,6 @@ const MobileDeliveryCard = ({
   return (
     <div className="overflow-hidden rounded-xl border border-[#DCE6F2] bg-white shadow-sm">
       <div className="p-4">
-
         {/* ORDER INFORMATION */}
 
         <div className="flex items-start justify-between gap-3">
@@ -373,8 +371,6 @@ const MobileDeliveryCard = ({
           </p>
 
           <div className="space-y-2">
-
-
             <div className="flex justify-between gap-2">
               <span className="text-[10px] text-gray-400">
                 Delivered
@@ -935,12 +931,6 @@ const DeliveryReport = () => {
 
       /* ================= STEP 5: CSV HEADERS ================= */
 
-      setExportProgress(
-        `Preparing ${numberFormat(allRecords.length)} records...`
-      );
-
-      setExportPercent(93);
-
       const headers = [
         "Invoice Number",
         "Order Reference",
@@ -953,6 +943,7 @@ const DeliveryReport = () => {
         "Recipient Name",
         "Recipient Phone",
         "Recipient Email",
+        "Pincode",
         "Placed At",
         "Dispatched At",
         "Shipped At",
@@ -962,11 +953,19 @@ const DeliveryReport = () => {
       /* ================= STEP 6: CSV ROWS ================= */
 
       const rows = allRecords.map((item) =>
-        headers.map((header) =>
-          escapeCsv(
-            item[header as keyof DeliveryReportItem]
-          )
-        )
+        headers.map((header) => {
+          // Excel header "Pincode" gets its value from API field "postcode".
+          const value =
+            header === "Pincode"
+              ? (
+                  item as DeliveryReportItem & {
+                    postcode?: string | number | null;
+                  }
+                ).postcode
+              : item[header as keyof DeliveryReportItem];
+
+          return escapeCsv(value);
+        })
       );
 
       /* ================= STEP 7: CREATE CSV ================= */
@@ -1182,7 +1181,6 @@ const DeliveryReport = () => {
       {/* ================= SUMMARY CARDS ================= */}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-
         {/* TOTAL ORDERS */}
 
         <CompactSummaryCard
@@ -1215,7 +1213,6 @@ const DeliveryReport = () => {
           color="#C2410C"
           bg="#FFEDD5"
         />
-
       </div>
 
       {/* ================= FILTERS ================= */}
@@ -1230,7 +1227,6 @@ const DeliveryReport = () => {
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(280px,1.6fr)_1fr_1fr_auto]">
-
           {/* SEARCH */}
 
           <div className="relative">
@@ -1318,7 +1314,6 @@ const DeliveryReport = () => {
       {/* ================= TABLE ================= */}
 
       <div className="overflow-hidden rounded-xl border border-[#DCE6F2] bg-white shadow-sm">
-
         {/* TABLE HEADER */}
 
         <div className="flex flex-col justify-between gap-2 border-b border-[#DCE6F2] p-4 sm:flex-row sm:items-center">
@@ -1347,7 +1342,6 @@ const DeliveryReport = () => {
             </p>
           </div>
         ) : reports.length === 0 ? (
-
           /* EMPTY STATE */
 
           <div className="flex min-h-[280px] flex-col items-center justify-center px-4 text-center">
@@ -1469,7 +1463,6 @@ const DeliveryReport = () => {
 
                       <td className="px-4 py-4 align-top">
                         <div className="space-y-1.5">
-
                           <p className="text-[10px] text-gray-500">
                             Delivered:{" "}
                             <span className="font-semibold text-gray-700">
@@ -1632,10 +1625,11 @@ const DeliveryReport = () => {
                 }
               >
                 <div
-                  className={`h-full rounded-full bg-[#2D6FE8] transition-all duration-500 ease-out ${exportTotal === null
+                  className={`h-full rounded-full bg-[#2D6FE8] transition-all duration-500 ease-out ${
+                    exportTotal === null
                       ? "w-[35%] animate-pulse"
                       : ""
-                    }`}
+                  }`}
                   style={{
                     width:
                       exportTotal !== null
@@ -1664,8 +1658,8 @@ const DeliveryReport = () => {
                   </p>
 
                   <p className="mt-1 text-lg font-bold tabular-nums text-[#2D6FE8]">
-                    {totalItems !== null
-                      ? numberFormat(totalItems)
+                    {exportTotal !== null
+                      ? numberFormat(exportTotal)
                       : "Calculating..."}
                   </p>
                 </div>
