@@ -206,11 +206,14 @@ const getPresetRange = (
    API RESPONSE NORMALISERS
    ===================================================== */
 
-const normalizeStats = (body: any): OrderStats | null => {
+type DashboardStats = OrderStats & { total_orders: number };
+
+const normalizeStats = (body: any): DashboardStats | null => {
   const s = body?.stats ?? (body && "total_items" in body ? body : null);
   if (!s) return null;
   return {
     total_items: toNum(s.total_items),
+    total_orders: toNum(s.total_orders),
     confirmed: toNum(s.confirmed),
     delivered: toNum(s.delivered),
     net_collections: toNum(s.net_collections),
@@ -1936,6 +1939,9 @@ const normalizeItemStatus = (item: OrderItem) =>
     .toLowerCase()
     .replace(/\s+/g, "_");
 
+const canBeDispatched = (item: OrderItem) =>
+  ["confirmed", "undelivered"].includes(normalizeItemStatus(item));
+
 // =====================================================
 // DISPATCH CHOICE POPUP
 // =====================================================
@@ -2063,8 +2069,12 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
   if (!isOpen || !order) return null;
 
   const itemsToDispatch = (isFullOrder ? order.items || [] : selectedItems).filter(
-    (item) => normalizeItemStatus(item) === "confirmed",
+    canBeDispatched,
   );
+  const isRedispatch = itemsToDispatch.some(
+    (item) => normalizeItemStatus(item) === "undelivered",
+  );
+  const oldTracking = itemsToDispatch[0]?.courier_tracking_id;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -2081,10 +2091,15 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
       setError("Please enter a tracking number.");
       return;
     }
+    if (isRedispatch && trackingNumber.trim() === oldTracking) {
+      setError("Please enter a new tracking number.");
+      return;
+    }
 
     setLoading(true);
     setError(null);
     try {
+
       const dispatchData: any = {
         order_reference: order.id,
         courier_tracking_id: trackingNumber.trim(),
@@ -2092,6 +2107,24 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
         delivery_notes: notes || undefined,
         courier_delivery_date: expectedDelivery || undefined,
       };
+      if (isRedispatch) {
+        const item = itemsToDispatch[0];
+        const res = await orderApi.updateCourierDetails({
+          order_reference: order.id,
+          order_line_id: Number(item.lineId ?? item.id),
+          new_tracking_id: trackingNumber.trim(),
+          courier_company: finalCourierName,
+          delivery_notes: notes.trim() || undefined,
+        });
+        // ye API kabhi "success" field nahi bhejti, isliye sirf false check
+        if (res.data?.success === false) {
+          throw new Error(res.data.message || "Failed to update tracking");
+        }
+        toast.success(res.data?.message || "New tracking number saved");
+        onDispatch({ orderId: order.id, trackingNumber: trackingNumber.trim() });
+        onClose();
+        return;
+      }
       if (isFullOrder) {
         dispatchData.dispatch_all = true;
       } else {
@@ -2134,7 +2167,11 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
       title={
         <>
           <FiTruck className="text-[#2D6FE8]" />
-          {isFullOrder ? "Dispatch Entire Order" : `Dispatch ${itemsToDispatch.length} Items`}
+          {isRedispatch
+            ? "Re-dispatch Item"
+            : isFullOrder
+              ? "Dispatch Entire Order"
+              : `Dispatch ${itemsToDispatch.length} Items`}
         </>
       }
       subtitle={`${order.id} • ${order.customer}`}
@@ -2142,7 +2179,11 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
       <div className="max-h-[calc(95vh-180px)] overflow-y-auto">
         <form onSubmit={handleSubmit} className="space-y-5 p-5 sm:p-6">
           {error && <ErrorBanner message={error} />}
-
+          {isRedispatch && (
+            <p className="rounded-xl bg-[#FFF7D6] p-3 text-xs text-[#A16207]">
+              Old tracking number: <b>{oldTracking || "N/A"}</b>
+            </p>
+          )}
           <div className="space-y-4">
             <div className="flex items-center gap-3">
               <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EAF3FF] text-[#2D6FE8]">
@@ -2245,12 +2286,124 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
               {loading ? <FiLoader size={17} className="animate-spin" /> : <FiTruck size={17} />}
               {loading
                 ? "Processing..."
-                : isFullOrder
-                  ? `Dispatch Entire Order (${itemsToDispatch.length} items)`
-                  : `Dispatch ${itemsToDispatch.length} Items`}
+                : isRedispatch
+                  ? "Update Tracking"
+                  : isFullOrder
+                    ? `Dispatch Entire Order (${itemsToDispatch.length} items)`
+                    : `Dispatch ${itemsToDispatch.length} Items`}
             </button>
           </div>
         </form>
+      </div>
+    </ModalShell>
+  );
+};
+
+// =====================================================
+// UNDELIVERED CONFIRM POPUP
+// =====================================================
+
+interface UndeliveredPopupProps {
+  order: Order | null;
+  item: OrderItem | null;
+  onClose: () => void;
+  /** Returns an error message, or null on success */
+  onConfirm: (order: Order, item: OrderItem) => Promise<string | null>;
+}
+
+const UndeliveredPopup: React.FC<UndeliveredPopupProps> = ({
+  order,
+  item,
+  onClose,
+  onConfirm,
+}) => {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setError(null);
+  }, [order?.id, item?.id]);
+
+  if (!order || !item) return null;
+
+  const handleClose = () => {
+    if (!loading) onClose();
+  };
+
+  const handleSubmit = async () => {
+    if (loading) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const message = await onConfirm(order, item);
+      if (message) setError(message);
+      else onClose();
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <ModalShell
+      onClose={handleClose}
+      maxWidth="max-w-lg"
+      eyebrow="Delivery"
+      title={
+        <>
+          <FiRotateCcw className="text-[#C23B32]" />
+          Mark as Undelivered
+        </>
+      }
+      subtitle={`${order.id} • ${order.customer}`}
+    >
+      <div className="max-h-[calc(95vh-180px)] space-y-5 overflow-y-auto p-5 sm:p-6">
+        {error && <ErrorBanner message={error} />}
+
+        <p className="text-sm text-[#111827]">
+          Are you sure you want to mark this item as <strong>undelivered</strong>?
+        </p>
+
+        <div className="flex items-center gap-3 rounded-xl border border-[#2D6FE8]/15 bg-[#F4F8FD] p-3">
+          {item.image ? (
+            <img
+              src={item.image}
+              alt={item.productName}
+              className="h-10 w-10 flex-shrink-0 rounded-lg border border-[#2D6FE8]/10 object-cover"
+            />
+          ) : (
+            <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-[#EAF3FF] text-[#2D6FE8]">
+              <FiPackage size={14} />
+            </div>
+          )}
+          <div className="min-w-0">
+            <span className="block break-words text-sm font-semibold text-[#111827]">
+              {item.productName}
+            </span>
+            <span className="block text-xs text-[#6B7280]">
+              Qty: {item.quantity} • SKU: {item.sku}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-3 border-t border-[#2D6FE8]/10 pt-5 sm:flex-row">
+          <button
+            type="button"
+            onClick={handleClose}
+            disabled={loading}
+            className="flex-1 rounded-xl border border-[#2D6FE8]/20 bg-white px-4 py-3 text-sm font-semibold text-[#111827] transition hover:bg-[#F4F8FD] disabled:opacity-60"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleSubmit}
+            disabled={loading}
+            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#C23B32] px-4 py-3 text-sm font-bold text-white transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-70"
+          >
+            {loading ? <FiLoader size={17} className="animate-spin" /> : <FiRotateCcw size={17} />}
+            {loading ? "Saving..." : "Yes, Undelivered"}
+          </button>
+        </div>
       </div>
     </ModalShell>
   );
@@ -2514,7 +2667,7 @@ const DeliverPopup: React.FC<DeliverPopupProps> = ({ onDeliver, ...rest }) => (
 interface OrdersTableProps {
   onSelectOrder: (order: Order) => void;
   selectedOrderId?: string;
-  onStatsChange?: (stats: OrderStats | null) => void;
+  onStatsChange?: (stats: DashboardStats | null) => void;
   canExport?: boolean;
   refreshKey?: number;
   onRefreshComplete?: () => void;
@@ -2708,6 +2861,10 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
 
   const [togglingCancelReturn, setTogglingCancelReturn] = useState<Set<string>>(new Set());
   const [markingUndelivered, setMarkingUndelivered] = useState<Set<string>>(new Set());
+  const [undeliveredTarget, setUndeliveredTarget] = useState<{
+    order: Order;
+    item: OrderItem;
+  } | null>(null);
 
   // openMenuId: `order:${orderRef}` | `item:${orderRef}:${itemId}`
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -2978,6 +3135,7 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
   const convertToOrderGroup = (apiOrder: any): OrderGroup => {
     const refund = getRefundSummary(apiOrder);
     const orderDate = parseApiDate(apiOrder.order_date);
+
     const items: OrderItem[] =
       apiOrder.items?.map((item: any) => ({
         id: String(item.line_id || item.id || ""),
@@ -3011,8 +3169,8 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
         brandId: item.brand_id,
         is_cancel_return_allowed: Boolean(item.is_cancel_return_allowed),
         indiaPost: verifiedItemIndiaPost(apiOrder, item),
-        courier_tracking_id: itemTrackingNumber(apiOrder, item),
-        courierTrackingNumber: itemTrackingNumber(apiOrder, item),
+        courier_tracking_id: item.courier_tracking_id || item.shipping_details?.courier_tracking_id || "N/A",
+        courierTrackingNumber: item.courier_tracking_id || item.shipping_details?.courier_tracking_id || "N/A",
         legacyInvoiceNumber: getLegacyInvoiceNumber(item),
         invoiceNumber: item.invoice?.invoice_number || undefined,
         invoice_number: item.invoice?.invoice_number || undefined,
@@ -3055,15 +3213,14 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
       trackingNumber: apiOrder.courier_tracking_id || "N/A",
       paymentGateway: apiOrder.payment_gateway || undefined,
       gatewayTransactionId: apiOrder.gateway_transaction_id || undefined,
-      courierCompany: apiOrder.courier_company || undefined,
-      courierTrackingNumber: apiOrder.courier_tracking_id || undefined,
+      courierCompany: apiOrder.shipping_details?.courier_company || apiOrder.courier_company || undefined,
+      courierTrackingNumber: apiOrder.courier_tracking_id || apiOrder.shipping_details?.courier_tracking_id || undefined,
       indiaPost: null,
       courierDeliveryDate: apiOrder.courier_delivery_date || undefined,
       shippingDetails: apiOrder.shipping_details || undefined,
       items,
     };
   };
-
   /** The server already filtered + paginated — these are exactly the rows to show */
   const orderGroups = useMemo(
     () => orders.map(convertToOrderGroup),
@@ -3468,11 +3625,14 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
     }
   };
 
-  const handleMarkUndelivered = async (order: Order, item: OrderItem) => {
+  const handleMarkUndelivered = async (
+    order: Order,
+    item: OrderItem,
+  ): Promise<string | null> => {
     const lineId = Number(item.lineId ?? item.id);
     if (!Number.isSafeInteger(lineId) || lineId <= 0) {
       toast.error("Invalid order line ID");
-      return;
+      return "Invalid order line ID";
     }
 
     const orderReference = order.orderReference || order.id;
@@ -3498,6 +3658,8 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
       ),
     );
 
+    let errorMessage: string | null = null;
+
     try {
       const response = await orderApi.markUndelivered(lineId);
 
@@ -3511,9 +3673,10 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
       toast.success(response?.data?.message || "Item marked as undelivered.");
     } catch (err: any) {
       console.error("Mark item undelivered error:", err);
-      toast.error(
-        err?.response?.data?.message || err?.message || "Failed to mark as undelivered",
-      );
+      const message: string =
+        err?.response?.data?.message || err?.message || "Failed to mark as undelivered";
+      errorMessage = message;
+      toast.error(message);
     } finally {
       // Reload server data to confirm the final state (or revert an optimistic update).
       try {
@@ -3526,6 +3689,8 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
         });
       }
     }
+
+    return errorMessage;
   };
 
   const closeViewPopup = () => {
@@ -3579,6 +3744,12 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
     if (!row || !item) return;
     closeDispatchChoicePopup();
     setSelectedOrderForDispatch(row);
+    setSelectedItemsForDispatch([item]);
+    setShowDispatchPopup(true);
+  };
+
+  const openRedispatch = (group: OrderGroup, item: OrderItem) => {
+    setSelectedOrderForDispatch(group);
     setSelectedItemsForDispatch([item]);
     setShowDispatchPopup(true);
   };
@@ -3782,7 +3953,7 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
     const status = normalizeItemStatus(item);
     const isDispatchable = status === "confirmed" && canDispatch;
     const isShipable = status === "dispatched" && canShip;
-    
+
     // For shipped items, show BOTH actions together when the user has delivery access.
     const isDeliverable = (status === "shipped" || status === "undelivered") && canDeliver;
     const isUndeliverable = status === "shipped" && canMarkUndelivered;
@@ -3824,6 +3995,18 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
           </button>
         )}
 
+        {status === "undelivered" && canDispatch && (
+          <button
+            type="button"
+            onClick={() => openRedispatch(group, item)}
+            disabled={isMarking}
+            className={`${base} ${blue} disabled:cursor-not-allowed disabled:opacity-60`}
+            title="Re-dispatch with new tracking number"
+          >
+            <FiTruck size={14} /> Re-dispatch
+          </button>
+        )}
+
         {isDeliverable && (
           <button
             type="button"
@@ -3839,7 +4022,7 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
         {isUndeliverable && (
           <button
             type="button"
-            onClick={() => handleMarkUndelivered(group, item)}
+            onClick={() => setUndeliveredTarget({ order: group, item })}
             disabled={isMarking}
             className={`${base} ${red}`}
             title="Mark as undelivered"
@@ -3960,14 +4143,14 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
             ? `${isToday ? "opacity-75" : "opacity-55 grayscale-[40%]"} transition-all hover:opacity-100 hover:grayscale-0 focus-within:opacity-100 `
             : ""
             }${isExpanded
-            ? "bg-gradient-to-r from-[#EAF3FF] via-[#F1F7FF] to-white"
-            : isCancelled
-              ? "bg-gradient-to-r from-[#FEF2F2] via-[#FFF8F8] to-white hover:from-[#FDE8E8]"
-              : isConfirmed
-              ? "bg-gradient-to-r from-[#EFF6FF] via-[#F7FAFF] to-white hover:from-[#E6F0FF]"
-              : isToday
-              ? "bg-gradient-to-r from-[#F5F3FF] via-[#FBFAFF] to-white hover:from-[#EDE9FE]"
-              : "bg-white hover:bg-[#F8FBFF]"
+              ? "bg-gradient-to-r from-[#EAF3FF] via-[#F1F7FF] to-white"
+              : isCancelled
+                ? "bg-gradient-to-r from-[#FEF2F2] via-[#FFF8F8] to-white hover:from-[#FDE8E8]"
+                : isConfirmed
+                  ? "bg-gradient-to-r from-[#EFF6FF] via-[#F7FAFF] to-white hover:from-[#E6F0FF]"
+                  : isToday
+                    ? "bg-gradient-to-r from-[#F5F3FF] via-[#FBFAFF] to-white hover:from-[#EDE9FE]"
+                    : "bg-white hover:bg-[#F8FBFF]"
             }`}
         >
           <span
@@ -4323,6 +4506,16 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
                               <FiSend size={13} /> Ship
                             </button>
                           )}
+                          {itemStatus === "undelivered" && canDispatch && (
+                            <button
+                              type="button"
+                              onClick={() => openRedispatch(group, item)}
+                              disabled={isMarking}
+                              className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#2D6FE8] px-3 py-2 text-[11px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              <FiTruck size={13} /> Re-dispatch
+                            </button>
+                          )}
                           {isDeliverable && (
                             <button
                               type="button"
@@ -4336,7 +4529,7 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
                           {isUndeliverable && (
                             <button
                               type="button"
-                              onClick={() => handleMarkUndelivered(group, item)}
+                              onClick={() => setUndeliveredTarget({ order: group, item })}
                               disabled={isMarking}
                               className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#C23B32] px-3 py-2 text-[11px] font-bold text-white disabled:opacity-60"
                             >
@@ -4395,7 +4588,7 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
         {/* ---------------- FILTER BAR ---------------- */}
         <div className="relative rounded-2xl border border-[#DCE6F2] bg-white p-4 shadow-sm sm:p-5">
           <div className="relative z-10 space-y-4">
-           
+
             {/* filters */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
               <FilterField label="Status">
@@ -4747,6 +4940,12 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
         }}
         isFullOrder={false}
       />
+      <UndeliveredPopup
+        order={undeliveredTarget?.order ?? null}
+        item={undeliveredTarget?.item ?? null}
+        onClose={() => setUndeliveredTarget(null)}
+        onConfirm={handleMarkUndelivered}
+      />
       <DeliverPopup
         isOpen={showDeliverPopup}
         onClose={closeDeliverPopup}
@@ -4808,13 +5007,15 @@ const StatCard: React.FC<StatCardProps> = ({
           <p className="mt-1 text-xs text-[#111827]">{subtitle}</p>
         </div>
 
-        <div
-          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${tileClass} ${tileIconClass}`}
-        >
-          <span className="flex items-center justify-center text-[16px] [&>svg]:h-[16px] [&>svg]:w-[16px]">
-            {icon}
-          </span>
-        </div>
+        {icon && (
+          <div
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${tileClass} ${tileIconClass}`}
+          >
+            <span className="flex h-5 w-5 items-center justify-center [&>svg]:h-5 [&>svg]:w-5">
+              {icon}
+            </span>
+          </div>
+        )}
       </div>
     </motion.div>
   );
@@ -4832,7 +5033,7 @@ const Orders: React.FC = () => {
   const [refreshingOrders, setRefreshingOrders] = useState(false);
 
   // Stats come straight from the API (`stats` object of /admin/all-orders)
-  const [stats, setStats] = useState<OrderStats | null>(null);
+  const [stats, setStats] = useState<DashboardStats | null>(null);
   const [statsLoaded, setStatsLoaded] = useState(false);
 
   const [logoUrl, setLogoUrl] = useState<string | null>(DEFAULT_LOGO_URL);
@@ -4923,7 +5124,7 @@ const Orders: React.FC = () => {
     };
   }, []);
 
-  const handleStatsChange = useCallback((next: OrderStats | null) => {
+  const handleStatsChange = useCallback((next: DashboardStats | null) => {
     setStats(next);
     setStatsLoaded(true);
   }, []);
@@ -4983,24 +5184,24 @@ const Orders: React.FC = () => {
             Manage orders, dispatch, shipping, and delivery from one place.
           </p>
         </div>
-         {/* Refresh orders from the GET API without resetting filters or pagination. */}
-         <div className="ml-auto mt-6 flex justify-end self-start">
-              <button
-                type="button"
-                onClick={handleRefreshOrders}
-                disabled={refreshingOrders}
-                aria-label="Refresh orders data"
-                title="Fetch the latest orders from the API"
-                className="inline-flex h-9 items-center justify-center gap-2 rounded-xl border border-[#2D6FE8]/20 bg-white px-3.5 text-xs font-semibold text-[#2D6FE8] shadow-sm transition hover:border-[#2D6FE8]/40 hover:bg-[#EAF3FF] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {refreshingOrders ? (
-                  <FiLoader size={14} className="animate-spin" />
-                ) : (
-                  <FiRefreshCw size={14} />
-                )}
-                {refreshingOrders ? "Refreshing..." : "Refresh Data"}
-              </button>
-            </div>
+        {/* Refresh orders from the GET API without resetting filters or pagination. */}
+        <div className="ml-auto mt-6 flex justify-end self-start">
+          <button
+            type="button"
+            onClick={handleRefreshOrders}
+            disabled={refreshingOrders}
+            aria-label="Refresh orders data"
+            title="Fetch the latest orders from the API"
+            className="inline-flex h-9 items-center justify-center gap-2 rounded-xl border border-[#2D6FE8]/20 bg-white px-3.5 text-xs font-semibold text-[#2D6FE8] shadow-sm transition hover:border-[#2D6FE8]/40 hover:bg-[#EAF3FF] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {refreshingOrders ? (
+              <FiLoader size={14} className="animate-spin" />
+            ) : (
+              <FiRefreshCw size={14} />
+            )}
+            {refreshingOrders ? "Refreshing..." : "Refresh Data"}
+          </button>
+        </div>
 
       </div>
 
@@ -5009,16 +5210,35 @@ const Orders: React.FC = () => {
           variants={containerVariants}
           initial="hidden"
           animate="show"
-          className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+          className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5"
         >
           <StatCard
             title="Total Items"
             value={stats?.total_items ?? 0}
-            subtitle="All items in orders"
+            subtitle="All order items across every status"
             icon={<ClipboardIcon />}
             accent="bg-gradient-to-r from-[#3B82F6] via-[#2563EB] to-[#1E3A8A]"
             tileClass="bg-[#EAF1FF]"
             tileIconClass="text-[#1E3A8A]"
+          />
+          <StatCard
+            title="Total Orders"
+            value={stats?.total_orders ?? 0}
+            subtitle="All orders across every status"
+            icon={<FiPackage size={21} />}
+            accent="bg-gradient-to-r from-[#818CF8] to-[#4F46E5]"
+            tileClass="bg-[#EEF2FF]"
+            tileIconClass="text-[#3730A3]"
+          />
+
+          <StatCard
+            title="Total Delivered"
+            value={stats?.delivered ?? 0}
+            subtitle="Successfully delivered"
+            icon={<CheckCircleIcon />}
+            accent="bg-gradient-to-r from-[#8C97B2] to-[#4A5778]"
+            tileClass="bg-[#F3F6FB]"
+            tileIconClass="text-[#4A5778]"
           />
           <StatCard
             title="Confirmed"
@@ -5030,27 +5250,16 @@ const Orders: React.FC = () => {
             tileIconClass="text-[#1E293B]"
           />
           <StatCard
-            title="Delivered"
-            value={stats?.delivered ?? 0}
-            subtitle="Successfully delivered"
-            icon={<CheckCircleIcon />}
-            accent="bg-gradient-to-r from-[#8C97B2] to-[#4A5778]"
-            tileClass="bg-[#F3F6FB]"
-            tileIconClass="text-[#4A5778]"
-          />
-          <StatCard
             title="Net Collections"
             value={formatMoney(stats?.net_collections ?? 0)}
             subtitle="Paid amount less completed refunds"
-            icon={<DollarIcon />}
+            icon={null}
             accent="bg-gradient-to-r from-[#60A5FA] to-[#2563EB]"
-            tileClass="bg-[#DBEAFE]"
-            tileIconClass="text-[#1E40AF]"
           />
         </motion.div>
       ) : (
-        <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {[...Array(4)].map((_, i) => (
+        <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          {[...Array(5)].map((_, i) => (
             <StatCardSkeleton key={`stat-skeleton-${i}`} />
           ))}
         </div>

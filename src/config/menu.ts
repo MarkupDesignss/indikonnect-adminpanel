@@ -133,19 +133,20 @@ export const menuItems: MenuItem[] = [
         module: "product assignment",
       },
       {
-        path: "/warehouse/inventory",
-        label: "Inventory Update",
-        icon: "inventory_2",
-        permission: "warehouse_inventory.view",
-        module: "warehouse_inventory",
-      },
-      {
         path: "/warehouse/products",
         label: "Warehouse Products",
         icon: "shopping_bag",
         permission: "warehouse_product.view",
         module: "warehouse_product",
       },
+      {
+        path: "/warehouse/inventory",
+        label: "Inventory Update",
+        icon: "inventory_2",
+        permission: "warehouse_inventory.view",
+        module: "warehouse_inventory",
+      },
+    
     ],
   },
 
@@ -195,8 +196,8 @@ export const menuItems: MenuItem[] = [
             path: "/Payment",
             label: "Payment Summary",
             icon: "payments",
-            permission: "payout.view",
-            module: "payout",
+            permission: "Payment.view",
+            module: "Payment",
           },
         ],
       },

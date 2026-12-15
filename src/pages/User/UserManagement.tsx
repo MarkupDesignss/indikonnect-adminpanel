@@ -6,7 +6,7 @@ import React, {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   FiSearch,
   FiRefreshCw,
@@ -71,6 +71,7 @@ type KycProfileLike = (BusinessProfile | DistributorProfile) & {
 };
 
 type UserWithExtras = RegisteredUser & {
+  ba_id?: string | number | null;
   business_profile?: KycProfileLike | null;
   distributor_profile?: KycProfileLike | null;
   beneficiaries?: Array<{
@@ -175,6 +176,32 @@ const getKycProfile = (
     userWithProfiles.distributor_profile ||
     null
   );
+};
+
+// Get BA ID from a registered user response (used only to highlight the row).
+const getRegisteredUserBaId = (
+  user: RegisteredUser | null | undefined,
+): string => {
+  if (!user) return "";
+
+  const item = user as UserWithExtras;
+
+  const values = [
+    item.ba_id,
+    item.business_profile?.ba_id,
+    item.distributor_profile?.ba_id,
+    (item as any).ignite_payout?.ba_id,
+    (item as any).ignite_payout_summary?.ba_id,
+  ];
+
+  const value = values.find(
+    (entry) =>
+      entry !== null &&
+      entry !== undefined &&
+      String(entry).trim() !== "",
+  );
+
+  return value !== undefined ? String(value).trim() : "";
 };
 
 const getUserGstin = (user: RegisteredUser | null | undefined): string => {
@@ -810,9 +837,6 @@ const DistributorStatusDropdown: React.FC<DistributorStatusDropdownProps> = ({
   const handleStatusClick = (status: string) => {
     if (isLoading || disabled) return;
     setIsOpen(false);
-
-    // Intentionally do not compare against currentStatus.
-    // KYC status and distributor_status can contain different values.
     onStatusChange(userId, status);
   };
 
@@ -1332,7 +1356,8 @@ const UserDetailModal: React.FC<UserDetailModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#2D6FE8]/15 bg-[#F4F8FD] text-[#111827]"
+            aria-label="Close user details"
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#2D6FE8]/15 bg-[#F4F8FD] text-[#111827] transition hover:bg-[#EAF3FF]"
           >
             <FiX size={18} />
           </button>
@@ -1915,6 +1940,121 @@ const RegistrationProgress: React.FC<{
 // USER MANAGEMENT PAGE
 // =====================================================
 
+// =====================================================
+// EXPORT PROGRESS MODAL
+// =====================================================
+
+type ExportProgressState = {
+  phase: "fetching" | "preparing" | "done";
+  fetched: number;
+  total: number;
+  page: number;
+  lastPage: number;
+};
+
+const ExportProgressModal: React.FC<{
+  progress: ExportProgressState | null;
+  label: string;
+  onCancel: () => void;
+}> = ({ progress, label, onCancel }) => {
+  if (!progress) return null;
+
+  const { phase, fetched, total, page, lastPage } = progress;
+  const percent =
+    phase !== "fetching"
+      ? 100
+      : total > 0
+        ? Math.min(99, Math.round((fetched / total) * 100))
+        : 0;
+
+  const title =
+    phase === "done"
+      ? "Download Ready"
+      : phase === "preparing"
+        ? "Preparing CSV file..."
+        : "Downloading Users...";
+
+  return (
+    <GlobalModal
+      isOpen
+      onClose={phase === "fetching" ? onCancel : () => undefined}
+      closeOnOverlayClick={false}
+    >
+      <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#DCE6F2] bg-white shadow-2xl">
+        <div className="h-1 w-full bg-gradient-to-r from-[#2D6FE8] via-[#5A95F6] to-[#5A95F6]" />
+
+        <div className="flex items-center gap-3 border-b border-[#2D6FE8]/10 px-5 py-4">
+          <div
+            className={`flex h-11 w-11 items-center justify-center rounded-xl ${
+              phase === "done"
+                ? "bg-[#EAF3FF] text-[#2D6FE8]"
+                : "bg-[#EAF3FF] text-[#2D6FE8]"
+            }`}
+          >
+            {phase === "done" ? (
+              <FiCheckCircle size={22} />
+            ) : (
+              <FiDownload size={22} className="animate-pulse" />
+            )}
+          </div>
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#6B7280]">
+              CSV Export · {label}
+            </p>
+            <h2 className="mt-0.5 text-lg font-bold text-[#111827]">
+              {title}
+            </h2>
+          </div>
+        </div>
+
+        <div className="px-5 py-5">
+          <div className="flex items-end justify-between">
+            <span className="text-sm font-semibold text-[#111827]">
+              {phase === "fetching" && total > 0
+                ? `${fetched.toLocaleString("en-IN")} of ${total.toLocaleString("en-IN")} users`
+                : phase === "fetching"
+                  ? "Starting download..."
+                  : `${fetched.toLocaleString("en-IN")} users`}
+            </span>
+            <span className="text-2xl font-bold tabular-nums text-[#2D6FE8]">
+              {percent}%
+            </span>
+          </div>
+
+          <div className="mt-3 h-3 w-full overflow-hidden rounded-full bg-[#E5EDF8]">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-[#4F8FF7] to-[#2D6FE8] transition-all duration-300"
+              style={{ width: `${percent}%` }}
+            />
+          </div>
+
+          <p className="mt-3 text-xs text-[#6B7280]">
+            {phase === "fetching" && lastPage > 0
+              ? `Fetching batch ${page} of ${lastPage}. Please keep this page open.`
+              : phase === "preparing"
+                ? "Building your CSV file..."
+                : phase === "done"
+                  ? "Your file has been downloaded."
+                  : "Please keep this page open."}
+          </p>
+        </div>
+
+        {phase === "fetching" && (
+          <div className="flex justify-end border-t border-[#DCE6F2] bg-[#F8FBFF] px-5 py-4">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="rounded-xl border border-[#2D6FE8]/20 bg-white px-5 py-2.5 text-sm font-semibold text-[#111827] transition hover:bg-[#F4F8FD]"
+            >
+              Cancel
+            </button>
+          </div>
+        )}
+      </div>
+    </GlobalModal>
+  );
+};
+
 const TABLE_COLUMNS: Array<{
   label: string;
   align: "left" | "center";
@@ -1933,6 +2073,8 @@ const TABLE_COLUMNS: Array<{
 
 const UserManagement: React.FC = () => {
   const location = useLocation();
+  const navigate = useNavigate();
+
   const {
     hasPermission,
     hasModuleAccess,
@@ -1947,6 +2089,7 @@ const UserManagement: React.FC = () => {
       hasPermission("user.view"),
     [isSuperAdmin, hasModuleAccess, hasPermission],
   );
+
   const canCreateUser = useMemo(
     () =>
       isSuperAdmin ||
@@ -1954,6 +2097,7 @@ const UserManagement: React.FC = () => {
       hasPermission("admin_member.create"),
     [isSuperAdmin, hasPermission],
   );
+
   const canChangeUserStatus = useMemo(
     () =>
       isSuperAdmin ||
@@ -1962,6 +2106,7 @@ const UserManagement: React.FC = () => {
       hasPermission("user.inactive"),
     [isSuperAdmin, hasPermission],
   );
+
   const canChangeDistributorStatus = useMemo(
     () =>
       isSuperAdmin ||
@@ -1970,6 +2115,7 @@ const UserManagement: React.FC = () => {
       hasPermission("admin_member.edit"),
     [isSuperAdmin, hasPermission],
   );
+
   const canChangeWithdrawStatus = useMemo(
     () =>
       isSuperAdmin ||
@@ -1978,62 +2124,138 @@ const UserManagement: React.FC = () => {
       hasPermission("admin_member.edit"),
     [isSuperAdmin, hasPermission],
   );
+
   const canExport = useMemo(
     () => isSuperAdmin || hasModuleAccess("user"),
     [isSuperAdmin, hasModuleAccess],
   );
 
+  // ===================================================
+  // BA ID FROM URL
+  // ===================================================
+
+  const baIdFromUrl = useMemo(() => {
+    const params = new URLSearchParams(location.search);
+    return (params.get("ba_id") || "").trim();
+  }, [location.search]);
+
+  // ===================================================
+  // HEADER NAVIGATION DATA
+  // ===================================================
+
+  const kycUserName = location.state?.kycUserName as
+    | string
+    | undefined;
+
+  const userFromHeader = location.state?.user as
+    | RegisteredUser
+    | undefined;
+
+  const adminFromHeader = location.state?.admin as
+    | RegisteredUser
+    | undefined;
+
+  const personFromHeader = userFromHeader || adminFromHeader;
+
+  const stateBaId = String(
+    location.state?.ba_id ||
+      (userFromHeader as any)?.ba_id ||
+      "",
+  ).trim();
+
+  // BA ID coming from the header (URL ?ba_id=... or navigation state).
+  const requestedBaId = baIdFromUrl || stateBaId;
+
+  const initialSearch = requestedBaId
+    ? requestedBaId
+    : kycUserName
+      ? kycUserName.trim()
+      : personFromHeader
+        ? String(personFromHeader.id)
+        : "";
+
+  const deepLinkPending = useRef(
+    Boolean(requestedBaId || kycUserName || personFromHeader),
+  );
+
+  // ===================================================
+  // STATES
+  // ===================================================
+
   const [logoUrl, setLogoUrl] = useState<string | null>(DEFAULT_LOGO_URL);
   const [logoLoading, setLogoLoading] = useState(true);
-
-  const kycUserName = location.state?.kycUserName as string | undefined;
-  const userFromHeader = location.state?.user as RegisteredUser | undefined;
-  const adminFromHeader = location.state?.admin as RegisteredUser | undefined;
-  const personFromHeader = userFromHeader || adminFromHeader;
-  const initialSearch = kycUserName
-    ? kycUserName.trim()
-    : personFromHeader
-      ? String(personFromHeader.id)
-      : "";
-  const deepLinkPending = useRef(Boolean(kycUserName || personFromHeader));
 
   const [users, setUsers] = useState<RegisteredUser[]>([]);
   const [initialUsersLoading, setInitialUsersLoading] = useState(true);
   const [loading, setLoading] = useState(false);
   const [exportLoading, setExportLoading] = useState(false);
+  const [exportProgress, setExportProgress] =
+    useState<ExportProgressState | null>(null);
+  const exportCancelRef = useRef(false);
+  const exportAbortRef = useRef<AbortController | null>(null);
+
   const [pagination, setPagination] = useState<PaginationMeta | null>(null);
+
   const [serverStats, setServerStats] = useState<RegisteredUsersStats | null>(
     null,
   );
+
   const [overallTotal, setOverallTotal] = useState<number | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
   const [search, setSearch] = useState(initialSearch);
   const [debouncedSearch, setDebouncedSearch] = useState(initialSearch);
+
   const [activeFilter, setActiveFilter] = useState<UserFilter>("all");
   const [currentPage, setCurrentPage] = useState(1);
 
   const [selectedUser, setSelectedUser] = useState<RegisteredUser | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
+
   const [statusLoadingId, setStatusLoadingId] = useState<number | null>(null);
   const [distributorLoadingId, setDistributorLoadingId] =
     useState<number | null>(null);
+
   const [highlightedUserId, setHighlightedUserId] = useState<number | null>(
     null,
   );
+
   const [createModalOpen, setCreateModalOpen] = useState(false);
+
   const [withdrawLoadingId, setWithdrawLoadingId] = useState<number | null>(
     null,
   );
 
-  // Fetch logo once.
+  // ===================================================
+  // SYNC BA ID INTO SEARCH INPUT WHEN HEADER SENDS IT
+  // The BA ID is simply put in the search box and used
+  // as the normal `search` value for the API.
+  // ===================================================
+
+  useEffect(() => {
+    if (!requestedBaId) return;
+
+    deepLinkPending.current = true;
+
+    setSearch(requestedBaId);
+    setDebouncedSearch(requestedBaId);
+    setCurrentPage(1);
+    setActiveFilter("all");
+    setHighlightedUserId(null);
+  }, [requestedBaId]);
+
+  // ===================================================
+  // FETCH LOGO ONCE
+  // ===================================================
+
   useEffect(() => {
     let cancelled = false;
 
     const fetchLogo = async () => {
       try {
         const response: any = await logoApi.getLogo();
+
         const candidates: unknown[] = [
           response?.data?.data?.logo,
           response?.data?.logo,
@@ -2042,10 +2264,12 @@ const UserManagement: React.FC = () => {
           response?.data?.logo_url,
           response?.logo,
         ];
+
         const resolved = candidates.find(
           (value): value is string =>
             typeof value === "string" && /^https?:\/\//i.test(value.trim()),
         );
+
         if (!cancelled && resolved) setLogoUrl(resolved.trim());
       } catch (error) {
         console.error("Logo API error:", error);
@@ -2055,15 +2279,20 @@ const UserManagement: React.FC = () => {
     };
 
     void fetchLogo();
+
     return () => {
       cancelled = true;
     };
   }, []);
 
-  // Debounce the search text before making an API request.
+  // ===================================================
+  // SEARCH DEBOUNCE
+  // ===================================================
+
   useEffect(() => {
     const timer = window.setTimeout(() => {
       const nextSearch = search.trim();
+
       setDebouncedSearch((previous) => {
         if (previous !== nextSearch) setCurrentPage(1);
         return nextSearch;
@@ -2073,6 +2302,10 @@ const UserManagement: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [search]);
 
+  // ===================================================
+  // VIEW USER DETAILS (ONLY WHEN VIEW BUTTON IS CLICKED)
+  // ===================================================
+
   const handleView = async (id: number) => {
     try {
       setDetailOpen(true);
@@ -2080,9 +2313,11 @@ const UserManagement: React.FC = () => {
       setSelectedUser(null);
 
       const response = await userManagementApi.getUserById(id);
+
       if (response.data.success) {
         const raw = response.data.data;
         const detail = Array.isArray(raw) ? raw[0] || null : raw || null;
+
         setSelectedUser(detail as RegisteredUser | null);
       } else {
         toast.error(
@@ -2091,6 +2326,7 @@ const UserManagement: React.FC = () => {
       }
     } catch (error: any) {
       console.error("View user error:", error);
+
       toast.error(
         error?.response?.data?.message || "Unable to fetch user details.",
       );
@@ -2099,9 +2335,25 @@ const UserManagement: React.FC = () => {
     }
   };
 
-  // Fetch registered users from backend. Search, filters and pagination are server-side.
+  // ===================================================
+  // CLOSE DETAIL MODAL
+  // ===================================================
+
+  const handleCloseDetail = () => {
+    setDetailOpen(false);
+    setDetailLoading(false);
+    setSelectedUser(null);
+  };
+
+  // ===================================================
+  // FETCH REGISTERED USERS
+  // SERVER-SIDE SEARCH, FILTERS AND PAGINATION
+  // BA ID goes in the normal `search` param.
+  // ===================================================
+
   useEffect(() => {
     if (permissionsLoading) return;
+
     if (!canViewUsers) {
       setLoading(false);
       setInitialUsersLoading(false);
@@ -2113,6 +2365,7 @@ const UserManagement: React.FC = () => {
     const run = async () => {
       try {
         setLoading(true);
+
         const params: RegisteredUsersParams = {
           page: currentPage,
           per_page: ITEMS_PER_PAGE,
@@ -2120,7 +2373,9 @@ const UserManagement: React.FC = () => {
           search: debouncedSearch || undefined,
         };
 
-        const response = await userManagementApi.getRegisteredUsers(params);
+        const response =
+          await userManagementApi.getRegisteredUsers(params);
+
         if (cancelled) return;
 
         if (response.data.success) {
@@ -2141,43 +2396,100 @@ const UserManagement: React.FC = () => {
             );
           }
 
+          // =========================================
+          // HEADER SEARCH (NO POPUP, JUST SHOW RECORDS)
+          // =========================================
+
           if (deepLinkPending.current) {
             deepLinkPending.current = false;
 
+            // ---------------------------------------
+            // BA ID SEARCH: only show records in table
+            // ---------------------------------------
+
+            if (requestedBaId) {
+              const normalizedBaId = requestedBaId.trim().toLowerCase();
+
+              const target = userData.find(
+                (user) =>
+                  getRegisteredUserBaId(user).toLowerCase() ===
+                  normalizedBaId,
+              );
+
+              if (target) {
+                // Only highlight the matching row. No popup.
+                setHighlightedUserId(target.id);
+              } else if (userData.length === 1) {
+                setHighlightedUserId(userData[0].id);
+              }
+
+              if (userData.length === 0) {
+                toast.error(`No user found for BA ID: ${requestedBaId}`);
+              }
+
+              return;
+            }
+
+            // ---------------------------------------
+            // KYC NAME SEARCH
+            // ---------------------------------------
+
             if (kycUserName) {
               const searchTerm = kycUserName.trim().toLowerCase();
+
               const target = userData.find(
                 (item) =>
-                  (item.full_name || "").toLowerCase().includes(searchTerm) ||
+                  (item.full_name || "")
+                    .toLowerCase()
+                    .includes(searchTerm) ||
                   (item.email || "").toLowerCase().includes(searchTerm),
               );
+
               if (target) {
                 setHighlightedUserId(target.id);
                 void handleView(target.id);
-                toast.success(`Found KYC review for ${getUserName(target)}`);
+
+                toast.success(
+                  `Found KYC review for ${getUserName(target)}`,
+                );
               } else {
-                toast(`Searching for user: ${kycUserName}`);
+                toast.error(`User not found: ${kycUserName}`);
               }
-            } else if (personFromHeader) {
+
+              return;
+            }
+
+            // ---------------------------------------
+            // HEADER USER / ADMIN SEARCH
+            // ---------------------------------------
+
+            if (personFromHeader) {
               const target = userData.find(
                 (item) => String(item.id) === String(personFromHeader.id),
               );
+
               if (target) {
                 setHighlightedUserId(target.id);
                 void handleView(target.id);
               } else {
-                toast(`Looking for user with ID: ${personFromHeader.id}`);
+                toast.error(`User not found: ${personFromHeader.id}`);
               }
             }
           }
         } else {
-          toast.error(response.data.message || "Unable to fetch users.");
+          toast.error(
+            response.data.message || "Unable to fetch users.",
+          );
         }
       } catch (error: any) {
         if (cancelled) return;
+
         console.error("Fetch users error:", error);
+
         toast.error(
-          error?.response?.data?.message || "Unable to fetch users.",
+          error?.response?.data?.message ||
+            error?.message ||
+            "Unable to fetch users.",
         );
       } finally {
         if (!cancelled) {
@@ -2188,10 +2500,12 @@ const UserManagement: React.FC = () => {
     };
 
     void run();
+
     return () => {
       cancelled = true;
     };
-    // handleView is stable for this render; query dependencies intentionally control this effect.
+    // handleView is intentionally not a dependency.
+    // Query dependencies control this request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     permissionsLoading,
@@ -2200,9 +2514,14 @@ const UserManagement: React.FC = () => {
     debouncedSearch,
     activeFilter,
     refreshKey,
+    requestedBaId,
   ]);
 
   const pageLoading = permissionsLoading || logoLoading || initialUsersLoading;
+
+  // ===================================================
+  // STATS
+  // ===================================================
 
   const stats = useMemo(() => {
     const totalRaw = serverStats?.total_users ?? serverStats?.total;
@@ -2219,18 +2538,24 @@ const UserManagement: React.FC = () => {
         (activeFilter === "all" && !debouncedSearch
           ? pagination?.total ?? null
           : null),
+
       active: getStatRawValue(activeRaw),
       inactive: getStatRawValue(inactiveRaw),
       distributors: getStatRawValue(distributorRaw),
       customers: getStatRawValue(customerRaw),
+
       totalTitle: getStatLabel(totalRaw, "Total Users"),
       totalSub: getStatSub(totalRaw, "All registered users"),
+
       activeTitle: getStatLabel(activeRaw, "Active Users"),
       activeSub: getStatSub(activeRaw, "Currently active"),
+
       inactiveTitle: getStatLabel(inactiveRaw, "Inactive Users"),
       inactiveSub: getStatSub(inactiveRaw, "Currently inactive"),
+
       distributorTitle: getStatLabel(distributorRaw, "Distributors"),
       distributorSub: getStatSub(distributorRaw, "Registered distributors"),
+
       customerTitle: getStatLabel(customerRaw, "Customers"),
       customerSub: getStatSub(customerRaw, "Total registered customers"),
     };
@@ -2240,6 +2565,7 @@ const UserManagement: React.FC = () => {
     if (activeFilter === key && !debouncedSearch && pagination) {
       return pagination.total;
     }
+
     switch (key) {
       case "all":
         return stats.total;
@@ -2274,24 +2600,76 @@ const UserManagement: React.FC = () => {
       all: "Download csv All",
     })[activeFilter];
 
-  // Export every backend page with the same active search and filter.
+  // ===================================================
+  // EXPORT ALL BACKEND PAGES
+  // ===================================================
+
+  const handleCancelExport = () => {
+    if (exportCancelRef.current) return;
+
+    exportCancelRef.current = true;
+
+    // Stop the running API request immediately.
+    exportAbortRef.current?.abort();
+
+    // Close popup right away.
+    setExportProgress(null);
+    setExportLoading(false);
+
+    toast("Export cancelled.");
+
+    // Refresh the list after cancel.
+    setRefreshKey((key) => key + 1);
+  };
+
   const handleExportAll = async () => {
     if (exportLoading) return;
 
     const exportLabel = getExportTabLabel();
+    const controller = new AbortController();
+
+    exportCancelRef.current = false;
+    exportAbortRef.current = controller;
+
+    // Rejects as soon as cancel is pressed, so we never wait for the
+    // current request to finish.
+    const abortPromise = new Promise<never>((_, reject) => {
+      controller.signal.addEventListener("abort", () =>
+        reject(new Error("EXPORT_CANCELLED")),
+      );
+    });
+
+    const isCancelled = () => exportCancelRef.current;
+
     try {
       setExportLoading(true);
+      setExportProgress({
+        phase: "fetching",
+        fetched: 0,
+        total: 0,
+        page: 0,
+        lastPage: 0,
+      });
+
       const allUsers: RegisteredUser[] = [];
       let page = 1;
       let lastPage = 1;
+      let total = 0;
 
       do {
-        const response = await userManagementApi.getRegisteredUsers({
-          page,
-          per_page: EXPORT_PER_PAGE,
-          search: debouncedSearch || undefined,
-          ...getFilterParams(activeFilter),
-        });
+        if (isCancelled()) return;
+
+        const response: any = await Promise.race([
+          userManagementApi.getRegisteredUsers({
+            page,
+            per_page: EXPORT_PER_PAGE,
+            search: debouncedSearch || undefined,
+            ...getFilterParams(activeFilter),
+          }),
+          abortPromise,
+        ]);
+
+        if (isCancelled()) return;
 
         if (!response.data.success) {
           throw new Error(
@@ -2300,40 +2678,94 @@ const UserManagement: React.FC = () => {
         }
 
         allUsers.push(...extractUsers(response.data));
-        lastPage = extractPagination(response.data)?.last_page ?? 1;
+
+        const meta = extractPagination(response.data);
+        lastPage = meta?.last_page ?? 1;
+        total = meta?.total ?? total;
+
+        setExportProgress({
+          phase: "fetching",
+          fetched: allUsers.length,
+          total: total || allUsers.length,
+          page,
+          lastPage,
+        });
+
         page += 1;
       } while (page <= lastPage);
+
+      if (isCancelled()) return;
 
       if (!allUsers.length) {
         toast.error(`No ${exportLabel} users available for CSV export.`);
         return;
       }
 
+      setExportProgress({
+        phase: "preparing",
+        fetched: allUsers.length,
+        total: allUsers.length,
+        page: lastPage,
+        lastPage,
+      });
+
+      // Let the UI paint the "preparing" state before the CSV is built.
+      await new Promise((resolve) => window.setTimeout(resolve, 300));
+
+      if (isCancelled()) return;
+
       downloadUsersCsv(
         allUsers,
         `registered-users-${exportLabel}-${getDateStamp()}.csv`,
       );
+
+      setExportProgress({
+        phase: "done",
+        fetched: allUsers.length,
+        total: allUsers.length,
+        page: lastPage,
+        lastPage,
+      });
+
+      await new Promise((resolve) => window.setTimeout(resolve, 900));
     } catch (error: any) {
+      // Cancel is handled in handleCancelExport, so stay silent here.
+      if (isCancelled() || error?.message === "EXPORT_CANCELLED") return;
+
       console.error("Export users error:", error);
+
       toast.error(
         error?.response?.data?.message ||
           error?.message ||
           "Unable to export users.",
       );
     } finally {
-      setExportLoading(false);
+      if (!isCancelled()) {
+        setExportLoading(false);
+        setExportProgress(null);
+      }
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
     }
   };
 
-  // Backend pagination values.
+  // ===================================================
+  // BACKEND PAGINATION
+  // ===================================================
+
   const totalItems = pagination?.total ?? users.length;
   const perPage = pagination?.per_page ?? ITEMS_PER_PAGE;
   const totalPages = Math.max(1, pagination?.last_page ?? 1);
   const startIndex = (currentPage - 1) * perPage;
   const paginatedUsers = users;
+
   const startEntry = totalItems === 0 ? 0 : startIndex + 1;
+
   const endEntry =
-    totalItems === 0 ? 0 : Math.min(startIndex + users.length, totalItems);
+    totalItems === 0
+      ? 0
+      : Math.min(startIndex + users.length, totalItems);
 
   useEffect(() => {
     if (pagination && currentPage > totalPages) {
@@ -2341,8 +2773,13 @@ const UserManagement: React.FC = () => {
     }
   }, [currentPage, totalPages, pagination]);
 
+  // ===================================================
+  // FILTER / SEARCH / PAGINATION HANDLERS
+  // ===================================================
+
   const handleFilter = (filter: UserFilter) => {
     if (filter === activeFilter) return;
+
     setActiveFilter(filter);
     setCurrentPage(1);
     setHighlightedUserId(null);
@@ -2351,10 +2788,25 @@ const UserManagement: React.FC = () => {
   const handleSearch = (value: string) => {
     setSearch(value);
     setHighlightedUserId(null);
+
+    // When the user edits the search box manually, drop the
+    // header BA ID from URL/state so it no longer controls the page.
+    if (
+      requestedBaId &&
+      value.trim().toLowerCase() !== requestedBaId.trim().toLowerCase()
+    ) {
+      deepLinkPending.current = false;
+
+      navigate("/UserManagement", {
+        replace: true,
+        state: null,
+      });
+    }
   };
 
   const handlePageChange = (page: number) => {
     if (page < 1 || page > totalPages || page === currentPage) return;
+
     setCurrentPage(page);
     setHighlightedUserId(null);
   };
@@ -2371,6 +2823,7 @@ const UserManagement: React.FC = () => {
 
     try {
       setStatusLoadingId(userId);
+
       const response = await userManagementApi.updateUserStatus(
         userId,
         nextStatus,
@@ -2383,6 +2836,7 @@ const UserManagement: React.FC = () => {
             : item;
 
         setUsers((previous) => previous.map(updateUser));
+
         setSelectedUser((current) =>
           current ? updateUser(current) : current,
         );
@@ -2398,6 +2852,7 @@ const UserManagement: React.FC = () => {
       }
     } catch (error: any) {
       console.error("User status API error:", error);
+
       toast.error(
         error?.response?.data?.message ||
           error?.message ||
@@ -2417,7 +2872,6 @@ const UserManagement: React.FC = () => {
     try {
       setDistributorLoadingId(userId);
 
-      // The API expects "verified" for Verify & Activate and "rejected" for Reject.
       const payloadStatus =
         newStatus.toLowerCase() === "active"
           ? "verified"
@@ -2450,6 +2904,7 @@ const UserManagement: React.FC = () => {
         };
 
         setUsers((previous) => previous.map(updateUser));
+
         setSelectedUser((current) =>
           current ? updateUser(current) : current,
         );
@@ -2468,6 +2923,7 @@ const UserManagement: React.FC = () => {
       }
     } catch (error: any) {
       console.error("Distributor KYC API error:", error);
+
       toast.error(
         error?.response?.data?.message ||
           error?.message ||
@@ -2478,10 +2934,16 @@ const UserManagement: React.FC = () => {
     }
   };
 
+  // ===================================================
+  // WITHDRAW HOLD
+  // ===================================================
+
   const handleWithdrawHold = async (userId: number): Promise<void> => {
     try {
       setWithdrawLoadingId(userId);
+
       const today = new Date();
+
       const isoDate = `${today.getFullYear()}-${String(
         today.getMonth() + 1,
       ).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
@@ -2507,9 +2969,11 @@ const UserManagement: React.FC = () => {
               };
 
         setUsers((previous) => previous.map(update));
+
         setSelectedUser((current) =>
           current ? update(current) : current,
         );
+
         toast.success(
           response.data.message || "Withdrawals held successfully.",
         );
@@ -2520,6 +2984,7 @@ const UserManagement: React.FC = () => {
       }
     } catch (error: any) {
       console.error("Withdraw hold error:", error);
+
       toast.error(
         error?.response?.data?.message || "Unable to hold withdrawals.",
       );
@@ -2528,9 +2993,14 @@ const UserManagement: React.FC = () => {
     }
   };
 
+  // ===================================================
+  // WITHDRAW RELEASE
+  // ===================================================
+
   const handleWithdrawRelease = async (userId: number): Promise<void> => {
     try {
       setWithdrawLoadingId(userId);
+
       const response =
         await userManagementApi.releaseDistributorWithdrawals(userId);
 
@@ -2550,9 +3020,11 @@ const UserManagement: React.FC = () => {
               };
 
         setUsers((previous) => previous.map(update));
+
         setSelectedUser((current) =>
           current ? update(current) : current,
         );
+
         toast.success(
           response.data.message || "Withdrawals released successfully.",
         );
@@ -2563,6 +3035,7 @@ const UserManagement: React.FC = () => {
       }
     } catch (error: any) {
       console.error("Withdraw release error:", error);
+
       toast.error(
         error?.response?.data?.message || "Unable to release withdrawals.",
       );
@@ -2570,6 +3043,10 @@ const UserManagement: React.FC = () => {
       setWithdrawLoadingId(null);
     }
   };
+
+  // ===================================================
+  // PAGINATION PAGE NUMBERS
+  // ===================================================
 
   const paginationPages = useMemo<PageItem[]>(() => {
     if (totalPages <= 9) {
@@ -2583,18 +3060,22 @@ const UserManagement: React.FC = () => {
       totalPages - 1,
       totalPages,
     ]);
+
     [currentPage - 1, currentPage, currentPage + 1].forEach((page) => {
       if (page >= 1 && page <= totalPages) pageSet.add(page);
     });
 
     const sorted = Array.from(pageSet).sort((a, b) => a - b);
     const result: PageItem[] = [];
+
     sorted.forEach((page, index) => {
       if (index > 0 && page - sorted[index - 1] > 1) {
         result.push("ellipsis");
       }
+
       result.push(page);
     });
+
     return result;
   }, [currentPage, totalPages]);
 
@@ -2630,6 +3111,10 @@ const UserManagement: React.FC = () => {
     { key: "inactive", label: "Inactive" },
   ];
 
+  // ===================================================
+  // RENDER
+  // ===================================================
+
   return (
     <>
       <motion.div
@@ -2652,9 +3137,11 @@ const UserManagement: React.FC = () => {
                 User Management
               </span>
             </div>
+
             <h1 className="text-[20px] font-medium tracking-tight text-[#111827] sm:text-[22px]">
               Registered Users
             </h1>
+
             <p className="mt-0.5 text-sm text-[#6B7280]">
               Manage customers, distributors, account status, and registration
               details.
@@ -2675,6 +3162,7 @@ const UserManagement: React.FC = () => {
                 ) : (
                   <FiDownload size={16} />
                 )}
+
                 {exportLoading ? "Exporting..." : getExportButtonLabel()}
               </button>
             )}
@@ -2719,6 +3207,7 @@ const UserManagement: React.FC = () => {
             tileClass="bg-[#EAF1FF]"
             tileIconClass="text-[#1E3A8A]"
           />
+
           <StatCard
             title={stats.activeTitle}
             value={stats.active}
@@ -2728,6 +3217,7 @@ const UserManagement: React.FC = () => {
             tileClass="bg-[#FEF9C3]"
             tileIconClass="text-[#1E293B]"
           />
+
           <StatCard
             title={stats.inactiveTitle}
             value={stats.inactive}
@@ -2737,6 +3227,7 @@ const UserManagement: React.FC = () => {
             tileClass="bg-[#F3F6FB]"
             tileIconClass="text-[#4A5778]"
           />
+
           <StatCard
             title={stats.distributorTitle}
             value={stats.distributors}
@@ -2746,6 +3237,7 @@ const UserManagement: React.FC = () => {
             tileClass="bg-[#DBEAFE]"
             tileIconClass="text-[#1E40AF]"
           />
+
           <StatCard
             title={stats.customerTitle}
             value={stats.customers}
@@ -2770,6 +3262,7 @@ const UserManagement: React.FC = () => {
                   size={18}
                   className="absolute left-3.5 top-1/2 -translate-y-1/2 rounded-2xl text-[#6B7280]"
                 />
+
                 <input
                   type="text"
                   value={search}
@@ -2777,10 +3270,12 @@ const UserManagement: React.FC = () => {
                   placeholder="Search name, email, phone, GSTIN, ID..."
                   className="h-11 w-full rounded-xl border border-[#D6E2F0] bg-[#F4F8FD] pl-10 pr-9 text-sm text-[#111827] outline-none transition placeholder:text-[#9CA3AF] focus:border-[#2D6FE8] focus:bg-white focus:ring-2 focus:ring-[#2D6FE8]/15"
                 />
+
                 {search && (
                   <button
                     type="button"
                     onClick={() => handleSearch("")}
+                    aria-label="Clear search"
                     className="absolute right-3 top-1/2 -translate-y-1/2 rounded-2xl text-[#6B7280] hover:text-[#111827]"
                   >
                     <FiX size={16} />
@@ -2792,6 +3287,7 @@ const UserManagement: React.FC = () => {
                 {filterTabs.map((tab) => {
                   const active = activeFilter === tab.key;
                   const count = getTabCount(tab.key);
+
                   return (
                     <button
                       key={tab.key}
@@ -2804,6 +3300,7 @@ const UserManagement: React.FC = () => {
                       }`}
                     >
                       <span>{tab.label}</span>
+
                       <span
                         className={`inline-flex min-w-[22px] items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
                           active
@@ -2818,9 +3315,21 @@ const UserManagement: React.FC = () => {
                 })}
               </div>
             </div>
+
             {search.trim() !== debouncedSearch && (
-              <p className="mt-2 text-[10px] text-[#6B7280]">Searching…</p>
+              <p className="mt-2 text-[10px] text-[#6B7280]">
+                Searching…
+              </p>
             )}
+
+            {requestedBaId &&
+              search.trim().toLowerCase() ===
+                requestedBaId.trim().toLowerCase() && (
+                <div className="mt-2 flex items-center gap-2 text-[11px] font-semibold text-[#2D6FE8]">
+                  <FiGitBranch size={12} />
+                  Showing results for BA ID: {requestedBaId}
+                </div>
+              )}
           </div>
 
           {/* DESKTOP TABLE */}
@@ -2842,6 +3351,7 @@ const UserManagement: React.FC = () => {
                   ))}
                 </tr>
               </thead>
+
               <tbody>
                 {initialUsersLoading || loading ? (
                   <tr>
@@ -2869,9 +3379,11 @@ const UserManagement: React.FC = () => {
                         <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F4F8FD] text-[#6B7280]">
                           <FiUsers size={24} />
                         </div>
+
                         <p className="mt-4 text-sm font-bold text-[#111827]">
                           No users found
                         </p>
+
                         <p className="mt-1 text-xs text-[#6B7280]">
                           Try another search or filter.
                         </p>
@@ -2886,11 +3398,13 @@ const UserManagement: React.FC = () => {
                     const kycUpdated = getKycStatusUpdatedAt(user);
                     const gstin = getUserGstin(user);
                     const profile = getKycProfile(user);
+
                     const hasNetwork = Boolean(
                       user.sponsor_id ||
                         user.placement_leg ||
                         user.preferred_placement_ba_id,
                     );
+
                     const registration = getRegistrationInfo(user);
 
                     return (
@@ -2921,6 +3435,7 @@ const UserManagement: React.FC = () => {
                                 getInitials(user)
                               )}
                             </div>
+
                             <div className="min-w-0 max-w-[130px]">
                               <p className="whitespace-normal break-words text-xs font-semibold leading-tight text-[#111827]">
                                 {getNameLines(getUserName(user)).map(
@@ -2931,8 +3446,10 @@ const UserManagement: React.FC = () => {
                                   ),
                                 )}
                               </p>
+
                               <p className="mt-0.5 text-[9px] font-semibold text-[#6B7280]">
                                 ID #{user.id}
+
                                 {user.distributor_id && (
                                   <span className="ml-1 text-[#2D6FE8]">
                                     {user.distributor_id}
@@ -2951,15 +3468,18 @@ const UserManagement: React.FC = () => {
                             >
                               {user.email}
                             </p>
+
                             <p className="mt-0.5 truncate text-[11px] text-[#6B7280]">
                               {user.phone || "No phone"}
                             </p>
+
                             <div className="mt-1 flex flex-wrap gap-1">
                               <VerifiedTag
                                 icon={<FiPhone size={9} />}
                                 label="Phone"
                                 ok={isTruthy(user.phone_verified)}
                               />
+
                               <VerifiedTag
                                 icon={<FiMail size={9} />}
                                 label="Email"
@@ -2982,6 +3502,7 @@ const UserManagement: React.FC = () => {
                             ) : (
                               <FiUser size={10} />
                             )}
+
                             {getAccountLabel(user.account_type)}
                           </span>
                         </td>
@@ -3006,22 +3527,26 @@ const UserManagement: React.FC = () => {
                               total={registration.total}
                               status={registration.status}
                             />
+
                             <div className="flex flex-col gap-0.5">
                               <div className="flex items-center gap-1.5">
                                 <FiCalendar
                                   size={10}
                                   className="text-[#6B7280]"
                                 />
+
                                 <span className="whitespace-nowrap text-[10px] font-semibold text-[#111827]">
                                   {formatDateOnly(registered)}
                                 </span>
                               </div>
+
                               {distributor && (
                                 <div className="flex items-center gap-1.5">
                                   <FiShield
                                     size={10}
                                     className="text-[#2D6FE8]"
                                   />
+
                                   <span className="whitespace-nowrap text-[10px] font-semibold text-[#2D6FE8]">
                                     KYC: {formatDateOnly(kycUpdated)}
                                   </span>
@@ -3054,6 +3579,7 @@ const UserManagement: React.FC = () => {
                                 isLoading={distributorLoadingId === user.id}
                                 disabled={!canChangeDistributorStatus}
                               />
+
                               {profile?.bank_name && (
                                 <span
                                   className="max-w-[110px] truncate text-[9px] font-semibold text-[#6B7280]"
@@ -3078,10 +3604,12 @@ const UserManagement: React.FC = () => {
                                 label="Sponsor"
                                 value={user.sponsor_id || "—"}
                               />
+
                               <MiniLabelValue
                                 label="Pref. BA"
                                 value={user.preferred_placement_ba_id || "—"}
                               />
+
                               <div className="mt-0.5 flex flex-wrap items-center gap-1">
                                 {user.placement_leg && (
                                   <span className="inline-flex items-center gap-1 rounded-md border border-[#2D6FE8]/20 bg-[#EAF3FF] px-1.5 py-0.5 text-[9px] font-bold capitalize text-[#2D6FE8]">
@@ -3089,6 +3617,7 @@ const UserManagement: React.FC = () => {
                                     {user.placement_leg}
                                   </span>
                                 )}
+
                                 {user.placement_tracking_centre && (
                                   <span className="rounded-md border border-[#D6E2F0] bg-[#F3F4F6] px-1.5 py-0.5 text-[9px] font-bold text-[#6B7280]">
                                     TC {user.placement_tracking_centre}
@@ -3130,6 +3659,7 @@ const UserManagement: React.FC = () => {
                 <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EAF3FF] text-[#2D6FE8]">
                   <FiRefreshCw size={24} className="animate-spin" />
                 </div>
+
                 <p className="mt-4 text-sm font-bold text-[#111827]">
                   Loading users...
                 </p>
@@ -3164,6 +3694,7 @@ const UserManagement: React.FC = () => {
                             getInitials(user)
                           )}
                         </div>
+
                         <div className="min-w-0">
                           <p className="whitespace-normal break-words text-sm font-bold leading-snug text-[#111827]">
                             {getNameLines(getUserName(user)).map(
@@ -3174,14 +3705,17 @@ const UserManagement: React.FC = () => {
                               ),
                             )}
                           </p>
+
                           <p className="mt-1 truncate text-xs text-[#6B7280]">
                             {user.email}
                           </p>
+
                           <p className="truncate text-xs text-[#6B7280]">
                             {user.phone || "No phone"}
                           </p>
                         </div>
                       </div>
+
                       <span className="text-[10px] font-bold text-[#6B7280]">
                         #{startIndex + index + 1}
                       </span>
@@ -3193,6 +3727,7 @@ const UserManagement: React.FC = () => {
                         label="Phone"
                         ok={isTruthy(user.phone_verified)}
                       />
+
                       <VerifiedTag
                         icon={<FiMail size={9} />}
                         label="Email"
@@ -3205,14 +3740,17 @@ const UserManagement: React.FC = () => {
                         <p className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
                           Type
                         </p>
+
                         <p className="mt-1 text-xs font-bold capitalize text-[#111827]">
                           {user.account_type}
                         </p>
                       </div>
+
                       <div className="rounded-xl border border-[#2D6FE8]/10 bg-[#F4F8FD] p-3">
                         <p className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
                           Registered
                         </p>
+
                         <p className="mt-1 truncate text-xs font-bold text-[#111827]">
                           {formatDateOnly(registered)}
                         </p>
@@ -3223,6 +3761,7 @@ const UserManagement: React.FC = () => {
                           <p className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
                             Distributor ID
                           </p>
+
                           <p className="mt-1 break-all text-xs font-bold text-[#2D6FE8]">
                             {user.distributor_id}
                           </p>
@@ -3234,6 +3773,7 @@ const UserManagement: React.FC = () => {
                           <p className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
                             Sponsor ID
                           </p>
+
                           <p className="mt-1 break-all text-xs font-bold text-[#111827]">
                             {user.sponsor_id}
                           </p>
@@ -3244,6 +3784,7 @@ const UserManagement: React.FC = () => {
                         <p className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
                           Registration
                         </p>
+
                         <div className="mt-1.5">
                           <RegistrationProgress {...getRegistrationInfo(user)} />
                         </div>
@@ -3253,6 +3794,7 @@ const UserManagement: React.FC = () => {
                         <p className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
                           GSTIN
                         </p>
+
                         <p
                           className={`mt-1 break-all text-xs font-bold ${
                             gstin === "N/A"
@@ -3268,6 +3810,7 @@ const UserManagement: React.FC = () => {
                         <p className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
                           KYC Status Updated At
                         </p>
+
                         <p className="mt-1 truncate text-xs font-bold text-[#2D6FE8]">
                           {formatDateOnly(kycUpdated)}
                         </p>
@@ -3282,6 +3825,7 @@ const UserManagement: React.FC = () => {
                         isLoading={statusLoadingId === user.id}
                         disabled={!canChangeUserStatus}
                       />
+
                       {distributor ? (
                         <DistributorStatusDropdown
                           userId={user.id}
@@ -3317,9 +3861,11 @@ const UserManagement: React.FC = () => {
                 <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F4F8FD] text-[#6B7280]">
                   <FiUsers size={24} />
                 </div>
+
                 <p className="mt-4 text-sm font-bold text-[#111827]">
                   No users found
                 </p>
+
                 <p className="mt-1 text-xs text-[#6B7280]">
                   Try another search or filter.
                 </p>
@@ -3390,14 +3936,19 @@ const UserManagement: React.FC = () => {
         </motion.div>
       </motion.div>
 
+      {/* EXPORT PROGRESS MODAL */}
+      <ExportProgressModal
+        progress={exportProgress}
+        label={getExportTabLabel()}
+        onCancel={handleCancelExport}
+      />
+
+      {/* USER DETAILS MODAL */}
       <UserDetailModal
         open={detailOpen}
         loading={detailLoading}
         user={selectedUser}
-        onClose={() => {
-          setDetailOpen(false);
-          setSelectedUser(null);
-        }}
+        onClose={handleCloseDetail}
         onUserStatusChange={handleToggleUserStatus}
         onDistributorStatusChange={handleUpdateDistributorStatus}
         isLoading={statusLoadingId !== null}
@@ -3410,6 +3961,7 @@ const UserManagement: React.FC = () => {
         canChangeWithdrawStatus={canChangeWithdrawStatus}
       />
 
+      {/* CREATE DISTRIBUTOR MODAL */}
       {canCreateUser && (
         <CreateDistributorModal
           open={createModalOpen}

@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, {
@@ -12,16 +13,13 @@ import {
   Search,
   RefreshCw,
   Download,
-  Truck,
   Package,
   CheckCircle2,
-  Clock3,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
   X,
   FileText,
-  ArrowUpRight,
   Loader2,
   Filter,
   ShieldAlert,
@@ -62,6 +60,7 @@ const DEFAULT_LOGO_URL =
 
 const PER_PAGE = 100;
 const SEARCH_DEBOUNCE_MS = 400;
+const MAX_EXPORT_PAGES = 10000;
 
 /* ================= HELPERS ================= */
 
@@ -140,6 +139,43 @@ const escapeCsv = (value: unknown) => {
   return `"${text.replace(/"/g, '""')}"`;
 };
 
+/* ================= API SUMMARY HELPER ================= */
+
+type SummaryKey = "total_orders" | "total_items";
+
+const getSummaryCount = (
+  response: any,
+  key: SummaryKey,
+): number => {
+  const candidates = [
+    response?.[key],
+    response?.summary?.[key],
+    response?.stats?.[key],
+    response?.data?.[key],
+    response?.data?.summary?.[key],
+    response?.data?.stats?.[key],
+    response?.meta?.[key],
+    response?.data?.meta?.[key],
+  ];
+
+  const value = candidates.find(
+    (item) =>
+      item !== undefined &&
+      item !== null &&
+      item !== "",
+  );
+
+  if (value === undefined) {
+    return 0;
+  }
+
+  const parsedValue = Number(value);
+
+  return Number.isFinite(parsedValue)
+    ? parsedValue
+    : 0;
+};
+
 /* ================= STATUS BADGE ================= */
 
 const StatusBadge = ({ status }: { status: string }) => {
@@ -200,7 +236,7 @@ const CompactSummaryCard = ({
         {typeof value === "string" ? value : numberFormat(value)}
       </h3>
 
-      <p className="mt-0.5 truncate text-[9px] text-gray-400">
+      <p className="mt-0.5 truncate text-[12px] text-gray-600">
         {subtitle}
       </p>
     </div>
@@ -237,6 +273,7 @@ const MobileDeliveryCard = ({
   return (
     <div className="overflow-hidden rounded-xl border border-[#DCE6F2] bg-white shadow-sm">
       <div className="p-4">
+
         {/* ORDER INFORMATION */}
 
         <div className="flex items-start justify-between gap-3">
@@ -336,29 +373,7 @@ const MobileDeliveryCard = ({
           </p>
 
           <div className="space-y-2">
-            <div className="flex justify-between gap-2">
-              <span className="text-[10px] text-gray-400">
-                Dispatched
-              </span>
 
-              <span className="text-right text-xs font-semibold text-gray-700">
-                {item["Dispatched At"]
-                  ? formatDate(item["Dispatched At"])
-                  : "—"}
-              </span>
-            </div>
-
-            <div className="flex justify-between gap-2">
-              <span className="text-[10px] text-gray-400">
-                Shipped
-              </span>
-
-              <span className="text-right text-xs font-semibold text-gray-700">
-                {item["Shipped At"]
-                  ? formatDate(item["Shipped At"])
-                  : "—"}
-              </span>
-            </div>
 
             <div className="flex justify-between gap-2">
               <span className="text-[10px] text-gray-400">
@@ -486,26 +501,29 @@ const DeliveryReport = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  /*
-   * Search is debounced before sending it to the API.
-   *
-   * search        = current input value
-   * debouncedSearch = value sent to the API
-   */
+  // API SUMMARY STATS
+
+  const [totalOrders, setTotalOrders] = useState(0);
+  const [totalItems, setTotalItems] = useState(0);
+
+  /* ================= EXPORT STATE ================= */
+
+  const [exporting, setExporting] = useState(false);
+  const [exportProgress, setExportProgress] = useState("");
+  const [exportPercent, setExportPercent] = useState(0);
+  const [exportFetched, setExportFetched] = useState(0);
+  const [exportTotal, setExportTotal] = useState<number | null>(null);
+
+  /* ================= SEARCH ================= */
 
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
 
-  /*
-   * Status is sent directly to the API.
-   */
+  /* ================= STATUS FILTER ================= */
 
   const [statusFilter, setStatusFilter] = useState("all");
 
-  /*
-   * Date inputs are draft values.
-   * Applied date values are sent to the API only after Apply.
-   */
+  /* ================= DATE FILTER ================= */
 
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
@@ -519,11 +537,6 @@ const DeliveryReport = () => {
 
   const [totalRecords, setTotalRecords] = useState(0);
   const [lastPage, setLastPage] = useState(1);
-
-  /*
-   * Prevents an older API response from replacing
-   * the latest search/filter response.
-   */
 
   const requestIdRef = useRef(0);
 
@@ -540,6 +553,30 @@ const DeliveryReport = () => {
     };
   }, [search]);
 
+  /* ================= COMMON API FILTERS ================= */
+
+  const getReportParams = useCallback(
+    (page: number, searchValue = debouncedSearch) => {
+      return {
+        page,
+        per_page: PER_PAGE,
+        search: searchValue || undefined,
+        delivery_status:
+          statusFilter !== "all"
+            ? statusFilter
+            : undefined,
+        from_date: appliedFromDate || undefined,
+        to_date: appliedToDate || undefined,
+      };
+    },
+    [
+      debouncedSearch,
+      statusFilter,
+      appliedFromDate,
+      appliedToDate,
+    ]
+  );
+
   /* ================= FETCH REPORTS ================= */
 
   const fetchReports = useCallback(
@@ -554,35 +591,9 @@ const DeliveryReport = () => {
           setRefreshing(true);
         }
 
-        /*
-         * All filters are passed to the API.
-         *
-         * Example:
-         * /delivery-report?page=1&per_page=100
-         * &search=kushank
-         * &delivery_status=shipped
-         * &from_date=2026-12-01
-         * &to_date=2026-12-04
-         */
-
-        const response = await deliveryReportApi.getAll({
-          page: currentPage,
-          per_page: PER_PAGE,
-
-          search: debouncedSearch || undefined,
-
-          delivery_status:
-            statusFilter !== "all"
-              ? statusFilter
-              : undefined,
-
-          from_date: appliedFromDate || undefined,
-          to_date: appliedToDate || undefined,
-        });
-
-        /*
-         * Ignore an outdated response.
-         */
+        const response: any = await deliveryReportApi.getAll(
+          getReportParams(currentPage)
+        );
 
         if (requestId !== requestIdRef.current) {
           return;
@@ -591,32 +602,51 @@ const DeliveryReport = () => {
         if (response?.status) {
           const responseData = Array.isArray(response.data)
             ? response.data
-            : [];
+            : Array.isArray(response.data?.data)
+              ? response.data.data
+              : [];
 
           setReports(responseData);
 
           setTotalRecords(
             Number(
               response.pagination?.total ??
-                responseData.length ??
-                0
+              response.data?.pagination?.total ??
+              responseData.length ??
+              0
             )
           );
 
           setLastPage(
             Math.max(
-              Number(response.pagination?.last_page ?? 1),
+              Number(
+                response.pagination?.last_page ??
+                response.data?.pagination?.last_page ??
+                1
+              ),
               1
             )
+          );
+
+          // Read total_orders and total_items from API response.
+
+          setTotalOrders(
+            getSummaryCount(response, "total_orders")
+          );
+
+          setTotalItems(
+            getSummaryCount(response, "total_items")
           );
         } else {
           setReports([]);
           setTotalRecords(0);
           setLastPage(1);
+          setTotalOrders(0);
+          setTotalItems(0);
 
           toast.error(
             response?.message ||
-              "Unable to fetch delivery report"
+            "Unable to fetch delivery report"
           );
         }
       } catch (error: any) {
@@ -629,11 +659,13 @@ const DeliveryReport = () => {
         setReports([]);
         setTotalRecords(0);
         setLastPage(1);
+        setTotalOrders(0);
+        setTotalItems(0);
 
         toast.error(
           error?.response?.data?.message ||
-            error?.message ||
-            "Failed to fetch delivery report"
+          error?.message ||
+          "Failed to fetch delivery report"
         );
       } finally {
         if (requestId === requestIdRef.current) {
@@ -642,13 +674,7 @@ const DeliveryReport = () => {
         }
       }
     },
-    [
-      currentPage,
-      debouncedSearch,
-      statusFilter,
-      appliedFromDate,
-      appliedToDate,
-    ]
+    [currentPage, getReportParams]
   );
 
   /* ================= API CALL ON FILTER CHANGE ================= */
@@ -668,44 +694,9 @@ const DeliveryReport = () => {
     fetchReports,
   ]);
 
-  /* ================= SUMMARY ================= */
-
-  /*
-   * These status counts are based on the records returned
-   * by the API for the current page.
-   *
-   * Total Records comes from API pagination.total.
-   */
-
-  const summary = useMemo(() => {
-    return {
-      confirmed: reports.filter(
-        (item) =>
-          item["Delivery Status"]?.toLowerCase() === "confirmed"
-      ).length,
-
-      dispatched: reports.filter(
-        (item) =>
-          item["Delivery Status"]?.toLowerCase() === "dispatched"
-      ).length,
-
-      shipped: reports.filter(
-        (item) =>
-          item["Delivery Status"]?.toLowerCase() === "shipped"
-      ).length,
-
-      delivered: reports.filter(
-        (item) =>
-          item["Delivery Status"]?.toLowerCase() === "delivered"
-      ).length,
-    };
-  }, [reports]);
-
   /* ================= FILTER ACTIONS ================= */
 
-  const handleStatusChange = (
-    value: string
-  ) => {
+  const handleStatusChange = (value: string) => {
     setCurrentPage(1);
     setStatusFilter(value);
   };
@@ -724,11 +715,6 @@ const DeliveryReport = () => {
     const datesUnchanged =
       nextFromDate === appliedFromDate &&
       nextToDate === appliedToDate;
-
-    /*
-     * If the same date range is applied again,
-     * refresh the current API result.
-     */
 
     if (datesUnchanged && currentPage === 1) {
       void fetchReports(false);
@@ -755,9 +741,9 @@ const DeliveryReport = () => {
     setCurrentPage(1);
   };
 
-  /* ================= CSV EXPORT ================= */
+  /* ================= CSV EXPORT - ALL PAGES ================= */
 
-  const exportCSV = () => {
+  const exportCSV = async () => {
     if (!canExport) {
       toast.error(
         "You don't have permission to export this report."
@@ -765,69 +751,294 @@ const DeliveryReport = () => {
       return;
     }
 
-    if (!reports.length) {
-      toast.error(
-        "No delivery records available to export"
-      );
-      return;
-    }
+    if (exporting || loading || refreshing) return;
 
-    const headers = [
-      "Invoice Number",
-      "Order Reference",
-      "Item Name",
-      "SKU",
-      "QTY",
-      "Delivery Status",
-      "Shipment Number",
-      "Carrier",
-      "Recipient Name",
-      "Recipient Phone",
-      "Recipient Email",
-      "Placed At",
-      "Dispatched At",
-      "Shipped At",
-      "Delivered At",
-    ];
+    setExporting(true);
 
-    const rows = reports.map((item) =>
-      headers.map((header) =>
-        escapeCsv(
-          item[header as keyof DeliveryReportItem]
-        )
-      )
-    );
+    setExportProgress("Preparing delivery report...");
+    setExportPercent(0);
+    setExportFetched(0);
+    setExportTotal(null);
 
-    const csvContent = [
-      headers.map(escapeCsv).join(","),
-      ...rows.map((row) => row.join(",")),
-    ].join("\r\n");
+    try {
+      const exportSearch = search.trim();
 
-    const blob = new Blob(
-      ["\uFEFF" + csvContent],
-      {
-        type: "text/csv;charset=utf-8;",
+      const getExportParams = (page: number) => ({
+        page,
+        per_page: PER_PAGE,
+        search: exportSearch || undefined,
+        delivery_status:
+          statusFilter !== "all"
+            ? statusFilter
+            : undefined,
+        from_date: appliedFromDate || undefined,
+        to_date: appliedToDate || undefined,
+      });
+
+      /* ================= STEP 1: FIRST PAGE ================= */
+
+      setExportProgress("Fetching page 1...");
+
+      const firstResponse: any =
+        await deliveryReportApi.getAll(
+          getExportParams(1)
+        );
+
+      if (!firstResponse?.status) {
+        throw new Error(
+          firstResponse?.message ||
+          "Unable to fetch delivery records."
+        );
       }
-    );
 
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
+      const firstPageRecords: DeliveryReportItem[] =
+        Array.isArray(firstResponse.data)
+          ? firstResponse.data
+          : [];
 
-    link.href = url;
+      const allRecords: DeliveryReportItem[] = [
+        ...firstPageRecords,
+      ];
 
-    link.download = `delivery-report-${formatDateInput(
-      new Date()
-    )}.csv`;
+      setExportFetched(firstPageRecords.length);
 
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+      /* ================= STEP 2: PAGINATION INFO ================= */
 
-    URL.revokeObjectURL(url);
+      const rawTotal =
+        firstResponse.pagination?.total;
 
-    toast.success(
-      "Delivery report page exported successfully"
-    );
+      const rawLastPage =
+        firstResponse.pagination?.last_page;
+
+      const parsedTotal = Number(rawTotal);
+      const parsedLastPage = Number(rawLastPage);
+
+      const validTotal =
+        rawTotal !== undefined &&
+        rawTotal !== null &&
+        rawTotal !== "" &&
+        Number.isFinite(parsedTotal) &&
+        parsedTotal >= 0;
+
+      const validLastPage =
+        rawLastPage !== undefined &&
+        rawLastPage !== null &&
+        rawLastPage !== "" &&
+        Number.isFinite(parsedLastPage) &&
+        parsedLastPage >= 1;
+
+      let totalPages: number | null = null;
+
+      if (validLastPage) {
+        totalPages = Math.ceil(parsedLastPage);
+      } else if (validTotal) {
+        totalPages = Math.max(
+          1,
+          Math.ceil(parsedTotal / PER_PAGE)
+        );
+      } else if (firstPageRecords.length < PER_PAGE) {
+        totalPages = 1;
+      }
+
+      setExportTotal(
+        validTotal ? parsedTotal : null
+      );
+
+      if (
+        totalPages !== null &&
+        totalPages > MAX_EXPORT_PAGES
+      ) {
+        throw new Error(
+          "The export exceeds the maximum supported page limit."
+        );
+      }
+
+      if (totalPages !== null) {
+        setExportPercent(
+          Math.round((1 / totalPages) * 90)
+        );
+      }
+
+      /* ================= STEP 3: REMAINING PAGES ================= */
+
+      let page = 2;
+
+      while (
+        totalPages === null ||
+        page <= totalPages
+      ) {
+        if (page > MAX_EXPORT_PAGES) {
+          throw new Error(
+            "Export stopped because the maximum page limit was reached."
+          );
+        }
+
+        setExportProgress(
+          totalPages !== null
+            ? `Fetching page ${page} of ${totalPages}...`
+            : `Fetching page ${page}...`
+        );
+
+        const response: any =
+          await deliveryReportApi.getAll(
+            getExportParams(page)
+          );
+
+        if (!response?.status) {
+          throw new Error(
+            response?.message ||
+            `Failed to fetch delivery report page ${page}.`
+          );
+        }
+
+        const pageRecords: DeliveryReportItem[] =
+          Array.isArray(response.data)
+            ? response.data
+            : [];
+
+        allRecords.push(...pageRecords);
+
+        setExportFetched(allRecords.length);
+
+        if (totalPages !== null) {
+          setExportPercent(
+            Math.min(
+              90,
+              Math.round((page / totalPages) * 90)
+            )
+          );
+        }
+
+        if (
+          totalPages === null &&
+          pageRecords.length < PER_PAGE
+        ) {
+          setExportTotal(allRecords.length);
+          setExportPercent(90);
+          break;
+        }
+
+        page += 1;
+      }
+
+      /* ================= STEP 4: CHECK RECORDS ================= */
+
+      if (!allRecords.length) {
+        toast.error(
+          "No delivery records available to export."
+        );
+        return;
+      }
+
+      setExportFetched(allRecords.length);
+      setExportTotal(allRecords.length);
+
+      /* ================= STEP 5: CSV HEADERS ================= */
+
+      setExportProgress(
+        `Preparing ${numberFormat(allRecords.length)} records...`
+      );
+
+      setExportPercent(93);
+
+      const headers = [
+        "Invoice Number",
+        "Order Reference",
+        "Item Name",
+        "SKU",
+        "QTY",
+        "Delivery Status",
+        "Shipment Number",
+        "Carrier",
+        "Recipient Name",
+        "Recipient Phone",
+        "Recipient Email",
+        "Placed At",
+        "Dispatched At",
+        "Shipped At",
+        "Delivered At",
+      ];
+
+      /* ================= STEP 6: CSV ROWS ================= */
+
+      const rows = allRecords.map((item) =>
+        headers.map((header) =>
+          escapeCsv(
+            item[header as keyof DeliveryReportItem]
+          )
+        )
+      );
+
+      /* ================= STEP 7: CREATE CSV ================= */
+
+      setExportProgress("Creating Excel-compatible CSV file...");
+      setExportPercent(96);
+
+      const csvContent = [
+        headers.map(escapeCsv).join(","),
+        ...rows.map((row) => row.join(",")),
+      ].join("\r\n");
+
+      const blob = new Blob(
+        ["\uFEFF" + csvContent],
+        {
+          type: "text/csv;charset=utf-8;",
+        }
+      );
+
+      /* ================= STEP 8: DOWNLOAD ================= */
+
+      setExportProgress("Starting CSV download...");
+      setExportPercent(98);
+
+      const url = URL.createObjectURL(blob);
+
+      const link = document.createElement("a");
+
+      link.href = url;
+
+      link.download = `delivery-report-${formatDateInput(
+        new Date()
+      )}.csv`;
+
+      document.body.appendChild(link);
+
+      link.click();
+
+      document.body.removeChild(link);
+
+      window.setTimeout(() => {
+        URL.revokeObjectURL(url);
+      }, 1000);
+
+      /* ================= STEP 9: COMPLETED ================= */
+
+      setExportFetched(allRecords.length);
+      setExportTotal(allRecords.length);
+      setExportPercent(100);
+      setExportProgress("Download completed!");
+
+      toast.success(
+        `${numberFormat(allRecords.length)} delivery records exported successfully.`
+      );
+    } catch (error: any) {
+      console.error(
+        "Delivery CSV export error:",
+        error
+      );
+
+      toast.error(
+        error?.response?.data?.message ||
+        error?.message ||
+        "Failed to export delivery report."
+      );
+    } finally {
+      setExporting(false);
+      setExportProgress("");
+      setExportPercent(0);
+      setExportFetched(0);
+      setExportTotal(null);
+    }
   };
 
   /* ================= PAGINATION ================= */
@@ -843,10 +1054,14 @@ const DeliveryReport = () => {
   );
 
   const goToPreviousPage = () => {
+    if (loading || refreshing || exporting) return;
+
     setCurrentPage((page) => Math.max(1, page - 1));
   };
 
   const goToNextPage = () => {
+    if (loading || refreshing || exporting) return;
+
     setCurrentPage((page) =>
       Math.min(lastPage, page + 1)
     );
@@ -921,7 +1136,7 @@ const DeliveryReport = () => {
           <button
             type="button"
             onClick={() => void fetchReports(false)}
-            disabled={refreshing || loading}
+            disabled={refreshing || loading || exporting}
             className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[#DCE6F2] bg-white px-4 text-sm font-semibold text-gray-700 transition hover:bg-gray-50 disabled:opacity-60"
           >
             <RefreshCw
@@ -934,17 +1149,31 @@ const DeliveryReport = () => {
             Refresh
           </button>
 
-          {/* EXPORT */}
+          {/* EXPORT CSV */}
 
           {canExport && (
             <button
               type="button"
-              onClick={exportCSV}
-              disabled={!reports.length || loading}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#2D6FE8] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-50"
+              onClick={() => void exportCSV()}
+              disabled={exporting || loading || refreshing}
+              className="inline-flex h-10 min-w-[140px] items-center justify-center gap-2 rounded-lg bg-[#2D6FE8] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <Download size={16} />
-              Export CSV
+              {exporting ? (
+                <>
+                  <Loader2
+                    size={16}
+                    className="animate-spin"
+                  />
+
+                  <span>Exporting...</span>
+                </>
+              ) : (
+                <>
+                  <Download size={16} />
+
+                  <span>Export CSV</span>
+                </>
+              )}
             </button>
           )}
         </div>
@@ -952,77 +1181,56 @@ const DeliveryReport = () => {
 
       {/* ================= SUMMARY CARDS ================= */}
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+
+        {/* TOTAL ORDERS */}
+
         <CompactSummaryCard
-          title="Total Records"
-          value={totalRecords}
-          subtitle="Records matching filters"
+          title="Total Orders"
+          value={totalOrders}
+          subtitle="Total successfully delivered orders"
           icon={Package}
           color="#2D6FE8"
           bg="#EAF3FF"
         />
 
-        <CompactSummaryCard
-          title="Confirmed"
-          value={summary.confirmed}
-          subtitle="On current page"
-          icon={Clock3}
-          color="#C2410C"
-          bg="#FFEDD5"
-        />
+        {/* TOTAL ITEMS */}
 
         <CompactSummaryCard
-          title="Dispatched"
-          value={summary.dispatched}
-          subtitle="On current page"
-          icon={Truck}
-          color="#2D6FE8"
-          bg="#EAF3FF"
-        />
-
-        <CompactSummaryCard
-          title="Shipped"
-          value={summary.shipped}
-          subtitle="On current page"
-          icon={ArrowUpRight}
-          color="#6D28D9"
-          bg="#EDE9FE"
-        />
-
-        <CompactSummaryCard
-          title="Delivered"
-          value={summary.delivered}
-          subtitle="On current page"
+          title="Total Items"
+          value={totalItems}
+          subtitle="Total delivered order items"
           icon={CheckCircle2}
           color="#15803D"
           bg="#DCFCE7"
         />
 
+        {/* CURRENT PAGE */}
+
         <CompactSummaryCard
           title="Current Page"
           value={`${currentPage} / ${Math.max(lastPage, 1)}`}
-          subtitle="Pagination"
+          subtitle="Report pagination"
           icon={FileText}
           color="#C2410C"
           bg="#FFEDD5"
         />
+
       </div>
 
       {/* ================= FILTERS ================= */}
 
       <div className="rounded-xl border border-[#DCE6F2] bg-white p-4 shadow-sm">
         <div className="mb-4 flex items-center gap-2">
-          <Filter
-            size={17}
-            className="text-[#2D6FE8]"
-          />
+          <Filter size={17} className="text-[#2D6FE8]" />
 
           <h2 className="text-sm font-bold text-gray-800">
             Search & Filters
           </h2>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(220px,1.5fr)_1fr_1fr_1fr_auto]">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(280px,1.6fr)_1fr_1fr_auto]">
+
           {/* SEARCH */}
 
           <div className="relative">
@@ -1034,27 +1242,12 @@ const DeliveryReport = () => {
             <input
               type="text"
               value={search}
+              disabled={exporting}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search order, SKU, recipient..."
-              className="h-10 w-full rounded-lg border border-[#DCE6F2] bg-white pl-9 pr-3 text-sm text-gray-700 outline-none transition placeholder:text-gray-400 focus:border-[#2D6FE8] focus:ring-2 focus:ring-blue-100"
+              className="h-10 w-full rounded-lg border border-[#DCE6F2] bg-white pl-9 pr-3 text-sm text-gray-700 outline-none transition placeholder:text-gray-400 focus:border-[#2D6FE8] focus:ring-2 focus:ring-blue-100 disabled:bg-gray-50"
             />
           </div>
-
-          {/* STATUS */}
-
-          <select
-            value={statusFilter}
-            onChange={(e) =>
-              handleStatusChange(e.target.value)
-            }
-            className="h-10 w-full rounded-lg border border-[#DCE6F2] bg-white px-3 text-sm text-gray-700 outline-none focus:border-[#2D6FE8]"
-          >
-            <option value="all">All Statuses</option>
-            <option value="confirmed">Confirmed</option>
-            <option value="dispatched">Dispatched</option>
-            <option value="shipped">Shipped</option>
-            <option value="delivered">Delivered</option>
-          </select>
 
           {/* FROM DATE */}
 
@@ -1068,10 +1261,9 @@ const DeliveryReport = () => {
               type="date"
               value={fromDate}
               max={toDate || undefined}
-              onChange={(e) =>
-                setFromDate(e.target.value)
-              }
-              className="h-10 w-full rounded-lg border border-[#DCE6F2] bg-white pl-9 pr-2 text-sm text-gray-700 outline-none focus:border-[#2D6FE8]"
+              disabled={exporting}
+              onChange={(e) => setFromDate(e.target.value)}
+              className="h-10 w-full rounded-lg border border-[#DCE6F2] bg-white pl-9 pr-2 text-sm text-gray-700 outline-none focus:border-[#2D6FE8] disabled:bg-gray-50"
             />
           </div>
 
@@ -1087,21 +1279,20 @@ const DeliveryReport = () => {
               type="date"
               value={toDate}
               min={fromDate || undefined}
-              onChange={(e) =>
-                setToDate(e.target.value)
-              }
-              className="h-10 w-full rounded-lg border border-[#DCE6F2] bg-white pl-9 pr-2 text-sm text-gray-700 outline-none focus:border-[#2D6FE8]"
+              disabled={exporting}
+              onChange={(e) => setToDate(e.target.value)}
+              className="h-10 w-full rounded-lg border border-[#DCE6F2] bg-white pl-9 pr-2 text-sm text-gray-700 outline-none focus:border-[#2D6FE8] disabled:bg-gray-50"
             />
           </div>
 
           {/* ACTIONS */}
 
-          <div className="flex gap-2">
+          <div className="flex gap-2 sm:col-span-2 xl:col-span-1">
             <button
               type="button"
               onClick={applyDateFilter}
-              disabled={loading}
-              className="flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-[#2D6FE8] px-4 text-sm font-semibold text-white transition hover:bg-[#1E40AF] disabled:opacity-60"
+              disabled={loading || exporting}
+              className="flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-[#2D6FE8] px-5 text-sm font-semibold text-white transition hover:bg-[#1E40AF] disabled:opacity-60"
             >
               <Filter size={15} />
               Apply
@@ -1110,8 +1301,9 @@ const DeliveryReport = () => {
             <button
               type="button"
               onClick={clearFilters}
+              disabled={exporting}
               title="Clear filters"
-              className="flex h-10 items-center justify-center gap-2 rounded-lg border border-[#DCE6F2] bg-white px-3 text-sm font-semibold text-gray-600 transition hover:bg-gray-50 hover:text-red-500"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#DCE6F2] bg-white text-gray-600 transition hover:bg-gray-50 hover:text-red-500 disabled:opacity-50"
             >
               <X size={15} />
             </button>
@@ -1119,14 +1311,14 @@ const DeliveryReport = () => {
         </div>
 
         <p className="mt-3 text-[10px] text-gray-400">
-          Search is applied automatically. Status updates
-          immediately. Select a date range and click Apply.
+          Search is applied automatically. Select a date range and click Apply.
         </p>
       </div>
 
       {/* ================= TABLE ================= */}
 
       <div className="overflow-hidden rounded-xl border border-[#DCE6F2] bg-white shadow-sm">
+
         {/* TABLE HEADER */}
 
         <div className="flex flex-col justify-between gap-2 border-b border-[#DCE6F2] p-4 sm:flex-row sm:items-center">
@@ -1139,10 +1331,6 @@ const DeliveryReport = () => {
               Detailed order and shipment information
             </p>
           </div>
-
-          <span className="w-fit rounded-full bg-[#EAF3FF] px-3 py-1.5 text-xs font-semibold text-[#1E40AF]">
-            {reports.length} Records
-          </span>
         </div>
 
         {/* LOADING */}
@@ -1159,6 +1347,7 @@ const DeliveryReport = () => {
             </p>
           </div>
         ) : reports.length === 0 ? (
+
           /* EMPTY STATE */
 
           <div className="flex min-h-[280px] flex-col items-center justify-center px-4 text-center">
@@ -1171,8 +1360,7 @@ const DeliveryReport = () => {
             </h3>
 
             <p className="mt-1 max-w-sm text-sm text-gray-500">
-              No records match your search or selected
-              filters.
+              No records match your search or selected filters.
             </p>
 
             <button
@@ -1185,7 +1373,7 @@ const DeliveryReport = () => {
           </div>
         ) : (
           <>
-            {/* ================= DESKTOP TABLE ================= */}
+            {/* DESKTOP TABLE */}
 
             <div className="hidden overflow-x-auto lg:block">
               <table className="w-full border-collapse text-left">
@@ -1281,23 +1469,6 @@ const DeliveryReport = () => {
 
                       <td className="px-4 py-4 align-top">
                         <div className="space-y-1.5">
-                          <p className="text-[10px] text-gray-500">
-                            Dispatched:{" "}
-                            <span className="font-semibold text-gray-700">
-                              {item["Dispatched At"]
-                                ? formatDate(item["Dispatched At"])
-                                : "—"}
-                            </span>
-                          </p>
-
-                          <p className="text-[10px] text-gray-500">
-                            Shipped:{" "}
-                            <span className="font-semibold text-gray-700">
-                              {item["Shipped At"]
-                                ? formatDate(item["Shipped At"])
-                                : "—"}
-                            </span>
-                          </p>
 
                           <p className="text-[10px] text-gray-500">
                             Delivered:{" "}
@@ -1323,7 +1494,7 @@ const DeliveryReport = () => {
               </table>
             </div>
 
-            {/* ================= MOBILE CARDS ================= */}
+            {/* MOBILE CARDS */}
 
             <div className="space-y-3 p-3 lg:hidden">
               {reports.map((item, index) => (
@@ -1334,7 +1505,7 @@ const DeliveryReport = () => {
               ))}
             </div>
 
-            {/* ================= PAGINATION ================= */}
+            {/* PAGINATION */}
 
             <div className="flex flex-col justify-between gap-3 border-t border-[#DCE6F2] px-4 py-3 sm:flex-row sm:items-center">
               <p className="text-xs text-gray-500">
@@ -1352,7 +1523,7 @@ const DeliveryReport = () => {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  disabled={currentPage <= 1 || loading}
+                  disabled={currentPage <= 1 || loading || exporting}
                   onClick={goToPreviousPage}
                   className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#DCE6F2] text-gray-600 transition hover:bg-[#EAF3FF] disabled:cursor-not-allowed disabled:opacity-40"
                 >
@@ -1366,7 +1537,9 @@ const DeliveryReport = () => {
                 <button
                   type="button"
                   disabled={
-                    currentPage >= lastPage || loading
+                    currentPage >= lastPage ||
+                    loading ||
+                    exporting
                   }
                   onClick={goToNextPage}
                   className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#DCE6F2] text-gray-600 transition hover:bg-[#EAF3FF] disabled:cursor-not-allowed disabled:opacity-40"
@@ -1378,6 +1551,142 @@ const DeliveryReport = () => {
           </>
         )}
       </div>
+
+      {/* ================= EXPORT PROGRESS POPUP ================= */}
+
+      {exporting && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[3px]">
+          <div
+            className="w-full max-w-md overflow-hidden rounded-2xl border border-[#DCE6F2] bg-white shadow-2xl"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delivery-export-title"
+            aria-describedby="delivery-export-description"
+          >
+            {/* MODAL HEADER */}
+
+            <div className="border-b border-[#E8EEF6] p-5">
+              <div className="flex items-center gap-3">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#EAF3FF] text-[#2D6FE8]">
+                  <FileText size={23} />
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <h3
+                    id="delivery-export-title"
+                    className="text-base font-bold text-gray-900"
+                  >
+                    Preparing Delivery Report
+                  </h3>
+
+                  <p className="mt-1 text-xs text-gray-500">
+                    Downloading all matching records
+                  </p>
+                </div>
+
+                <Loader2
+                  size={21}
+                  className="shrink-0 animate-spin text-[#2D6FE8]"
+                />
+              </div>
+            </div>
+
+            {/* MODAL BODY */}
+
+            <div className="space-y-5 p-5">
+              {/* PROGRESS TEXT */}
+
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-gray-800">
+                    {exportProgress}
+                  </p>
+
+                  <p
+                    id="delivery-export-description"
+                    className="mt-1 text-xs text-gray-400"
+                  >
+                    Please wait while all pages are being processed.
+                  </p>
+                </div>
+
+                <span className="shrink-0 text-xl font-bold tabular-nums text-[#2D6FE8]">
+                  {exportTotal !== null
+                    ? `${exportPercent}%`
+                    : "In progress"}
+                </span>
+              </div>
+
+              {/* PROGRESS BAR */}
+
+              <div
+                className="h-3 w-full overflow-hidden rounded-full bg-[#EAF0F8]"
+                role="progressbar"
+                aria-label="Delivery report export progress"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={
+                  exportTotal !== null
+                    ? exportPercent
+                    : undefined
+                }
+              >
+                <div
+                  className={`h-full rounded-full bg-[#2D6FE8] transition-all duration-500 ease-out ${exportTotal === null
+                      ? "w-[35%] animate-pulse"
+                      : ""
+                    }`}
+                  style={{
+                    width:
+                      exportTotal !== null
+                        ? `${exportPercent}%`
+                        : "35%",
+                  }}
+                />
+              </div>
+
+              {/* RECORD COUNTS */}
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl border border-[#E8EEF6] bg-[#F8FAFD] p-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">
+                    Records Fetched
+                  </p>
+
+                  <p className="mt-1 text-lg font-bold tabular-nums text-gray-900">
+                    {numberFormat(exportFetched)}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-[#E8EEF6] bg-[#F8FAFD] p-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">
+                    Total Records
+                  </p>
+
+                  <p className="mt-1 text-lg font-bold tabular-nums text-[#2D6FE8]">
+                    {totalItems !== null
+                      ? numberFormat(totalItems)
+                      : "Calculating..."}
+                  </p>
+                </div>
+              </div>
+
+              {/* FOOTER */}
+
+              <div className="flex items-center justify-center gap-2 rounded-lg bg-[#EAF3FF] px-3 py-3">
+                <Loader2
+                  size={15}
+                  className="shrink-0 animate-spin text-[#2D6FE8]"
+                />
+
+                <p className="text-center text-[11px] font-medium text-[#1E40AF]">
+                  Please don't refresh or close this page.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

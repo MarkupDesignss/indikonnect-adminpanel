@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, {
@@ -15,8 +14,6 @@ import {
   Warehouse as WarehouseIcon,
   X,
   Check,
-  ChevronLeft,
-  ChevronRight,
   Image as ImageIcon,
   AlertCircle,
   Boxes,
@@ -46,7 +43,7 @@ import PermissionLoadingState from "@/components/common/PermissionLoadingState";
 const DEFAULT_LOGO_URL =
   "https://www.markupdesigns.net/indikonnect/storage/logos/MmVFOudCiVU3Y8C0sf2gEEXna5jSKroCDj8xYMo0.png";
 
-const PER_PAGE = 12;
+// Records per API call. All pages are fetched, then shown in one table.
 const API_PER_PAGE = 100;
 
 // =====================================================
@@ -228,7 +225,7 @@ const StatusBadge = ({
 
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${config.className}`}
+      className={`inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold ${config.className}`}
     >
       {config.label}
     </span>
@@ -286,7 +283,7 @@ const StockBadge = ({
 
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${config.className}`}
+      className={`inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold ${config.className}`}
     >
       {config.label}
     </span>
@@ -350,13 +347,10 @@ const Productsaasignment: React.FC = () => {
   // PRODUCTS
   // ===================================================
 
-  // Products currently visible in the table.
-  const [products, setProducts] = useState<Product[]>([]);
-
-  // Complete filtered product list.
-  // Used when applying filters across all API pages.
-  const [filteredProducts, setFilteredProducts] =
-    useState<Product[]>([]);
+  // Every product from every API page.
+  const [allProducts, setAllProducts] = useState<Product[]>(
+    [],
+  );
 
   const [loading, setLoading] = useState(false);
 
@@ -367,12 +361,6 @@ const Productsaasignment: React.FC = () => {
 
   const [stockFilter, setStockFilter] =
     useState<string>("all");
-
-  const [currentPage, setCurrentPage] = useState(1);
-
-  const [lastPage, setLastPage] = useState(1);
-
-  const [totalProducts, setTotalProducts] = useState(0);
 
   // ===================================================
   // SELECTION
@@ -453,28 +441,8 @@ const Productsaasignment: React.FC = () => {
   }, []);
 
   // ===================================================
-  // FILTER HELPERS
-  // ===================================================
-
-  const applyProductFilters = useCallback(
-    (productList: Product[]) => {
-      return productList.filter((product) => {
-        const matchesStatus =
-          statusFilter === "all" ||
-          getProductStatus(product) === statusFilter;
-
-        const matchesStock =
-          stockFilter === "all" ||
-          getProductStockStatus(product) === stockFilter;
-
-        return matchesStatus && matchesStock;
-      });
-    },
-    [statusFilter, stockFilter],
-  );
-
-  // ===================================================
-  // FETCH PRODUCTS
+  // FETCH ALL PRODUCTS (ALL API PAGES)
+  // Search and filters then work locally on this list.
   // ===================================================
 
   const fetchProducts = useCallback(
@@ -482,149 +450,57 @@ const Productsaasignment: React.FC = () => {
       try {
         setLoading(true);
 
-        const filtersActive =
-          statusFilter !== "all" ||
-          stockFilter !== "all";
+        const firstResponse = await productApi.getProducts({
+          page: 1,
+          per_page: API_PER_PAGE,
+        });
 
-        let productList: Product[] = [];
+        const firstData = firstResponse?.data;
 
-        // -------------------------------------------------
-        // FILTER MODE
-        // Fetch all search-result pages first.
-        // Then apply both filters locally.
-        // -------------------------------------------------
+        const productList: Product[] = Array.isArray(
+          firstData?.data,
+        )
+          ? [...firstData.data]
+          : [];
 
-        if (filtersActive) {
-          const firstResponse =
-            await productApi.getProducts({
-              page: 1,
-              per_page: API_PER_PAGE,
+        const apiLastPage = Math.max(
+          Number(firstData?.pagination?.last_page || 1),
+          1,
+        );
 
-              ...(search.trim()
-                ? { search: search.trim() }
-                : {}),
-            });
-
-          const firstData = firstResponse?.data;
-
-          const firstProducts = Array.isArray(firstData?.data)
-            ? firstData.data
-            : [];
-
-          productList = [...firstProducts];
-
-          const apiLastPage = Math.max(
-            Number(firstData?.pagination?.last_page || 1),
-            1,
-          );
-
-          // Fetch remaining pages if API returns more than 100.
-          if (apiLastPage > 1) {
-            const remainingPages = Array.from(
+        // Hit every remaining page.
+        if (apiLastPage > 1) {
+          const remainingResponses = await Promise.all(
+            Array.from(
               { length: apiLastPage - 1 },
-              (_, index) => index + 2,
-            );
-
-            const remainingResponses = await Promise.all(
-              remainingPages.map((page) =>
+              (_, index) =>
                 productApi.getProducts({
-                  page,
+                  page: index + 2,
                   per_page: API_PER_PAGE,
-
-                  ...(search.trim()
-                    ? { search: search.trim() }
-                    : {}),
                 }),
-              ),
-            );
-
-            remainingResponses.forEach((response) => {
-              const pageData = response?.data;
-
-              const pageProducts = Array.isArray(pageData?.data)
-                ? pageData.data
-                : [];
-
-              productList.push(...pageProducts);
-            });
-          }
-
-          // Avoid duplicate products if API pages overlap.
-          const uniqueProducts = Array.from(
-            new Map(
-              productList.map((product) => [
-                product.id,
-                product,
-              ]),
-            ).values(),
-          );
-
-          // Apply both filters independently.
-          const matchingProducts =
-            applyProductFilters(uniqueProducts);
-
-          setFilteredProducts(matchingProducts);
-
-          setTotalProducts(matchingProducts.length);
-
-          const calculatedLastPage = Math.max(
-            Math.ceil(matchingProducts.length / PER_PAGE),
-            1,
-          );
-
-          setLastPage(calculatedLastPage);
-
-          // Keep the current page within valid range.
-          const safePage = Math.min(
-            currentPage,
-            calculatedLastPage,
-          );
-
-          const startIndex = (safePage - 1) * PER_PAGE;
-
-          setProducts(
-            matchingProducts.slice(
-              startIndex,
-              startIndex + PER_PAGE,
             ),
           );
-        } else {
-          // -------------------------------------------------
-          // NORMAL MODE
-          // Use standard server-side pagination.
-          // -------------------------------------------------
 
-          const response =
-            await productApi.getProducts({
-              page: currentPage,
-              per_page: PER_PAGE,
+          remainingResponses.forEach((response) => {
+            const pageData = response?.data;
 
-              ...(search.trim()
-                ? { search: search.trim() }
-                : {}),
-            });
-
-          const apiData = response?.data;
-
-          productList = Array.isArray(apiData?.data)
-            ? apiData.data
-            : [];
-
-          setProducts(productList);
-
-          setFilteredProducts(productList);
-
-          setTotalProducts(
-            Number(apiData?.pagination?.total || 0),
-          );
-
-          setLastPage(
-            Math.max(
-              Number(apiData?.pagination?.last_page || 1),
-              1,
-            ),
-          );
+            if (Array.isArray(pageData?.data)) {
+              productList.push(...pageData.data);
+            }
+          });
         }
+
+        // Avoid duplicates if API pages overlap.
+        const uniqueProducts = Array.from(
+          new Map(
+            productList.map((product) => [
+              product.id,
+              product,
+            ]),
+          ).values(),
+        );
+
+        setAllProducts(uniqueProducts);
       } catch (error: any) {
         console.error("Products API Error:", error);
 
@@ -633,10 +509,7 @@ const Productsaasignment: React.FC = () => {
           "Failed to load products",
         );
 
-        setProducts([]);
-        setFilteredProducts([]);
-        setLastPage(1);
-        setTotalProducts(0);
+        setAllProducts([]);
       } finally {
         setLoading(false);
 
@@ -645,13 +518,7 @@ const Productsaasignment: React.FC = () => {
         }
       }
     },
-    [
-      currentPage,
-      search,
-      statusFilter,
-      stockFilter,
-      applyProductFilters,
-    ],
+    [],
   );
 
   // ===================================================
@@ -685,35 +552,46 @@ const Productsaasignment: React.FC = () => {
     initialDataLoading;
 
   // ===================================================
-  // FILTER CHANGE HANDLERS
+  // SEARCH + FILTERS (LOCAL)
   // ===================================================
 
-  const handleSearchChange = (
-    value: string,
-  ) => {
-    setSearch(value);
-    setCurrentPage(1);
-  };
+  const products = useMemo(() => {
+    const query = search.trim().toLowerCase();
 
-  const handleStatusFilterChange = (
-    value: string,
-  ) => {
-    setStatusFilter(value);
-    setCurrentPage(1);
-  };
+    return allProducts.filter((product) => {
+      const matchesSearch =
+        !query ||
+        String(product.name ?? "")
+          .toLowerCase()
+          .includes(query) ||
+        getProductSku(product).toLowerCase().includes(query) ||
+        getProductHsnCode(product)
+          .toLowerCase()
+          .includes(query) ||
+        String(
+          product.category?.title ||
+          product.category?.name ||
+          "",
+        )
+          .toLowerCase()
+          .includes(query);
 
-  const handleStockFilterChange = (
-    value: string,
-  ) => {
-    setStockFilter(value);
-    setCurrentPage(1);
-  };
+      const matchesStatus =
+        statusFilter === "all" ||
+        getProductStatus(product) === statusFilter;
+
+      const matchesStock =
+        stockFilter === "all" ||
+        getProductStockStatus(product) === stockFilter;
+
+      return matchesSearch && matchesStatus && matchesStock;
+    });
+  }, [allProducts, search, statusFilter, stockFilter]);
 
   const handleClearFilters = () => {
     setSearch("");
     setStatusFilter("all");
     setStockFilter("all");
-    setCurrentPage(1);
   };
 
   const hasActiveFilters =
@@ -747,7 +625,7 @@ const Productsaasignment: React.FC = () => {
     });
   };
 
-  const allCurrentSelected = useMemo(() => {
+  const allVisibleSelected = useMemo(() => {
     if (!products.length) return false;
 
     return products.every((product) =>
@@ -757,8 +635,8 @@ const Productsaasignment: React.FC = () => {
     );
   }, [products, selectedProducts]);
 
-  const toggleSelectAllCurrentPage = () => {
-    if (allCurrentSelected) {
+  const toggleSelectAllVisible = () => {
+    if (allVisibleSelected) {
       setSelectedProducts((prev) =>
         prev.filter(
           (selected) =>
@@ -860,23 +738,6 @@ const Productsaasignment: React.FC = () => {
   };
 
   // ===================================================
-  // CHANGE VARIANT
-  // ===================================================
-
-  const handleVariantChange = (
-    productId: number,
-    variantValue: string,
-  ) => {
-    setSelectedVariants((prev) => ({
-      ...prev,
-      [productId]:
-        variantValue === ""
-          ? null
-          : Number(variantValue),
-    }));
-  };
-
-  // ===================================================
   // ASSIGN PRODUCTS
   // ===================================================
 
@@ -946,25 +807,6 @@ const Productsaasignment: React.FC = () => {
       setAssignLoading(false);
     }
   };
-
-  // ===================================================
-  // PAGINATION
-  // ===================================================
-
-  const paginationText = useMemo(() => {
-    if (!totalProducts) {
-      return "0 products";
-    }
-
-    const start = (currentPage - 1) * PER_PAGE + 1;
-
-    const end = Math.min(
-      currentPage * PER_PAGE,
-      totalProducts,
-    );
-
-    return `${start}-${end} of ${totalProducts} products`;
-  }, [currentPage, totalProducts]);
 
   // ===================================================
   // LOADING STATE
@@ -1050,11 +892,11 @@ const Productsaasignment: React.FC = () => {
 
               <button
                 type="button"
-                onClick={toggleSelectAllCurrentPage}
+                onClick={toggleSelectAllVisible}
                 className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[#DCE6F2] bg-white px-4 text-sm font-semibold text-[#2D6FE8] transition hover:bg-[#EAF3FF]"
               >
                 <Check size={16} />
-                {allCurrentSelected
+                {allVisibleSelected
                   ? "Unselect All"
                   : "Select All"}
               </button>
@@ -1120,11 +962,9 @@ const Productsaasignment: React.FC = () => {
             <input
               type="text"
               value={search}
-              onChange={(e) =>
-                handleSearchChange(e.target.value)
-              }
-              placeholder="Search product name or product code..."
-              className="h-11 w-full rounded-lg border border-[#DCE6F2] bg-[#F4F8FD] pl-10 pr-4 text-sm text-[#111827] outline-none transition placeholder:text-[#6B7280] focus:border-[#2D6FE8] focus:ring-4 focus:ring-[#2D6FE8]/10"
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search product name, SKU, HSN or category..."
+              className="h-11 w-full rounded-lg border border-[#DCE6F2] bg-[#F4F8FD] pl-10 pr-4 text-sm text-[#111827] outline-none transition placeholder:text-[#6B7280] focus:border-[#2D6FE8] focus:bg-white focus:ring-4 focus:ring-[#2D6FE8]/10"
             />
           </div>
 
@@ -1138,9 +978,7 @@ const Productsaasignment: React.FC = () => {
 
             <select
               value={statusFilter}
-              onChange={(e) =>
-                handleStatusFilterChange(e.target.value)
-              }
+              onChange={(e) => setStatusFilter(e.target.value)}
               className="h-11 min-w-[160px] appearance-none rounded-lg border border-[#DCE6F2] bg-[#F4F8FD] pl-9 pr-8 text-sm font-medium text-[#111827] outline-none focus:border-[#2D6FE8] focus:ring-4 focus:ring-[#2D6FE8]/10"
             >
               <option value="all">All Status</option>
@@ -1160,9 +998,7 @@ const Productsaasignment: React.FC = () => {
 
             <select
               value={stockFilter}
-              onChange={(e) =>
-                handleStockFilterChange(e.target.value)
-              }
+              onChange={(e) => setStockFilter(e.target.value)}
               className="h-11 min-w-[165px] appearance-none rounded-lg border border-[#DCE6F2] bg-[#F4F8FD] pl-9 pr-8 text-sm font-medium text-[#111827] outline-none focus:border-[#2D6FE8] focus:ring-4 focus:ring-[#2D6FE8]/10"
             >
               <option value="all">All Stock</option>
@@ -1249,76 +1085,82 @@ const Productsaasignment: React.FC = () => {
       {/* TABLE */}
 
       <div className="overflow-hidden rounded-2xl border border-[#DCE6F2] bg-white shadow-[0_8px_30px_rgba(45,111,232,0.04)]">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[1300px] table-fixed">
+        {/* Fits the laptop width (no horizontal scroll).
+            Only small screens can scroll sideways as a fallback. */}
+        <div className="w-full overflow-x-auto lg:overflow-x-visible">
+          <table className="w-full min-w-[960px] table-fixed lg:min-w-0">
             <colgroup>
               {selectionMode && (
-                <col style={{ width: "45px" }} />
+                <col style={{ width: "3%" }} />
               )}
 
-              <col style={{ width: "55px" }} />
-              <col style={{ width: "230px" }} />
-              <col style={{ width: "120px" }} />
-              <col style={{ width: "110px" }} />
-              <col style={{ width: "125px" }} />
-              <col style={{ width: "120px" }} />
-              <col style={{ width: "140px" }} />
-              <col style={{ width: "105px" }} />
-              <col style={{ width: "120px" }} />
-              <col style={{ width: "120px" }} />
+              <col style={{ width: "4%" }} />
+              <col
+                style={{
+                  width: selectionMode ? "17%" : "20%",
+                }}
+              />
+              <col style={{ width: "10%" }} />
+              <col style={{ width: "8%" }} />
+              <col style={{ width: "11%" }} />
+              <col style={{ width: "9%" }} />
+              <col style={{ width: "10%" }} />
+              <col style={{ width: "7%" }} />
+              <col style={{ width: "9%" }} />
+              <col style={{ width: "12%" }} />
             </colgroup>
 
             <thead>
               <tr className="bg-[#4F8FF7]">
                 {selectionMode && (
-                  <th className="px-3 py-3 text-left">
+                  <th className="px-2 py-3 text-left">
                     <input
                       type="checkbox"
-                      checked={allCurrentSelected}
-                      onChange={toggleSelectAllCurrentPage}
+                      checked={allVisibleSelected}
+                      onChange={toggleSelectAllVisible}
                       disabled={!products.length || loading}
                       className="h-3.5 w-3.5 cursor-pointer accent-white"
                     />
                   </th>
                 )}
 
-                <th className="px-3 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-white">
+                <th className="px-2 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-white">
                   S.No.
                 </th>
 
-                <th className="px-3 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-white">
+                <th className="px-2 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-white">
                   Product
                 </th>
 
-                <th className="px-3 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-white">
+                <th className="px-2 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-white">
                   SKU Code
                 </th>
 
-                <th className="px-3 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-white">
+                <th className="px-2 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-white">
                   HSN Code
                 </th>
 
-                <th className="px-3 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-white">
+                <th className="px-2 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-white">
                   Category
                 </th>
 
-                <th className="px-3 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-white">
+                <th className="px-2 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-white">
                   Retail Price
                 </th>
 
-                <th className="px-3 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-white">
+                <th className="px-2 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-white">
                   Distributor Price
                 </th>
 
-                <th className="px-3 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-white">
+                <th className="px-2 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-white">
                   Stock
                 </th>
 
-                <th className="px-3 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-white">
+                <th className="px-2 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-white">
                   Status
                 </th>
 
-                <th className="px-3 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-white">
+                <th className="px-2 py-3 text-left text-[10px] font-bold uppercase tracking-wide text-white">
                   Stock Status
                 </th>
               </tr>
@@ -1334,29 +1176,29 @@ const Productsaasignment: React.FC = () => {
                     className="border-b border-[#DCE6F2]"
                   >
                     {selectionMode && (
-                      <td className="px-3 py-3">
+                      <td className="px-2 py-3">
                         <div className="h-3.5 w-3.5 animate-pulse rounded bg-[#EAF3FF]" />
                       </td>
                     )}
 
-                    <td className="px-3 py-3">
+                    <td className="px-2 py-3">
                       <div className="h-6 w-6 animate-pulse rounded-md bg-[#EAF3FF]" />
                     </td>
 
-                    <td className="px-3 py-3">
+                    <td className="px-2 py-3">
                       <div className="flex items-center gap-2">
-                        <div className="h-8 w-8 animate-pulse rounded-lg bg-[#EAF3FF]" />
+                        <div className="h-9 w-9 animate-pulse rounded-lg bg-[#EAF3FF]" />
 
                         <div className="space-y-1.5">
-                          <div className="h-3 w-32 animate-pulse rounded bg-[#EAF3FF]" />
-                          <div className="h-2.5 w-20 animate-pulse rounded bg-[#F4F8FD]" />
+                          <div className="h-3 w-28 animate-pulse rounded bg-[#EAF3FF]" />
+                          <div className="h-2.5 w-16 animate-pulse rounded bg-[#F4F8FD]" />
                         </div>
                       </div>
                     </td>
 
                     {Array.from({ length: 8 }).map((__, i) => (
-                      <td key={i} className="px-3 py-3">
-                        <div className="h-3 w-16 animate-pulse rounded bg-[#F4F8FD]" />
+                      <td key={i} className="px-2 py-3">
+                        <div className="h-3 w-14 animate-pulse rounded bg-[#F4F8FD]" />
                       </td>
                     ))}
                   </tr>
@@ -1405,38 +1247,36 @@ const Productsaasignment: React.FC = () => {
                     <tr
                       key={product.id}
                       className={`border-b border-[#DCE6F2] transition last:border-b-0 ${selected
-                          ? "bg-[#EAF3FF]/60"
-                          : "bg-white hover:bg-[#F8FBFF]"
+                        ? "bg-[#EAF3FF]/60"
+                        : "bg-white hover:bg-[#F8FBFF]"
                         }`}
                     >
                       {selectionMode && (
-                        <td className="px-3 py-3 align-top">
+                        <td className="px-2 py-2.5 align-middle">
                           <input
                             type="checkbox"
                             checked={selected}
                             onChange={() =>
                               toggleProduct(product)
                             }
-                            className="mt-1.5 h-3.5 w-3.5 cursor-pointer accent-[#2D6FE8]"
+                            className="h-3.5 w-3.5 cursor-pointer accent-[#2D6FE8]"
                           />
                         </td>
                       )}
 
                       {/* S.NO. */}
 
-                      <td className="px-3 py-3 align-top">
-                        <span className="mt-1.5 inline-flex h-6 w-6 items-center justify-center rounded-md bg-[#EAF3FF] text-[10px] font-bold text-[#2D6FE8]">
-                          {(currentPage - 1) * PER_PAGE +
-                            index +
-                            1}
+                      <td className="px-2 py-2.5 align-middle">
+                        <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-[#EAF3FF] text-[10px] font-bold text-[#2D6FE8]">
+                          {index + 1}
                         </span>
                       </td>
 
                       {/* PRODUCT */}
 
-                      <td className="px-3 py-3 align-top">
-                        <div className="flex items-start gap-2.5">
-                          <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#DCE6F2] bg-[#F4F8FD]">
+                      <td className="px-2 py-2.5 align-middle">
+                        <div className="flex items-center gap-2">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#DCE6F2] bg-[#F4F8FD]">
                             {image ? (
                               <img
                                 src={image}
@@ -1451,7 +1291,7 @@ const Productsaasignment: React.FC = () => {
                             )}
                           </div>
 
-                          <div className="min-w-0 flex-1 pt-0.5">
+                          <div className="min-w-0 flex-1">
                             <p
                               className="line-clamp-2 break-words text-[11px] font-semibold leading-4 text-[#111827]"
                               title={product.name}
@@ -1460,7 +1300,7 @@ const Productsaasignment: React.FC = () => {
                             </p>
 
                             {product.is_trending && (
-                              <span className="mt-1 inline-flex rounded-full bg-[#FEF9C3] px-1.5 py-0.5 text-[9px] font-semibold text-[#A16207]">
+                              <span className="mt-0.5 inline-flex rounded-full bg-[#FEF9C3] px-1.5 py-0.5 text-[9px] font-semibold text-[#A16207]">
                                 Trending
                               </span>
                             )}
@@ -1470,9 +1310,9 @@ const Productsaasignment: React.FC = () => {
 
                       {/* SKU CODE */}
 
-                      <td className="px-3 py-3 align-top">
+                      <td className="px-2 py-2.5 align-middle">
                         <span
-                          className="mt-1 inline-block whitespace-nowrap rounded-md bg-[#F4F8FD] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#111827]"
+                          className="block break-all rounded-md bg-[#F4F8FD] px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-4 text-[#111827]"
                           title={getProductSku(product)}
                         >
                           {getProductSku(product)}
@@ -1481,9 +1321,9 @@ const Productsaasignment: React.FC = () => {
 
                       {/* HSN CODE */}
 
-                      <td className="px-3 py-3 align-top">
+                      <td className="px-2 py-2.5 align-middle">
                         <span
-                          className="mt-1 inline-block whitespace-nowrap rounded-md border border-[#2D6FE8]/15 bg-[#EAF3FF] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#2D6FE8]"
+                          className="block break-all rounded-md border border-[#2D6FE8]/15 bg-[#EAF3FF] px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-4 text-[#2D6FE8]"
                           title={getProductHsnCode(product)}
                         >
                           {getProductHsnCode(product)}
@@ -1492,8 +1332,8 @@ const Productsaasignment: React.FC = () => {
 
                       {/* CATEGORY */}
 
-                      <td className="px-3 py-3 align-top">
-                        <span className="mt-1 inline-block text-[11px] text-[#111827]">
+                      <td className="px-2 py-2.5 align-middle">
+                        <span className="block break-words text-[11px] leading-4 text-[#111827]">
                           {product.category?.title ||
                             product.category?.name ||
                             "-"}
@@ -1502,80 +1342,60 @@ const Productsaasignment: React.FC = () => {
 
                       {/* RETAIL PRICE */}
 
-                      <td className="px-3 py-3 align-top">
-                        <div className="mt-1">
-                          <p className="text-[11px] font-bold text-[#111827]">
-                            {formatCurrency(product.retail_price)}
-                          </p>
+                      <td className="px-2 py-2.5 align-middle">
+                        <p className="text-[11px] font-bold text-[#111827]">
+                          {formatCurrency(product.retail_price)}
+                        </p>
 
-                          {Number(product.retail_mrp) >
-                            Number(product.retail_price) && (
-                              <p className="">
-                                {formatCurrency(product.retail_mrp)}
-                              </p>
-                            )}
-                        </div>
+                        {Number(product.retail_mrp) >
+                          Number(product.retail_price) && (
+                            <p className="text-[10px] text-[#6B7280] line-through">
+                              {formatCurrency(product.retail_mrp)}
+                            </p>
+                          )}
                       </td>
 
                       {/* DISTRIBUTOR PRICE */}
 
-                      <td className="px-3 py-3 align-top">
-                        <div className="mt-1">
-                          <p className="text-[11px] font-bold text-[#2D6FE8]">
-                            {formatCurrency(
-                              product.distributor_price,
-                            )}
-                          </p>
+                      <td className="px-2 py-2.5 align-middle">
+                        <p className="text-[11px] font-bold text-[#2D6FE8]">
+                          {formatCurrency(
+                            product.distributor_price,
+                          )}
+                        </p>
 
-                          {Number(product.distributor_mrp) >
-                            Number(
-                              product.distributor_price,
-                            ) && (
-                              <p className="">
-                                {formatCurrency(
-                                  product.distributor_mrp,
-                                )}
-                              </p>
-                            )}
-                        </div>
+                        {Number(product.distributor_mrp) >
+                          Number(product.distributor_price) && (
+                            <p className="text-[10px] text-[#6B7280] line-through">
+                              {formatCurrency(
+                                product.distributor_mrp,
+                              )}
+                            </p>
+                          )}
                       </td>
 
                       {/* STOCK */}
 
-                      <td className="px-3 py-3 align-top">
-                        <div className="mt-1 flex items-start gap-1.5">
-                          <Boxes
-                            size={13}
-                            className="mt-0.5 text-[#2D6FE8]"
-                          />
+                      <td className="px-2 py-2.5 align-middle">
+                        <p className="text-[11px] font-bold text-[#111827]">
+                          {product.stock_quantity ?? 0}
+                        </p>
 
-                          <div>
-                            <p className="text-[11px] font-bold text-[#111827]">
-                              {product.stock_quantity ?? 0}
-                            </p>
-
-                            <p className="text-[9px] text-[#6B7280]">
-                              Min:{" "}
-                              {product.low_stock_threshold ?? 0}
-                            </p>
-                          </div>
-                        </div>
+                        <p className="text-[9px] text-[#6B7280]">
+                          Min: {product.low_stock_threshold ?? 0}
+                        </p>
                       </td>
 
                       {/* PRODUCT STATUS */}
 
-                      <td className="px-3 py-3 align-top">
-                        <div className="mt-1.5">
-                          <StatusBadge product={product} />
-                        </div>
+                      <td className="px-2 py-2.5 align-middle">
+                        <StatusBadge product={product} />
                       </td>
 
                       {/* STOCK STATUS */}
 
-                      <td className="px-3 py-3 align-top">
-                        <div className="mt-1.5">
-                          <StockBadge product={product} />
-                        </div>
+                      <td className="px-2 py-2.5 align-middle">
+                        <StockBadge product={product} />
                       </td>
                     </tr>
                   );
@@ -1585,49 +1405,21 @@ const Productsaasignment: React.FC = () => {
           </table>
         </div>
 
-        {/* PAGINATION */}
+        {/* TOTAL COUNT (all products shown, no pagination) */}
 
         {!loading && products.length > 0 && (
-          <div className="flex flex-col gap-3 border-t border-[#DCE6F2] bg-[#F8FBFF] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="border-t border-[#DCE6F2] bg-[#F8FBFF] px-4 py-3">
             <p className="text-xs font-medium text-[#6B7280]">
-              {paginationText}
+              Showing{" "}
+              <span className="font-bold text-[#111827]">
+                {products.length}
+              </span>{" "}
+              of{" "}
+              <span className="font-bold text-[#111827]">
+                {allProducts.length}
+              </span>{" "}
+              products
             </p>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={currentPage <= 1}
-                onClick={() =>
-                  setCurrentPage((page) =>
-                    Math.max(1, page - 1),
-                  )
-                }
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#DCE6F2] bg-white text-[#2D6FE8] transition hover:bg-[#EAF3FF] disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <ChevronLeft size={15} />
-              </button>
-
-              <div className="flex h-8 min-w-8 items-center justify-center rounded-lg bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] px-3 text-xs font-bold text-white">
-                {currentPage}
-              </div>
-
-              <span className="text-xs text-[#6B7280]">
-                of {lastPage}
-              </span>
-
-              <button
-                type="button"
-                disabled={currentPage >= lastPage}
-                onClick={() =>
-                  setCurrentPage((page) =>
-                    Math.min(lastPage, page + 1),
-                  )
-                }
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#DCE6F2] bg-white text-[#2D6FE8] transition hover:bg-[#EAF3FF] disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <ChevronRight size={15} />
-              </button>
-            </div>
           </div>
         )}
       </div>

@@ -605,7 +605,7 @@ const StatCard: React.FC<StatCardProps> = ({ title, value, description, icon: Ic
                         {value}
                     </motion.p>
                 </div>
-               
+
             </div>
 
             <p className="mt-3 truncate pl-1 text-[11px] font-normal text-[#6B7280]">{description}</p>

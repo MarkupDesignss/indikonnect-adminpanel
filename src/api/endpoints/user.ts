@@ -194,8 +194,9 @@ export interface RegisteredUsersStats {
 export interface RegisteredUsersParams {
   page?: number;
   per_page?: number;
+  filter?: string;
   search?: string;
-  filter?: "customer" | "distributor" | "active" | "inactive";
+  ba_id?: string | number;
 }
 
 export interface RegisteredUsersPayload {

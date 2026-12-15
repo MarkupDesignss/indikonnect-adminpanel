@@ -440,6 +440,15 @@ export interface OrderLineActionResponse {
   };
 }
 
+/** Body of POST /orders/update-courier-details */
+export interface UpdateCourierDetailsPayload {
+  order_reference: string;
+  order_line_id: number;
+  new_tracking_id: string;
+  courier_company: string;
+  delivery_notes?: string;
+}
+
 const validateOrderLineId = (orderLineId: number): number => {
   if (!Number.isSafeInteger(orderLineId) || orderLineId <= 0) {
     throw new Error("A valid order line ID is required.");
@@ -529,6 +538,15 @@ export const orderApi = {
       "/orders/dispatch",
       data,
     ),
+
+  // POST /orders/update-courier-details (re-dispatch of an undelivered item)
+  updateCourierDetails: (data: UpdateCourierDetailsPayload) => {
+    validateOrderLineId(data.order_line_id);
+    return apiClient.post<OrderLineActionResponse>(
+      "/orders/update-courier-details",
+      data,
+    );
+  },
 
   // POST /orders/ship
   shipOrder: (data: {

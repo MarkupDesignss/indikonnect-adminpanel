@@ -304,16 +304,7 @@ const ProductTable: React.FC<ProductTableProps> = ({
           <FiEdit2 size={14} />
         </button>
       )}
-      {canDelete && (
-        <button
-          type="button"
-          onClick={() => onDelete?.(product)}
-          title="Delete product"
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-red-100 bg-red-50 text-red-600 transition hover:bg-red-600 hover:text-white"
-        >
-          <FiTrash2 size={14} />
-        </button>
-      )}
+   
     </div>
   );
 

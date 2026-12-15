@@ -14,8 +14,6 @@ import { toast } from "react-hot-toast";
 
 import {
   FiSearch,
-  FiChevronLeft,
-  FiChevronRight,
   FiPackage,
   FiAlertTriangle,
   FiCheckCircle,
@@ -42,6 +40,9 @@ import PermissionLoadingState from "@/components/common/PermissionLoadingState";
 
 const DEFAULT_LOGO_URL =
   "https://www.markupdesigns.net/indikonnect/storage/logos/MmVFOudCiVU3Y8C0sf2gEEXna5jSKroCDj8xYMo0.png";
+
+// Records fetched per API call. All pages are fetched one after another.
+const FETCH_PER_PAGE = 500;
 
 // =====================================================
 // STOCK STATUS META
@@ -211,12 +212,6 @@ const Inventorywarehouse = () => {
 
   const [isSaving, setIsSaving] = useState(false);
 
-  const [page, setPage] = useState(1);
-
-  const [perPage] = useState(25);
-
-  const [totalPages, setTotalPages] = useState(1);
-
   const [total, setTotal] = useState(0);
 
   const [search, setSearch] = useState("");
@@ -278,22 +273,34 @@ const Inventorywarehouse = () => {
       try {
         setIsLoading(true);
 
-        const res = await warehouseStocksApi.getByWarehouse(warehouseId, {
-          page,
-          per_page: perPage,
-        });
+        const allProducts: WarehouseProduct[] = [];
+        let currentPage = 1;
+        let lastPage = 1;
+        let name = "";
+        let apiTotal = 0;
 
-        if (res.data) {
-          setProducts(res.data.data ?? []);
+        // Hit the API for every page and collect all products.
+        do {
+          const res = await warehouseStocksApi.getByWarehouse(warehouseId, {
+            page: currentPage,
+            per_page: FETCH_PER_PAGE,
+          });
 
-          setWarehouseName(res.data.warehouse?.name ?? "");
+          if (!res.data) break;
 
-          setTotal(res.data.pagination?.total ?? 0);
+          allProducts.push(...(res.data.data ?? []));
 
-          setTotalPages(Math.max(res.data.pagination?.last_page ?? 1, 1));
+          name = res.data.warehouse?.name ?? name;
+          apiTotal = res.data.pagination?.total ?? apiTotal;
+          lastPage = Math.max(res.data.pagination?.last_page ?? 1, 1);
 
-          setEditedQty({});
-        }
+          currentPage += 1;
+        } while (currentPage <= lastPage);
+
+        setProducts(allProducts);
+        setWarehouseName(name);
+        setTotal(apiTotal || allProducts.length);
+        setEditedQty({});
       } catch (err: any) {
         console.error("Warehouse inventory fetch error:", err);
 
@@ -308,7 +315,7 @@ const Inventorywarehouse = () => {
         }
       }
     },
-    [warehouseId, page, perPage],
+    [warehouseId],
   );
 
   // =================================================
@@ -592,18 +599,6 @@ const Inventorywarehouse = () => {
   };
 
   // =================================================
-  // PAGINATION
-  // =================================================
-
-  const handlePageChange = (nextPage: number) => {
-    if (nextPage < 1 || nextPage > totalPages) {
-      return;
-    }
-
-    setPage(nextPage);
-  };
-
-  // =================================================
   // LOGO LOADING STATE
   // =================================================
 
@@ -861,64 +856,61 @@ const Inventorywarehouse = () => {
             </div>
           ) : (
             <>
-              <div className="w-full min-w-0 max-w-full overflow-x-auto">
-                <table className="w-full min-w-[1480px] table-fixed border-collapse">
-                  {/* COLUMN WIDTHS */}
+              {/* Laptop/desktop: table fits the width (no horizontal scroll).
+                  Only very small screens can scroll as a fallback. */}
+              <div className="w-full min-w-0 max-w-full overflow-x-auto lg:overflow-x-visible">
+                <table className="w-full min-w-[900px] table-fixed border-collapse lg:min-w-0">
+                  {/* COLUMN WIDTHS (percentages, total 100%) */}
 
                   <colgroup>
-                    <col className="w-[60px]" />
-                    <col className="w-[260px]" />
-                    <col className="w-[112px]" />
-                    <col className="w-[116px]" />
-                    <col className="w-[185px]" />
-                    <col className="w-[190px]" />
-                    <col className="w-[150px]" />
-                    <col className="w-[130px]" />
-                    <col className="w-[95px]" />
-                    <col className="w-[180px]" />
+                    <col className="w-[4%]" />
+                    <col className="w-[21%]" />
+                    <col className="w-[10%]" />
+                    <col className="w-[9%]" />
+                    <col className="w-[17%]" />
+                    <col className="w-[8%]" />
+                    <col className="w-[11%]" />
+                    <col className="w-[6%]" />
+                    <col className="w-[14%]" />
                   </colgroup>
 
                   <thead>
                     <tr className="border-b border-[#DCE6F2] bg-[#4F8FF7]">
-                      <th className="rounded-tl-xl px-3 py-4 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-white">
+                      <th className="rounded-tl-xl px-2 py-4 text-left text-[10px] font-bold uppercase tracking-[0.08em] text-white">
                         S.No.
                       </th>
 
-                      <th className="px-3 py-4 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-white">
+                      <th className="px-2 py-4 text-left text-[10px] font-bold uppercase tracking-[0.08em] text-white">
                         Product
                       </th>
 
-                      <th className="px-3 py-4 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-white">
+                      <th className="px-2 py-4 text-left text-[10px] font-bold uppercase tracking-[0.08em] text-white">
                         SKU Code
                       </th>
 
-                      {/* NEW HSN CODE COLUMN */}
-
-                      <th className="px-3 py-4 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-white">
+                      <th className="px-2 py-4 text-left text-[10px] font-bold uppercase tracking-[0.08em] text-white">
                         HSN Code
                       </th>
 
-                      <th className="px-3 py-4 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-white">
-                        Category
+                      {/* MERGED CATEGORY + BRAND */}
+
+                      <th className="px-2 py-4 text-left text-[10px] font-bold uppercase tracking-[0.08em] text-white">
+                        Category / Brand
                       </th>
 
-                      <th className="px-3 py-4 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-white">
-                        Brand
-                      </th>
-
-                      <th className="px-3 py-4 text-right text-[10px] font-bold uppercase tracking-[0.12em] text-white">
+                      <th className="px-2 py-4 text-right text-[10px] font-bold uppercase tracking-[0.08em] text-white">
                         Price
                       </th>
 
-                      <th className="px-3 py-4 text-center text-[10px] font-bold uppercase tracking-[0.12em] text-white">
+                      <th className="px-2 py-4 text-center text-[10px] font-bold uppercase tracking-[0.08em] text-white">
                         Status
                       </th>
 
-                      <th className="px-3 py-4 text-center text-[10px] font-bold uppercase tracking-[0.12em] text-white">
+                      <th className="px-2 py-4 text-center text-[10px] font-bold uppercase tracking-[0.08em] text-white">
                         Current
                       </th>
 
-                      <th className="rounded-tr-xl px-3 py-4 text-center text-[10px] font-bold uppercase tracking-[0.12em] text-white">
+                      <th className="rounded-tr-xl px-2 py-4 text-center text-[10px] font-bold uppercase tracking-[0.08em] text-white">
                         Update Stock
                       </th>
                     </tr>
@@ -971,17 +963,17 @@ const Inventorywarehouse = () => {
                         >
                           {/* S.NO. */}
 
-                          <td className="px-3 py-2.5 align-top">
-                            <span className="mt-0.5 inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#EAF3FF] text-[10px] font-bold text-[#2D6FE8]">
+                          <td className="px-2 py-2.5 align-middle">
+                            <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#EAF3FF] text-[10px] font-bold text-[#2D6FE8]">
                               {idx + 1}
                             </span>
                           </td>
 
                           {/* PRODUCT */}
 
-                          <td className="px-3 py-2.5">
-                            <div className="flex items-center gap-2.5">
-                              <div className="h-11 w-11 flex-shrink-0 overflow-hidden rounded-lg border border-[#DCE6F2] bg-[#F4F8FD]">
+                          <td className="px-2 py-2.5">
+                            <div className="flex items-center gap-2">
+                              <div className="h-10 w-10 flex-shrink-0 overflow-hidden rounded-lg border border-[#DCE6F2] bg-[#F4F8FD]">
                                 {product.primary_image_url ? (
                                   <img
                                     src={product.primary_image_url}
@@ -996,73 +988,68 @@ const Inventorywarehouse = () => {
                               </div>
 
                               <div className="min-w-0 flex-1">
-                                <p className="truncate text-[13px] font-bold text-[#111827]">
+                                <p
+                                  className="line-clamp-2 break-words text-[12px] font-bold leading-snug text-[#111827]"
+                                  title={product.name}
+                                >
                                   {product.name}
                                 </p>
 
-                                <p className="mt-0.5 truncate text-[11px] text-[#6B7280]">
+                                <p className="mt-0.5 truncate text-[10px] text-[#6B7280]">
                                   {product.subcategory?.name || "—"}
                                 </p>
                               </div>
                             </div>
                           </td>
 
-                          {/* CODE */}
+                          {/* SKU CODE */}
 
-                          <td className="px-3 py-2.5">
-                            <span className="block break-words font-mono text-[11px] text-[#6B7280]">
+                          <td className="px-2 py-2.5">
+                            <span className="block break-all font-mono text-[11px] text-[#6B7280]">
                               {product.product_code || "—"}
                             </span>
                           </td>
 
                           {/* HSN CODE */}
 
-                          <td className="px-3 py-2.5">
-                            <span className="inline-block max-w-full break-words rounded-md border border-[#DCE6F2] bg-[#F4F8FD] px-2 py-1 font-mono text-[11px] font-semibold text-[#2D6FE8]">
+                          <td className="px-2 py-2.5">
+                            <span className="inline-block max-w-full break-all rounded-md border border-[#DCE6F2] bg-[#F4F8FD] px-1.5 py-1 font-mono text-[11px] font-semibold text-[#2D6FE8]">
                               {hsnCode || "—"}
                             </span>
                           </td>
 
-                          {/* CATEGORY */}
+                          {/* CATEGORY / BRAND (MERGED) */}
 
-                          <td className="px-3 py-2.5">
-                            <span
-                              className="block w-full whitespace-normal break-words text-[12px] leading-[1.5] text-[#111827]"
+                          <td className="px-2 py-2.5">
+                            <p
+                              className="break-words text-[12px] font-semibold leading-snug text-[#111827]"
                               title={product.category?.title || "—"}
                             >
                               {product.category?.title || "—"}
-                            </span>
-                          </td>
+                            </p>
 
-                          {/* BRAND */}
-
-                          <td className="px-3 py-2.5">
-                            <span
-                              className="block w-full whitespace-normal break-words text-[12px] leading-[1.5] text-[#111827]"
+                            <p
+                              className="mt-0.5 break-words text-[11px] leading-snug text-[#6B7280]"
                               title={product.brand?.title || "—"}
                             >
                               {product.brand?.title || "—"}
-                            </span>
+                            </p>
                           </td>
 
                           {/* PRICE */}
 
-                          <td className="px-3 py-2.5 text-right">
+                          <td className="px-2 py-2.5 text-right">
                             <p
                               className="block w-full truncate text-[12px] font-semibold tabular-nums text-[#111827]"
                               title={formatCurrency(product.retail_price)}
                             >
                               {formatCurrency(product.retail_price)}
                             </p>
-                            {/* 
-                            <p className="text-[10px] text-[#6B7280] line-through">
-                              {formatCurrency(product.retail_mrp)}
-                            </p> */}
                           </td>
 
                           {/* STATUS */}
 
-                          <td className="px-3 py-2.5 text-center">
+                          <td className="px-2 py-2.5 text-center">
                             <span
                               className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-1 text-[10px] font-bold ${meta.bg} ${meta.color} ${meta.border}`}
                             >
@@ -1073,9 +1060,9 @@ const Inventorywarehouse = () => {
 
                           {/* CURRENT */}
 
-                          <td className="px-3 py-2.5 text-center">
+                          <td className="px-2 py-2.5 text-center">
                             <span
-                              className={`inline-flex min-w-[34px] items-center justify-center rounded-lg px-2 py-1 text-[12px] font-bold ${meta.bg} ${meta.color}`}
+                              className={`inline-flex min-w-[30px] items-center justify-center rounded-lg px-2 py-1 text-[12px] font-bold ${meta.bg} ${meta.color}`}
                             >
                               {stockQty}
                             </span>
@@ -1083,9 +1070,9 @@ const Inventorywarehouse = () => {
 
                           {/* UPDATE STOCK */}
 
-                          <td className="px-3 py-2.5">
+                          <td className="px-2 py-2.5">
                             {canUpdateInventory ? (
-                              <div className="flex items-center justify-center gap-1.5">
+                              <div className="flex items-center justify-center gap-1">
                                 <div className="flex items-center rounded-lg border border-[#DCE6F2] bg-white p-0.5">
                                   <button
                                     type="button"
@@ -1129,7 +1116,7 @@ const Inventorywarehouse = () => {
                                     handleQtyChange(product.id, e.target.value)
                                   }
                                   placeholder="0"
-                                  className={`w-16 rounded-lg border px-2 py-1.5 text-center text-[12px] font-bold transition-all focus:outline-none focus:ring-2 focus:ring-[#2D6FE8]/10 ${
+                                  className={`w-14 min-w-0 rounded-lg border px-1 py-1.5 text-center text-[12px] font-bold transition-all focus:outline-none focus:ring-2 focus:ring-[#2D6FE8]/10 ${
                                     isEdited
                                       ? operation === "add"
                                         ? "border-[#2D6FE8] bg-[#EAF3FF] text-[#2D6FE8]"
@@ -1139,7 +1126,7 @@ const Inventorywarehouse = () => {
                                 />
                               </div>
                             ) : (
-                              <span className="text-[9px] font-semibold text-[#6B7280]">
+                              <span className="block text-center text-[9px] font-semibold text-[#6B7280]">
                                 No update access
                               </span>
                             )}
@@ -1151,41 +1138,18 @@ const Inventorywarehouse = () => {
                 </table>
               </div>
 
-              {/* PAGINATION */}
+              {/* TOTAL COUNT (all products shown, no pagination) */}
 
-              {totalPages > 1 && (
-                <div className="flex flex-col items-center justify-between gap-3 border-t border-[#DCE6F2] px-5 py-4 md:flex-row">
-                  <p className="text-[11px] text-[#6B7280]">
-                    Page{" "}
-                    <span className="font-bold text-[#111827]">{page}</span> of{" "}
-                    <span className="font-bold text-[#111827]">
-                      {totalPages}
-                    </span>{" "}
-                    • <span className="font-bold text-[#111827]">{total}</span>{" "}
-                    total
-                  </p>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={page === 1 || isLoading}
-                      onClick={() => handlePageChange(page - 1)}
-                      className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#DCE6F2] bg-white text-[#6B7280] transition hover:border-[#2D6FE8] hover:bg-[#EAF3FF] hover:text-[#2D6FE8] disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      <FiChevronLeft />
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={page === totalPages || isLoading}
-                      onClick={() => handlePageChange(page + 1)}
-                      className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#DCE6F2] bg-white text-[#6B7280] transition hover:border-[#2D6FE8] hover:bg-[#EAF3FF] hover:text-[#2D6FE8] disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      <FiChevronRight />
-                    </button>
-                  </div>
-                </div>
-              )}
+              <div className="border-t border-[#DCE6F2] px-5 py-4">
+                <p className="text-[11px] text-[#6B7280]">
+                  Showing{" "}
+                  <span className="font-bold text-[#111827]">
+                    {filteredProducts.length}
+                  </span>{" "}
+                  of <span className="font-bold text-[#111827]">{total}</span>{" "}
+                  products
+                </p>
+              </div>
             </>
           )}
         </div>

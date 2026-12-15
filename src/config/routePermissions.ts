@@ -11,7 +11,7 @@ const leaves = (items: MenuItem[]): MenuItem[] => items.flatMap(i => i.children?
 const existing = new Map(leaves(menuItems).map(i => [normalizePath(i.path), i]));
 const extra: MenuItem[] = [
   { path: '/inventory/AttributesManagement', label: 'Attributes', icon: 'list', permission: 'attribute.view', module: 'attribute' },
-  { path: '/cms/growth', label: 'Growth Steps', icon: 'trending_up', anyOf: ['growth_steps.view', 'growth steps.view'], module: 'growth steps' },
+  // { path: '/cms/growth', label: 'Growth Steps', icon: 'trending_up', anyOf: ['growth_steps.view', 'growth steps.view'], module: 'growth steps' },
   { path: '/Payout', label: 'Payout', icon: 'payments', permission: 'payout.view', module: 'payout' },
   { path: '/Fiance/CoolOff', label: 'Cool Off', icon: 'assignment_return', permission: 'return_refund.view', module: 'return_refund' },
 ];

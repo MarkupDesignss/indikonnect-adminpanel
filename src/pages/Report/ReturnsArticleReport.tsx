@@ -4,6 +4,7 @@ import React, {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 
@@ -61,6 +62,9 @@ const THEME = {
 const DEFAULT_LOGO_URL =
   "https://www.markupdesigns.net/indikonnect/storage/logos/MmVFOudCiVU3Y8C0sf2gEEXna5jSKroCDj8xYMo0.png";
 
+const PER_PAGE = 100;
+const MAX_EXPORT_PAGES = 10000;
+
 /* ================= HELPERS ================= */
 
 const money = (value: number | null | undefined) => {
@@ -79,6 +83,7 @@ const safeValue = (value: unknown) => {
   if (value === null || value === undefined || value === "") {
     return "—";
   }
+
   return String(value);
 };
 
@@ -91,6 +96,7 @@ const formatDate = (value: string | null) => {
 
   if (match) {
     const [, day, month, year, hour, minute] = match;
+
     const date = new Date(
       Number(year),
       Number(month) - 1,
@@ -98,6 +104,7 @@ const formatDate = (value: string | null) => {
       Number(hour || 0),
       Number(minute || 0)
     );
+
     return date.toLocaleString("en-IN", {
       day: "2-digit",
       month: "short",
@@ -108,6 +115,7 @@ const formatDate = (value: string | null) => {
   }
 
   const parsed = new Date(value);
+
   if (!Number.isNaN(parsed.getTime())) {
     return parsed.toLocaleString("en-IN", {
       day: "2-digit",
@@ -119,10 +127,68 @@ const formatDate = (value: string | null) => {
   return value;
 };
 
+const formatDateInput = (date: Date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+};
+
 const escapeCsv = (value: unknown) => {
   const text =
     value === null || value === undefined ? "" : String(value);
+
   return `"${text.replace(/"/g, '""')}"`;
+};
+
+/* ================= DISTRIBUTOR ID ================= */
+
+const getDistributorId = (item: ReturnsReportItem) => {
+  const data = item as any;
+
+  return (
+    data["Distributor ID"] ??
+    data["Distributor Id"] ??
+    data["DistributorID"] ??
+    ""
+  );
+};
+
+/* ================= CLIENT SIDE FILTER HELPER ================= */
+
+const matchesReturnFilters = (
+  item: ReturnsReportItem,
+  query: string,
+  refundFilter: string
+) => {
+  const matchesSearch =
+    !query ||
+    [
+      item["Original Bill Id"],
+      item["Refund Bill Id"],
+      getDistributorId(item),
+      item["Customer Name"],
+      item["Contact Number"],
+      item["Item Name"],
+      item.SKU,
+      item.Email,
+      item.Reason,
+    ].some((value) =>
+      String(value ?? "")
+        .toLowerCase()
+        .includes(query)
+    );
+
+  const refunded =
+    Number(item["Refund Amount"] || 0) > 0;
+
+  const matchesRefund =
+    refundFilter === "all" ||
+    (refundFilter === "refunded" && refunded) ||
+    (refundFilter === "not_refunded" && !refunded);
+
+  return matchesSearch && matchesRefund;
 };
 
 /* ================= COMPACT SUMMARY CARD ================= */
@@ -147,7 +213,10 @@ const CompactSummaryCard = ({
   <div className="flex min-w-0 items-center gap-3 rounded-xl border border-[#DCE6F2] bg-white p-3 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
     <div
       className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
-      style={{ background: bg, color }}
+      style={{
+        background: bg,
+        color,
+      }}
     >
       <Icon size={17} />
     </div>
@@ -161,8 +230,8 @@ const CompactSummaryCard = ({
         {typeof value === "string"
           ? value
           : isMoney
-          ? money(value)
-          : numberFormat(value)}
+            ? money(value)
+            : numberFormat(value)}
       </h3>
 
       <p className="mt-0.5 truncate text-[9px] text-gray-400">
@@ -185,6 +254,7 @@ const DetailItem = ({
     <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">
       {label}
     </p>
+
     <div className="mt-1 break-words text-xs font-semibold text-gray-700">
       {value || "—"}
     </div>
@@ -203,47 +273,65 @@ const MobileReturnCard = ({
   return (
     <div className="overflow-hidden rounded-xl border border-[#DCE6F2] bg-white shadow-sm">
       <div className="p-4">
+        {/* ORDER INFORMATION */}
+
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">
               Original Bill ID
             </p>
+
             <p className="mt-1 break-all text-sm font-bold text-[#2D6FE8]">
               {safeValue(item["Original Bill Id"])}
             </p>
+
             <p className="mt-1 text-xs text-gray-500">
               {formatDate(item["Refund Date"])}
             </p>
           </div>
 
-          <div className="text-right">
+          <div className="min-w-0 text-right">
             <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">
               Refund Bill ID
             </p>
+
             <p className="mt-1 break-all text-xs font-semibold text-gray-700">
               {safeValue(item["Refund Bill Id"])}
             </p>
-            <p className="mt-1 text-[10px] text-gray-400">#{index}</p>
+
+            <p className="mt-1 text-[10px] text-gray-400">
+              #{index}
+            </p>
           </div>
         </div>
+
+        {/* CUSTOMER */}
 
         <div className="mt-4 rounded-lg bg-[#F7FAFE] p-3">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-[10px] text-gray-400">Customer</p>
+              <p className="text-[10px] text-gray-400">
+                Customer
+              </p>
+
               <p className="mt-1 truncate text-sm font-semibold text-gray-800">
                 {safeValue(item["Customer Name"])}
               </p>
+
               <p className="mt-1 text-xs text-gray-500">
                 {safeValue(item["Contact Number"])}
               </p>
+
               <p className="mt-1 truncate text-[10px] text-gray-400">
                 {safeValue(item.Email)}
               </p>
             </div>
 
-            <div className="text-right">
-              <p className="text-[10px] text-gray-400">Refund Amount</p>
+            <div className="shrink-0 text-right">
+              <p className="text-[10px] text-gray-400">
+                Refund Amount
+              </p>
+
               <p className="mt-1 text-base font-bold text-[#15803D]">
                 {money(Number(item["Refund Amount"]))}
               </p>
@@ -251,15 +339,19 @@ const MobileReturnCard = ({
           </div>
         </div>
 
+        {/* PRODUCT */}
+
         <div className="mt-4 rounded-lg border border-gray-100 p-3">
           <div className="flex items-start gap-2">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EAF3FF] text-[#2D6FE8]">
               <Package size={15} />
             </div>
+
             <div className="min-w-0">
               <p className="break-words text-xs font-semibold text-gray-800">
                 {safeValue(item["Item Name"])}
               </p>
+
               <p className="mt-1 break-all text-[10px] text-gray-400">
                 SKU: {safeValue(item.SKU)}
               </p>
@@ -267,22 +359,27 @@ const MobileReturnCard = ({
           </div>
         </div>
 
+        {/* DETAILS */}
+
         <div className="mt-4 grid grid-cols-2 gap-3">
-          <DetailItem label="QTY" value={safeValue(item.QTY)} />
+          <DetailItem
+            label="QTY"
+            value={safeValue(item.QTY)}
+          />
+
           <DetailItem
             label="Distributor ID"
-            value={safeValue(
-              (item as any)["Distributor ID"] ??
-                (item as any)["Distributor Id"] ??
-                (item as any)["DistributorID"]
-            )}
+            value={safeValue(getDistributorId(item))}
           />
         </div>
+
+        {/* REASON */}
 
         <div className="mt-4 rounded-lg border border-gray-100 p-3">
           <p className="mb-1 text-xs font-bold text-gray-800">
             Return Reason
           </p>
+
           <p className="break-words text-xs leading-5 text-gray-600">
             {safeValue(item.Reason)}
           </p>
@@ -295,7 +392,8 @@ const MobileReturnCard = ({
 /* ================= MAIN PAGE ================= */
 
 const ReturnsReportPage = () => {
-  /* ---------- PERMISSIONS ---------- */
+  /* ================= PERMISSIONS ================= */
+
   const {
     hasPermission,
     hasAnyPermission,
@@ -304,7 +402,6 @@ const ReturnsReportPage = () => {
     loading: permissionsLoading,
   } = usePermissions();
 
-  // Can user view this report at all?
   const canViewReport = useMemo(() => {
     if (isSuperAdmin) return true;
 
@@ -326,7 +423,6 @@ const ReturnsReportPage = () => {
     hasPermission,
   ]);
 
-  // Can user export CSV?
   const canExport = useMemo(() => {
     if (isSuperAdmin) return true;
 
@@ -337,16 +433,21 @@ const ReturnsReportPage = () => {
         "return_refund_report.return_refund.download",
         "return_refund.download",
         "return_refund.export",
-        // legacy slugs (older backend)
         "return_refund.report",
       ])
     );
-  }, [isSuperAdmin, hasModuleAccess, hasAnyPermission]);
+  }, [
+    isSuperAdmin,
+    hasModuleAccess,
+    hasAnyPermission,
+  ]);
 
-  /* ---------- LOGO ---------- */
+  /* ================= LOGO ================= */
+
   const [logoUrl, setLogoUrl] = useState<string | null>(
     DEFAULT_LOGO_URL
   );
+
   const [logoLoading, setLogoLoading] = useState(true);
 
   useEffect(() => {
@@ -390,43 +491,70 @@ const ReturnsReportPage = () => {
     };
   }, []);
 
-  /* ---------- DATA ---------- */
+  /* ================= DATA ================= */
+
   const [rows, setRows] = useState<ReturnsReportItem[]>([]);
+
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
+
+  /* ================= EXPORT STATE ================= */
+
+  const [exporting, setExporting] = useState(false);
+  const [exportProgress, setExportProgress] = useState("");
+  const [exportPercent, setExportPercent] = useState(0);
+  const [exportFetched, setExportFetched] = useState(0);
+  const [exportTotal, setExportTotal] = useState<number | null>(null);
+
+  /* ================= FILTER STATES ================= */
 
   const [search, setSearch] = useState("");
   const [refundFilter, setRefundFilter] = useState("all");
 
   const [draftFrom, setDraftFrom] = useState("");
   const [draftTo, setDraftTo] = useState("");
+
   const [appliedFrom, setAppliedFrom] = useState("");
   const [appliedTo, setAppliedTo] = useState("");
 
+  const hasUnappliedDateChanges =
+    draftFrom !== appliedFrom ||
+    draftTo !== appliedTo;
+
+  /* ================= PAGINATION ================= */
+
   const [currentPage, setCurrentPage] = useState(1);
-  const [perPage] = useState(100);
+  const perPage = PER_PAGE;
 
   const [pagination, setPagination] =
     useState<ReturnsReportPagination>({
       current_page: 1,
-      per_page: 100,
+      per_page: PER_PAGE,
       total: 0,
       last_page: 1,
     });
 
-  const [refreshKey, setRefreshKey] = useState(0);
+  /* ================= REQUEST CONTROL ================= */
+
+  const requestIdRef = useRef(0);
 
   /* ================= FETCH API ================= */
 
   const fetchReports = useCallback(
     async (showLoader = true) => {
+      if (!canViewReport || permissionsLoading) return;
+
+      const requestId = ++requestIdRef.current;
+
       try {
         if (showLoader) {
           setLoading(true);
+          setRefreshing(false);
         } else {
           setRefreshing(true);
         }
+
         setError("");
 
         const filters: ReturnsReportFilters = {
@@ -438,22 +566,25 @@ const ReturnsReportPage = () => {
 
         const response = await returnsReportApi.getAll(filters);
 
-        if (response.data) {
-          setRows(
-            Array.isArray(response.data) ? response.data : []
-          );
+        if (requestId !== requestIdRef.current) return;
+
+        if (Array.isArray(response.data)) {
+          setRows(response.data);
 
           if (response.pagination) {
             setPagination(response.pagination);
+
             if (
               response.pagination.current_page &&
               response.pagination.current_page !== currentPage
             ) {
-              setCurrentPage(response.pagination.current_page);
+              setCurrentPage(
+                response.pagination.current_page
+              );
             }
           } else {
             setPagination({
-              current_page: 1,
+              current_page: currentPage,
               per_page: perPage,
               total: response.data.length,
               last_page: 1,
@@ -461,29 +592,51 @@ const ReturnsReportPage = () => {
           }
         } else {
           setRows([]);
-          toast.error("Unable to fetch returns report");
+
+          setPagination({
+            current_page: 1,
+            per_page: perPage,
+            total: 0,
+            last_page: 1,
+          });
+
+          toast.error(
+            "Unable to fetch returns report"
+          );
         }
       } catch (err: any) {
+        if (requestId !== requestIdRef.current) return;
+
         console.error("Returns report API error:", err);
+
         setRows([]);
-        setError(
+
+        const message =
           err?.response?.data?.message ||
-            err?.message ||
-            "Failed to fetch returns report"
-        );
-        toast.error(
-          err?.response?.data?.message ||
-            "Failed to fetch returns report"
-        );
+          err?.message ||
+          "Failed to fetch returns report";
+
+        setError(message);
+        toast.error(message);
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (requestId === requestIdRef.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
-    [currentPage, perPage, appliedFrom, appliedTo, refreshKey]
+    [
+      canViewReport,
+      permissionsLoading,
+      currentPage,
+      perPage,
+      appliedFrom,
+      appliedTo,
+    ]
   );
 
-  // Gate the initial fetch on permissions.
+  /* ================= INITIAL FETCH ================= */
+
   useEffect(() => {
     if (permissionsLoading) return;
 
@@ -492,42 +645,21 @@ const ReturnsReportPage = () => {
       return;
     }
 
-    fetchReports();
-  }, [permissionsLoading, canViewReport, fetchReports]);
+    void fetchReports(true);
+  }, [
+    permissionsLoading,
+    canViewReport,
+    fetchReports,
+  ]);
 
   /* ================= FILTER DATA ================= */
 
   const filteredRows = useMemo(() => {
     const query = search.trim().toLowerCase();
 
-    return rows.filter((item) => {
-      const matchesSearch =
-        !query ||
-        [
-       
-          item["Original Bill Id"],
-          (item as any)["Distributor ID"],
-          (item as any)["Distributor Id"],
-          (item as any)["DistributorID"],
-          item["Customer Name"],
-          item["Contact Number"],
-          item["Item Name"],
-          item.SKU,
-          item.Email,
-          item.Reason,
-        ].some((value) =>
-          String(value ?? "").toLowerCase().includes(query)
-        );
-
-      const refunded = Number(item["Refund Amount"] || 0) > 0;
-
-      const matchesRefund =
-        refundFilter === "all" ||
-        (refundFilter === "refunded" && refunded) ||
-        (refundFilter === "not_refunded" && !refunded);
-
-      return matchesSearch && matchesRefund;
-    });
+    return rows.filter((item) =>
+      matchesReturnFilters(item, query, refundFilter)
+    );
   }, [rows, search, refundFilter]);
 
   /* ================= SUMMARY ================= */
@@ -535,118 +667,431 @@ const ReturnsReportPage = () => {
   const summary = useMemo(() => {
     return rows.reduce(
       (acc, item) => {
-        acc.refundAmount += Number(item["Refund Amount"] || 0);
+        acc.refundAmount += Number(
+          item["Refund Amount"] || 0
+        );
+
         acc.quantity += Number(item.QTY || 0);
+
         return acc;
       },
-      { refundAmount: 0, quantity: 0 }
+      {
+        refundAmount: 0,
+        quantity: 0,
+      }
     );
   }, [rows]);
 
   const refundedRows = useMemo(
     () =>
-      rows.filter((r) => Number(r["Refund Amount"] || 0) > 0)
-        .length,
+      rows.filter(
+        (r) => Number(r["Refund Amount"] || 0) > 0
+      ).length,
     [rows]
   );
 
+  /* ================= FILTER ACTIONS ================= */
+
   const clearFilters = () => {
+    const nothingToClear =
+      !search &&
+      refundFilter === "all" &&
+      !draftFrom &&
+      !draftTo &&
+      !appliedFrom &&
+      !appliedTo &&
+      currentPage === 1;
+
     setSearch("");
     setRefundFilter("all");
+
     setDraftFrom("");
     setDraftTo("");
+
     setAppliedFrom("");
     setAppliedTo("");
+
     setCurrentPage(1);
+
+    if (nothingToClear) {
+      void fetchReports(false);
+    }
   };
 
   /* ================= APPLY DATE FILTER ================= */
 
   const applyDateFilter = () => {
-    if (draftFrom && draftTo && draftFrom > draftTo) {
-      toast.error("From date cannot be greater than To date");
+    if (
+      draftFrom &&
+      draftTo &&
+      draftFrom > draftTo
+    ) {
+      toast.error(
+        "From date cannot be greater than To date"
+      );
       return;
     }
-    setAppliedFrom(draftFrom);
-    setAppliedTo(draftTo);
+
+    const nextFrom = draftFrom || "";
+    const nextTo = draftTo || "";
+
+    const unchanged =
+      nextFrom === appliedFrom &&
+      nextTo === appliedTo;
+
+    if (unchanged) {
+      if (currentPage === 1) {
+        void fetchReports(false);
+      } else {
+        setCurrentPage(1);
+      }
+
+      return;
+    }
+
+    setAppliedFrom(nextFrom);
+    setAppliedTo(nextTo);
     setCurrentPage(1);
   };
 
-  /* ================= CSV EXPORT ================= */
+  /* ================= EXPORT ALL PAGES ================= */
 
-  const exportCSV = () => {
+  const exportCSV = async () => {
     if (!canExport) {
-      toast.error("You don't have permission to export this report.");
+      toast.error(
+        "You don't have permission to export this report."
+      );
       return;
     }
 
-    if (!filteredRows.length) {
-      toast.error("No return records available to export");
+    if (loading || refreshing || exporting) return;
+
+    if (hasUnappliedDateChanges) {
+      toast.error(
+        "Please click Apply before exporting the report."
+      );
       return;
     }
 
-    const headers = [
-    
-      "Original Bill Id",
-      "Distributor ID",
-      "Refund Amount",
-      "Reason",
-      "Refund Date",
-      "Customer Name",
-      "Contact Number",
-      "Item Name",
-      "SKU",
-      "QTY",
-      "Email",
-    ];
+    setExporting(true);
 
-    const csvRows = filteredRows.map((item) =>
-      headers.map((header) => {
-        if (header === "Distributor ID") {
-          return escapeCsv(
-            (item as any)["Distributor ID"] ??
-              (item as any)["Distributor Id"] ??
-              (item as any)["DistributorID"]
+    setExportProgress("Preparing returns report...");
+    setExportPercent(0);
+    setExportFetched(0);
+    setExportTotal(null);
+
+    try {
+      /*
+       * Search and refund filtering are client-side.
+       * Date filtering is applied through API parameters.
+       *
+       * Always fetch from page 1 to the last API page.
+       */
+
+      const exportSearch = search.trim().toLowerCase();
+      const exportRefundFilter = refundFilter;
+
+      const getExportParams = (
+        page: number
+      ): ReturnsReportFilters => ({
+        from_date: appliedFrom || "",
+        to_date: appliedTo || "",
+        page,
+        per_page: PER_PAGE,
+      });
+
+      /* ================= STEP 1: FIRST PAGE ================= */
+
+      setExportProgress("Fetching page 1...");
+
+      const firstResponse: any =
+        await returnsReportApi.getAll(
+          getExportParams(1)
+        );
+
+      if (!Array.isArray(firstResponse?.data)) {
+        throw new Error(
+          firstResponse?.message ||
+            "Unable to fetch returns records."
+        );
+      }
+
+      const firstPageRecords: ReturnsReportItem[] =
+        firstResponse.data;
+
+      const allRecords: ReturnsReportItem[] = [
+        ...firstPageRecords,
+      ];
+
+      setExportFetched(firstPageRecords.length);
+
+      /* ================= STEP 2: PAGINATION INFO ================= */
+
+      const rawTotal =
+        firstResponse.pagination?.total;
+
+      const rawLastPage =
+        firstResponse.pagination?.last_page;
+
+      const parsedTotal = Number(rawTotal);
+      const parsedLastPage = Number(rawLastPage);
+
+      const validTotal =
+        rawTotal !== undefined &&
+        rawTotal !== null &&
+        rawTotal !== "" &&
+        Number.isFinite(parsedTotal) &&
+        parsedTotal >= 0;
+
+      const validLastPage =
+        rawLastPage !== undefined &&
+        rawLastPage !== null &&
+        rawLastPage !== "" &&
+        Number.isFinite(parsedLastPage) &&
+        parsedLastPage >= 1;
+
+      let totalPages: number | null = null;
+
+      if (validLastPage) {
+        totalPages = Math.ceil(parsedLastPage);
+      } else if (validTotal) {
+        totalPages = Math.max(
+          1,
+          Math.ceil(parsedTotal / PER_PAGE)
+        );
+      } else if (
+        firstPageRecords.length < PER_PAGE
+      ) {
+        totalPages = 1;
+      }
+
+      setExportTotal(
+        validTotal ? parsedTotal : null
+      );
+
+      if (
+        totalPages !== null &&
+        totalPages > MAX_EXPORT_PAGES
+      ) {
+        throw new Error(
+          "Export exceeds the maximum supported page limit."
+        );
+      }
+
+      if (totalPages !== null) {
+        setExportPercent(
+          Math.round((1 / totalPages) * 85)
+        );
+      }
+
+      /* ================= STEP 3: REMAINING PAGES ================= */
+
+      let page = 2;
+
+      while (
+        totalPages === null ||
+        page <= totalPages
+      ) {
+        if (page > MAX_EXPORT_PAGES) {
+          throw new Error(
+            "Export stopped because the maximum page limit was reached."
           );
         }
-        return escapeCsv(
-          item[header as keyof ReturnsReportItem]
+
+        setExportProgress(
+          totalPages !== null
+            ? `Fetching page ${page} of ${totalPages}...`
+            : `Fetching page ${page}...`
         );
-      })
-    );
 
-    const csvContent = [
-      headers.map(escapeCsv).join(","),
-      ...csvRows.map((row) => row.join(",")),
-    ].join("\r\n");
+        const response: any =
+          await returnsReportApi.getAll(
+            getExportParams(page)
+          );
 
-    const blob = new Blob(["\uFEFF" + csvContent], {
-      type: "text/csv;charset=utf-8;",
-    });
+        if (!Array.isArray(response?.data)) {
+          throw new Error(
+            response?.message ||
+              `Failed to fetch returns report page ${page}.`
+          );
+        }
 
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
+        const pageRecords: ReturnsReportItem[] =
+          response.data;
 
-    link.href = url;
-    link.download = `returns-report-${new Date()
-      .toISOString()
-      .slice(0, 10)}.csv`;
+        allRecords.push(...pageRecords);
 
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+        setExportFetched(allRecords.length);
 
-    URL.revokeObjectURL(url);
+        /*
+         * Update progress based on actual fetched page.
+         */
 
-    toast.success("Returns report exported successfully");
+        if (totalPages !== null) {
+          setExportPercent(
+            Math.min(
+              85,
+              Math.round((page / totalPages) * 85)
+            )
+          );
+        }
+
+        /*
+         * When API pagination metadata is missing,
+         * stop once a page contains fewer than PER_PAGE records.
+         */
+
+        if (
+          totalPages === null &&
+          pageRecords.length < PER_PAGE
+        ) {
+          setExportTotal(allRecords.length);
+          setExportPercent(85);
+          break;
+        }
+
+        page += 1;
+      }
+
+      /* ================= STEP 4: APPLY CLIENT FILTERS ================= */
+
+      setExportProgress("Applying search and refund filters...");
+
+      const exportRows = allRecords.filter((item) =>
+        matchesReturnFilters(
+          item,
+          exportSearch,
+          exportRefundFilter
+        )
+      );
+
+      if (!exportRows.length) {
+        toast.error(
+          "No return records match the selected filters."
+        );
+        return;
+      }
+
+      /* ================= STEP 5: PREPARE CSV ================= */
+
+      setExportFetched(allRecords.length);
+
+      setExportProgress(
+        `Preparing ${numberFormat(exportRows.length)} matching records...`
+      );
+
+      setExportPercent(90);
+
+      const headers = [
+        "Original Bill Id",
+        "Refund Bill Id",
+        "Distributor ID",
+        "Refund Amount",
+        "Reason",
+        "Refund Date",
+        "Customer Name",
+        "Contact Number",
+        "Item Name",
+        "SKU",
+        "QTY",
+        "Email",
+      ];
+
+      /* ================= STEP 6: CSV ROWS ================= */
+
+      const csvRows = exportRows.map((item) => {
+        return headers.map((header) => {
+          if (header === "Distributor ID") {
+            return escapeCsv(getDistributorId(item));
+          }
+
+          return escapeCsv(
+            item[header as keyof ReturnsReportItem]
+          );
+        });
+      });
+
+      /* ================= STEP 7: CREATE CSV ================= */
+
+      setExportProgress("Creating Excel-compatible CSV file...");
+      setExportPercent(96);
+
+      const csvContent = [
+        headers.map(escapeCsv).join(","),
+        ...csvRows.map((row) => row.join(",")),
+      ].join("\r\n");
+
+      const blob = new Blob(
+        ["\uFEFF" + csvContent],
+        {
+          type: "text/csv;charset=utf-8;",
+        }
+      );
+
+      /* ================= STEP 8: DOWNLOAD ================= */
+
+      setExportProgress("Starting CSV download...");
+      setExportPercent(98);
+
+      const url = URL.createObjectURL(blob);
+
+      const link = document.createElement("a");
+
+      link.href = url;
+
+      link.download = `returns-report-all-pages-${formatDateInput(
+        new Date()
+      )}.csv`;
+
+      document.body.appendChild(link);
+
+      link.click();
+
+      document.body.removeChild(link);
+
+      /*
+       * Allow the browser to start the download.
+       */
+
+      window.setTimeout(() => {
+        URL.revokeObjectURL(url);
+      }, 1000);
+
+      /* ================= STEP 9: SUCCESS ================= */
+
+      setExportPercent(100);
+
+      toast.success(
+        `${numberFormat(exportRows.length)} return records exported successfully.`
+      );
+    } catch (err: any) {
+      console.error(
+        "Returns CSV export error:",
+        err
+      );
+
+      toast.error(
+        err?.response?.data?.message ||
+          err?.message ||
+          "Failed to export returns report."
+      );
+    } finally {
+      setExporting(false);
+      setExportProgress("");
+      setExportPercent(0);
+      setExportFetched(0);
+      setExportTotal(null);
+    }
   };
 
-  /* ================= PAGINATION ================= */
+  /* ================= PAGINATION INFO ================= */
 
   const startRecord =
     pagination.total === 0
       ? 0
-      : (pagination.current_page - 1) * pagination.per_page + 1;
+      : (pagination.current_page - 1) *
+          pagination.per_page +
+        1;
 
   const endRecord = Math.min(
     pagination.current_page * pagination.per_page,
@@ -655,10 +1100,13 @@ const ReturnsReportPage = () => {
 
   /* ================= LOADING ================= */
 
-  const pageLoading = permissionsLoading || logoLoading;
+  const pageLoading =
+    permissionsLoading || logoLoading;
 
   if (pageLoading) {
-    return <PermissionLoadingState logoUrl={logoUrl} />;
+    return (
+      <PermissionLoadingState logoUrl={logoUrl} />
+    );
   }
 
   /* ================= ACCESS DENIED ================= */
@@ -670,9 +1118,11 @@ const ReturnsReportPage = () => {
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EEF5FF] text-[#C23B32]">
             <ShieldAlert size={26} />
           </div>
+
           <h2 className="text-lg font-bold text-gray-900">
             Access Denied
           </h2>
+
           <p className="mt-2 text-sm text-gray-500">
             You don't have permission to view the Returns Report.
           </p>
@@ -686,15 +1136,19 @@ const ReturnsReportPage = () => {
   return (
     <div
       className="min-h-screen space-y-5 p-3 sm:p-5 lg:p-6"
-      style={{ background: THEME.background }}
+      style={{
+        background: THEME.background,
+      }}
     >
-      {/* HEADER */}
+      {/* ================= HEADER ================= */}
 
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold text-[#2D6FE8]">
             <span>Reports</span>
+
             <ChevronRight size={13} />
+
             <span>Returns Report</span>
           </div>
 
@@ -709,37 +1163,61 @@ const ReturnsReportPage = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {/* REFRESH */}
+
           <button
             type="button"
-            onClick={() => {
-              setRefreshKey((k) => k + 1);
-              fetchReports(false);
-            }}
-            disabled={refreshing || loading}
+            onClick={() => void fetchReports(false)}
+            disabled={refreshing || loading || exporting}
             className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[#DCE6F2] bg-white px-4 text-sm font-semibold text-gray-700 transition hover:bg-gray-50 disabled:opacity-60"
           >
             <RefreshCw
               size={15}
-              className={refreshing ? "animate-spin" : ""}
+              className={
+                refreshing ? "animate-spin" : ""
+              }
             />
+
             Refresh
           </button>
+
+          {/* EXPORT ALL CSV */}
 
           {canExport && (
             <button
               type="button"
-              onClick={exportCSV}
-              disabled={!filteredRows.length}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#2D6FE8] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-50"
+              onClick={() => void exportCSV()}
+              disabled={
+                loading ||
+                refreshing ||
+                exporting ||
+                pagination.total === 0 ||
+                hasUnappliedDateChanges
+              }
+              className="inline-flex h-10 min-w-[140px] items-center justify-center gap-2 rounded-lg bg-[#2D6FE8] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Download size={16} />
-              Export CSV
+              {exporting ? (
+                <>
+                  <Loader2
+                    size={16}
+                    className="animate-spin"
+                  />
+
+                  <span>Exporting...</span>
+                </>
+              ) : (
+                <>
+                  <Download size={16} />
+
+                  <span>Export CSV</span>
+                </>
+              )}
             </button>
           )}
         </div>
       </div>
 
-      {/* COMPACT SUMMARY CARDS */}
+      {/* ================= SUMMARY CARDS ================= */}
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         <CompactSummaryCard
@@ -806,99 +1284,158 @@ const ReturnsReportPage = () => {
         />
       </div>
 
-      {/* FILTERS */}
+      {/* ================= FILTERS ================= */}
 
       <div className="rounded-xl border border-[#DCE6F2] bg-white p-4 shadow-sm">
         <div className="mb-4 flex items-center gap-2">
-          <Search size={17} className="text-[#2D6FE8]" />
+          <Search
+            size={17}
+            className="text-[#2D6FE8]"
+          />
+
           <h2 className="text-sm font-bold text-gray-800">
             Search & Filters
           </h2>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(220px,1.5fr)_1fr_1fr_1fr_auto]">
+          {/* SEARCH */}
+
           <div className="relative">
             <Search
               size={16}
               className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
             />
+
             <input
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              disabled={exporting}
+              onChange={(e) =>
+                setSearch(e.target.value)
+              }
               placeholder="Search customer, bill ID, SKU..."
-              className="h-10 w-full rounded-lg border border-[#DCE6F2] bg-white pl-9 pr-3 text-sm text-gray-700 outline-none transition placeholder:text-gray-400 focus:border-[#2D6FE8] focus:ring-2 focus:ring-blue-100"
+              className="h-10 w-full rounded-lg border border-[#DCE6F2] bg-white pl-9 pr-3 text-sm text-gray-700 outline-none transition placeholder:text-gray-400 focus:border-[#2D6FE8] focus:ring-2 focus:ring-blue-100 disabled:bg-gray-50"
             />
           </div>
+
+          {/* FROM DATE */}
 
           <div className="relative">
             <CalendarDays
               size={15}
               className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
             />
+
             <input
               type="date"
               value={draftFrom}
-              onChange={(e) => setDraftFrom(e.target.value)}
-              className="h-10 w-full rounded-lg border border-[#DCE6F2] bg-white pl-9 pr-3 text-sm text-gray-700 outline-none focus:border-[#2D6FE8]"
+              disabled={exporting}
+              max={draftTo || undefined}
+              onChange={(e) =>
+                setDraftFrom(e.target.value)
+              }
+              className="h-10 w-full rounded-lg border border-[#DCE6F2] bg-white pl-9 pr-3 text-sm text-gray-700 outline-none focus:border-[#2D6FE8] disabled:bg-gray-50"
             />
           </div>
+
+          {/* TO DATE */}
 
           <div className="relative">
             <CalendarDays
               size={15}
               className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
             />
+
             <input
               type="date"
               value={draftTo}
+              disabled={exporting}
               min={draftFrom || undefined}
-              onChange={(e) => setDraftTo(e.target.value)}
-              className="h-10 w-full rounded-lg border border-[#DCE6F2] bg-white pl-9 pr-3 text-sm text-gray-700 outline-none focus:border-[#2D6FE8]"
+              onChange={(e) =>
+                setDraftTo(e.target.value)
+              }
+              className="h-10 w-full rounded-lg border border-[#DCE6F2] bg-white pl-9 pr-3 text-sm text-gray-700 outline-none focus:border-[#2D6FE8] disabled:bg-gray-50"
             />
           </div>
 
+          {/* REFUND FILTER */}
+
           <select
             value={refundFilter}
-            onChange={(e) => setRefundFilter(e.target.value)}
-            className="h-10 w-full rounded-lg border border-[#DCE6F2] bg-white px-3 text-sm text-gray-700 outline-none focus:border-[#2D6FE8]"
+            disabled={exporting}
+            onChange={(e) =>
+              setRefundFilter(e.target.value)
+            }
+            className="h-10 w-full rounded-lg border border-[#DCE6F2] bg-white px-3 text-sm text-gray-700 outline-none focus:border-[#2D6FE8] disabled:bg-gray-50"
           >
             <option value="all">All Refunds</option>
             <option value="refunded">Refunded</option>
             <option value="not_refunded">Not Refunded</option>
           </select>
 
+          {/* ACTIONS */}
+
           <div className="flex gap-2">
             <button
               type="button"
               onClick={applyDateFilter}
-              disabled={loading}
+              disabled={loading || exporting}
               className="flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-[#2D6FE8] px-4 text-sm font-semibold text-white transition hover:bg-[#1E40AF] disabled:opacity-60"
             >
               <Filter size={15} />
+
               Apply
             </button>
 
             <button
               type="button"
               onClick={clearFilters}
+              disabled={exporting}
               title="Clear filters"
-              className="flex h-10 items-center justify-center gap-2 rounded-lg border border-[#DCE6F2] bg-white px-3 text-sm font-semibold text-gray-600 transition hover:bg-gray-50 hover:text-red-500"
+              className="flex h-10 items-center justify-center gap-2 rounded-lg border border-[#DCE6F2] bg-white px-3 text-sm font-semibold text-gray-600 transition hover:bg-gray-50 hover:text-red-500 disabled:opacity-50"
             >
               <X size={15} />
             </button>
           </div>
         </div>
+
+        <div className="mt-3 flex flex-col gap-1 border-t border-gray-100 pt-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-[10px] text-gray-400">
+            Search and refund filters apply automatically. Select dates and
+            click Apply.
+          </p>
+
+          <p className="text-[10px] font-semibold text-[#2D6FE8]">
+            Applied Date:{" "}
+            {appliedFrom && appliedTo
+              ? `${appliedFrom} to ${appliedTo}`
+              : appliedFrom
+                ? `From ${appliedFrom}`
+                : appliedTo
+                  ? `Up to ${appliedTo}`
+                  : "All dates"}
+          </p>
+        </div>
+
+        {hasUnappliedDateChanges && (
+          <p className="mt-2 text-[10px] font-medium text-orange-600">
+            Date range changed. Click Apply before exporting.
+          </p>
+        )}
       </div>
 
-      {/* TABLE */}
+      {/* ================= TABLE ================= */}
 
       <div className="overflow-hidden rounded-xl border border-[#DCE6F2] bg-white shadow-sm">
+        {/* TABLE HEADER */}
+
         <div className="flex flex-col justify-between gap-2 border-b border-[#DCE6F2] p-4 sm:flex-row sm:items-center">
           <div>
             <h2 className="text-base font-bold text-gray-900">
               Returns Records
             </h2>
+
             <p className="mt-1 text-xs text-gray-500">
               Complete return, refund and product information
             </p>
@@ -909,12 +1446,15 @@ const ReturnsReportPage = () => {
           </span>
         </div>
 
+        {/* LOADING */}
+
         {loading ? (
           <div className="flex min-h-[280px] flex-col items-center justify-center">
             <Loader2
               size={32}
               className="animate-spin text-[#2D6FE8]"
             />
+
             <p className="mt-3 text-sm font-medium text-gray-500">
               Loading returns report...
             </p>
@@ -924,15 +1464,18 @@ const ReturnsReportPage = () => {
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-red-50 text-red-500">
               <X size={25} />
             </div>
+
             <h3 className="mt-4 text-base font-bold text-gray-800">
               Unable to load returns report
             </h3>
+
             <p className="mt-1 max-w-sm text-sm text-gray-500">
               {error}
             </p>
+
             <button
               type="button"
-              onClick={() => fetchReports()}
+              onClick={() => void fetchReports(true)}
               className="mt-4 rounded-lg bg-[#2D6FE8] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E40AF]"
             >
               Retry
@@ -943,12 +1486,15 @@ const ReturnsReportPage = () => {
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EAF3FF] text-[#2D6FE8]">
               <FileText size={25} />
             </div>
+
             <h3 className="mt-4 text-base font-bold text-gray-800">
               No Return Records Found
             </h3>
+
             <p className="mt-1 max-w-sm text-sm text-gray-500">
               No records match your search or selected filters.
             </p>
+
             <button
               type="button"
               onClick={clearFilters}
@@ -959,7 +1505,7 @@ const ReturnsReportPage = () => {
           </div>
         ) : (
           <>
-            {/* DESKTOP TABLE */}
+            {/* ================= DESKTOP TABLE ================= */}
 
             <div className="hidden overflow-x-auto lg:block">
               <table className="w-full border-collapse text-left">
@@ -997,40 +1543,51 @@ const ReturnsReportPage = () => {
                         key={key}
                         className="transition hover:bg-[#F8FBFF]"
                       >
+                        {/* ORDER REFERENCE */}
+
                         <td className="px-4 py-4 align-top">
                           <p className="text-xs font-bold text-[#2D6FE8]">
                             {safeValue(item["Original Bill Id"])}
                           </p>
+
                           <p className="mt-1 whitespace-nowrap text-[11px] text-gray-500">
-                            Refund: {safeValue(item["Refund Bill Id"])}
+                            Refund:{" "}
+                            {safeValue(item["Refund Bill Id"])}
                           </p>
+
                           <p className="mt-1 text-[10px] text-gray-400">
                             Distributor:{" "}
-                            {safeValue(
-                              (item as any)["Distributor ID"] ??
-                                (item as any)["Distributor Id"] ??
-                                (item as any)["DistributorID"]
-                            )}
+                            {safeValue(getDistributorId(item))}
                           </p>
                         </td>
+
+                        {/* CUSTOMER */}
 
                         <td className="max-w-[180px] px-4 py-4 align-top">
                           <p className="truncate text-xs font-semibold text-gray-800">
                             {safeValue(item["Customer Name"])}
                           </p>
+
                           <p className="mt-1 text-[11px] text-gray-500">
                             {safeValue(item["Contact Number"])}
                           </p>
+
                           <p className="mt-1 truncate text-[10px] text-gray-400">
                             {safeValue(item.Email)}
                           </p>
                         </td>
 
+                        {/* REFUND AMOUNT */}
+
                         <td className="px-4 py-4 align-top">
                           <p className="whitespace-nowrap text-xs font-bold text-[#15803D]">
-                            {money(Number(item["Refund Amount"]))}
+                            {money(
+                              Number(item["Refund Amount"])
+                            )}
                           </p>
                         </td>
+
+                        {/* QTY */}
 
                         <td className="px-4 py-4 align-top">
                           <p className="text-xs font-semibold text-gray-800">
@@ -1038,20 +1595,27 @@ const ReturnsReportPage = () => {
                           </p>
                         </td>
 
+                        {/* PRODUCT */}
+
                         <td className="max-w-[220px] px-4 py-4 align-top">
                           <p className="line-clamp-2 text-xs font-semibold text-gray-800">
                             {safeValue(item["Item Name"])}
                           </p>
+
                           <p className="mt-1 truncate text-[10px] text-gray-400">
                             SKU: {safeValue(item.SKU)}
                           </p>
                         </td>
+
+                        {/* REASON */}
 
                         <td className="max-w-[180px] px-4 py-4 align-top">
                           <p className="line-clamp-2 text-[11px] leading-5 text-gray-600">
                             {safeValue(item.Reason)}
                           </p>
                         </td>
+
+                        {/* REFUND DATE */}
 
                         <td className="px-4 py-4 align-top">
                           <p className="whitespace-nowrap text-[11px] text-gray-600">
@@ -1065,7 +1629,7 @@ const ReturnsReportPage = () => {
               </table>
             </div>
 
-            {/* MOBILE CARDS */}
+            {/* ================= MOBILE CARDS ================= */}
 
             <div className="space-y-3 p-3 lg:hidden">
               {filteredRows.map((item, index) => (
@@ -1081,7 +1645,7 @@ const ReturnsReportPage = () => {
               ))}
             </div>
 
-            {/* PAGINATION */}
+            {/* ================= PAGINATION ================= */}
 
             <div className="flex flex-col justify-between gap-3 border-t border-[#DCE6F2] px-4 py-3 sm:flex-row sm:items-center">
               <p className="text-xs text-gray-500">
@@ -1099,11 +1663,19 @@ const ReturnsReportPage = () => {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  disabled={currentPage <= 1 || loading}
+                  disabled={
+                    currentPage <= 1 ||
+                    loading ||
+                    refreshing ||
+                    exporting
+                  }
                   onClick={() =>
-                    setCurrentPage((page) => Math.max(1, page - 1))
+                    setCurrentPage((page) =>
+                      Math.max(1, page - 1)
+                    )
                   }
                   className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#DCE6F2] text-gray-600 transition hover:bg-[#EAF3FF] disabled:cursor-not-allowed disabled:opacity-40"
+                  aria-label="Previous page"
                 >
                   <ChevronLeft size={16} />
                 </button>
@@ -1116,14 +1688,21 @@ const ReturnsReportPage = () => {
                 <button
                   type="button"
                   disabled={
-                    currentPage >= pagination.last_page || loading
+                    currentPage >= pagination.last_page ||
+                    loading ||
+                    refreshing ||
+                    exporting
                   }
                   onClick={() =>
                     setCurrentPage((page) =>
-                      Math.min(pagination.last_page, page + 1)
+                      Math.min(
+                        pagination.last_page,
+                        page + 1
+                      )
                     )
                   }
                   className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#DCE6F2] text-gray-600 transition hover:bg-[#EAF3FF] disabled:cursor-not-allowed disabled:opacity-40"
+                  aria-label="Next page"
                 >
                   <ChevronRight size={16} />
                 </button>
@@ -1133,7 +1712,142 @@ const ReturnsReportPage = () => {
         )}
       </div>
 
-      
+      {/* ================= EXPORT PROGRESS POPUP ================= */}
+
+      {exporting && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[3px]">
+          <div
+            className="w-full max-w-md overflow-hidden rounded-2xl border border-[#DCE6F2] bg-white shadow-2xl"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="returns-export-title"
+            aria-describedby="returns-export-description"
+          >
+            {/* MODAL HEADER */}
+
+            <div className="border-b border-[#E8EEF6] p-5">
+              <div className="flex items-center gap-3">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#EAF3FF] text-[#2D6FE8]">
+                  <FileText size={23} />
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <h3
+                    id="returns-export-title"
+                    className="text-base font-bold text-gray-900"
+                  >
+                    Preparing Returns Report
+                  </h3>
+
+                  <p className="mt-1 text-xs text-gray-500">
+                    Downloading all matching records
+                  </p>
+                </div>
+
+                <Loader2
+                  size={21}
+                  className="shrink-0 animate-spin text-[#2D6FE8]"
+                />
+              </div>
+            </div>
+
+            {/* MODAL BODY */}
+
+            <div className="space-y-5 p-5">
+              {/* PROGRESS TEXT */}
+
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-gray-800">
+                    {exportProgress}
+                  </p>
+
+                  <p
+                    id="returns-export-description"
+                    className="mt-1 text-xs text-gray-400"
+                  >
+                    Please wait while all pages are being processed.
+                  </p>
+                </div>
+
+                <span className="shrink-0 text-xl font-bold tabular-nums text-[#2D6FE8]">
+                  {exportTotal !== null
+                    ? `${exportPercent}%`
+                    : "In progress"}
+                </span>
+              </div>
+
+              {/* PROGRESS BAR */}
+
+              <div
+                className="h-3 w-full overflow-hidden rounded-full bg-[#EAF0F8]"
+                role="progressbar"
+                aria-label="Returns report export progress"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={
+                  exportTotal !== null
+                    ? exportPercent
+                    : undefined
+                }
+              >
+                <div
+                  className={`h-full rounded-full bg-[#2D6FE8] transition-all duration-500 ease-out ${
+                    exportTotal === null
+                      ? "w-[35%] animate-pulse"
+                      : ""
+                  }`}
+                  style={{
+                    width:
+                      exportTotal !== null
+                        ? `${exportPercent}%`
+                        : "35%",
+                  }}
+                />
+              </div>
+
+              {/* RECORD COUNTS */}
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl border border-[#E8EEF6] bg-[#F8FAFD] p-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">
+                    Records Fetched
+                  </p>
+
+                  <p className="mt-1 text-lg font-bold tabular-nums text-gray-900">
+                    {numberFormat(exportFetched)}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-[#E8EEF6] bg-[#F8FAFD] p-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">
+                    Total Records
+                  </p>
+
+                  <p className="mt-1 text-lg font-bold tabular-nums text-[#2D6FE8]">
+                    {exportTotal !== null
+                      ? numberFormat(exportTotal)
+                      : "Calculating..."}
+                  </p>
+                </div>
+              </div>
+
+              {/* FOOTER */}
+
+              <div className="flex items-center justify-center gap-2 rounded-lg bg-[#EAF3FF] px-3 py-3">
+                <Loader2
+                  size={15}
+                  className="shrink-0 animate-spin text-[#2D6FE8]"
+                />
+
+                <p className="text-center text-[11px] font-medium text-[#1E40AF]">
+                  Please don't refresh or close this page.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

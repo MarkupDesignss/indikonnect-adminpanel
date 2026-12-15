@@ -1,3 +1,4 @@
+
 import React, {
   useCallback,
   useEffect,
@@ -12,8 +13,6 @@ import { toast } from "react-toastify";
 
 import {
   FiSearch,
-  FiChevronLeft,
-  FiChevronRight,
   FiPackage,
   FiBox,
   FiAlertTriangle,
@@ -42,11 +41,12 @@ import PermissionLoadingState from "@/components/common/PermissionLoadingState";
 const DEFAULT_LOGO_URL =
   "https://www.markupdesigns.net/indikonnect/storage/logos/MmVFOudCiVU3Y8C0sf2gEEXna5jSKroCDj8xYMo0.png";
 
+const API_PER_PAGE = 200;
+
 // =====================================================
 // TYPES
 // =====================================================
 
-// API response includes hsn_code.
 type WarehouseProductWithHsn = WarehouseProduct & {
   hsn_code?: string | null;
 };
@@ -88,16 +88,24 @@ type StockStatus = keyof typeof STOCK_STATUS_META;
 // =====================================================
 
 const formatCurrency = (value: string | number) => {
-  const num = typeof value === "string" ? parseFloat(value) : value;
+  if (value === null || value === undefined || value === "") {
+    return "—";
+  }
 
-  if (isNaN(num)) {
+  const num = typeof value === "string"
+    ? parseFloat(value)
+    : value;
+
+  if (!Number.isFinite(num)) {
     return "—";
   }
 
   return `₹${num.toLocaleString("en-IN")}`;
 };
 
-const getStockStatus = (product: WarehouseProduct): StockStatus => {
+const getStockStatus = (
+  product: WarehouseProduct,
+): StockStatus => {
   const status = product.warehouse_stock?.stock_status;
 
   if (
@@ -113,15 +121,77 @@ const getStockStatus = (product: WarehouseProduct): StockStatus => {
 
 const csvEscape = (value: unknown): string => {
   const str =
-    value === null || value === undefined ? "" : String(value);
+    value === null || value === undefined
+      ? ""
+      : String(value);
 
-  const escaped = str.replace(/"/g, '""');
-
-  return `"${escaped}"`;
+  return `"${str.replace(/"/g, '""')}"`;
 };
 
 // =====================================================
-// HELPER COMPONENTS
+// FETCH ALL WAREHOUSE PRODUCTS
+// =====================================================
+
+const fetchAllWarehouseProducts = async (
+  warehouseId: number,
+) => {
+  const firstRes = await warehouseStocksApi.getByWarehouse(
+    warehouseId,
+    {
+      page: 1,
+      per_page: API_PER_PAGE,
+    },
+  );
+
+  const firstProducts = firstRes.data?.data ?? [];
+
+  const lastPage = Math.max(
+    Number(firstRes.data?.pagination?.last_page ?? 1),
+    1,
+  );
+
+  let allProducts: WarehouseProduct[] = [
+    ...firstProducts,
+  ];
+
+  // Fetch all remaining API pages internally.
+
+  for (
+    let currentPage = 2;
+    currentPage <= lastPage;
+    currentPage++
+  ) {
+    const res = await warehouseStocksApi.getByWarehouse(
+      warehouseId,
+      {
+        page: currentPage,
+        per_page: API_PER_PAGE,
+      },
+    );
+
+    const pageProducts = res.data?.data ?? [];
+
+    if (pageProducts.length === 0) {
+      break;
+    }
+
+    allProducts = [
+      ...allProducts,
+      ...pageProducts,
+    ];
+  }
+
+  return {
+    products: allProducts,
+    warehouseName: firstRes.data?.warehouse?.name ?? "",
+    total: Number(
+      firstRes.data?.pagination?.total ?? allProducts.length,
+    ),
+  };
+};
+
+// =====================================================
+// STAT BADGE
 // =====================================================
 
 const StatBadge = ({
@@ -154,6 +224,7 @@ const AccessDenied: React.FC = () => {
   return (
     <div className="flex min-h-[60vh] w-full items-center justify-center bg-[#F4F8FD] p-4 font-poppins">
       <div className="w-full max-w-md rounded-2xl border border-[#DCE6F2] bg-white p-8 text-center shadow-[0_8px_30px_rgba(45,111,232,0.08)]">
+
         <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FEF2F2] text-[#C23B32]">
           <FiAlertCircle size={26} />
         </div>
@@ -169,6 +240,7 @@ const AccessDenied: React.FC = () => {
         <div className="mt-5 rounded-xl border border-[#C23B32]/15 bg-[#FEF2F2] px-4 py-3 text-[10px] font-semibold text-[#C23B32]">
           Contact your administrator to request access.
         </div>
+
       </div>
     </div>
   );
@@ -183,10 +255,6 @@ const WarehouseProducts = () => {
     warehouseId: string;
   }>();
 
-  // ===================================================
-  // WAREHOUSE ID
-  // ===================================================
-
   const warehouseId = Number(paramWarehouseId) || 1;
 
   // ===================================================
@@ -199,24 +267,24 @@ const WarehouseProducts = () => {
     loading: permissionsLoading,
   } = usePermissions();
 
-  // ===================================================
-  // VIEW PERMISSION
-  // ===================================================
-
   const canViewWarehouseProducts = useMemo(
-    () => isSuperAdmin || hasPermission("warehouse_product.view"),
+    () =>
+      isSuperAdmin ||
+      hasPermission("warehouse_product.view"),
     [isSuperAdmin, hasPermission],
   );
 
   // ===================================================
-  // INITIAL LOADING STATES
+  // LOADING STATES
   // ===================================================
 
-  const [initialDataLoading, setInitialDataLoading] = useState(true);
+  const [initialDataLoading, setInitialDataLoading] =
+    useState(true);
 
   const [logoLoading, setLogoLoading] = useState(true);
 
-  const [logoUrl, setLogoUrl] = useState<string>(DEFAULT_LOGO_URL);
+  const [logoUrl, setLogoUrl] =
+    useState<string>(DEFAULT_LOGO_URL);
 
   const hasStartedInitialFetch = useRef(false);
 
@@ -224,23 +292,21 @@ const WarehouseProducts = () => {
   // STATE
   // ===================================================
 
-  const [products, setProducts] = useState<WarehouseProduct[]>([]);
+  const [products, setProducts] = useState<
+    WarehouseProduct[]
+  >([]);
 
-  const [warehouseName, setWarehouseName] = useState<string>("");
+  const [warehouseName, setWarehouseName] =
+    useState("");
 
   const [isLoading, setIsLoading] = useState(true);
 
-  const [page, setPage] = useState(1);
-
-  const [perPage] = useState(25);
-
   const [search, setSearch] = useState("");
-
-  const [totalPages, setTotalPages] = useState(1);
 
   const [total, setTotal] = useState(0);
 
-  const [isDownloading, setIsDownloading] = useState(false);
+  const [isDownloading, setIsDownloading] =
+    useState(false);
 
   // ===================================================
   // FETCH LOGO
@@ -289,7 +355,7 @@ const WarehouseProducts = () => {
   }, []);
 
   // ===================================================
-  // FETCH PRODUCTS
+  // FETCH ALL PRODUCTS
   // ===================================================
 
   const fetchProducts = useCallback(
@@ -297,27 +363,19 @@ const WarehouseProducts = () => {
       try {
         setIsLoading(true);
 
-        const res = await warehouseStocksApi.getByWarehouse(
-          warehouseId,
-          {
-            page,
-            per_page: perPage,
-          },
-        );
+        const result =
+          await fetchAllWarehouseProducts(warehouseId);
 
-        if (res.data) {
-          setProducts(res.data.data ?? []);
+        setProducts(result.products);
 
-          setWarehouseName(res.data.warehouse?.name ?? "");
+        setWarehouseName(result.warehouseName);
 
-          setTotal(res.data.pagination?.total ?? 0);
-
-          setTotalPages(
-            Math.max(res.data.pagination?.last_page ?? 1, 1),
-          );
-        }
+        setTotal(result.total);
       } catch (err: any) {
-        console.error("Warehouse products fetch error:", err);
+        console.error(
+          "Warehouse products fetch error:",
+          err,
+        );
 
         toast.error(
           err?.response?.data?.message ||
@@ -331,7 +389,7 @@ const WarehouseProducts = () => {
         }
       }
     },
-    [warehouseId, page, perPage],
+    [warehouseId],
   );
 
   // ===================================================
@@ -349,7 +407,8 @@ const WarehouseProducts = () => {
       return;
     }
 
-    const isInitialLoad = !hasStartedInitialFetch.current;
+    const isInitialLoad =
+      !hasStartedInitialFetch.current;
 
     hasStartedInitialFetch.current = true;
 
@@ -361,14 +420,16 @@ const WarehouseProducts = () => {
   ]);
 
   // ===================================================
-  // COMBINED INITIAL LOADING
+  // INITIAL LOADING
   // ===================================================
 
   const pageLoading =
-    permissionsLoading || logoLoading || initialDataLoading;
+    permissionsLoading ||
+    logoLoading ||
+    initialDataLoading;
 
   // ===================================================
-  // CLIENT-SIDE SEARCH
+  // SEARCH ALL PRODUCTS
   // ===================================================
 
   const filteredProducts = useMemo(() => {
@@ -378,21 +439,44 @@ const WarehouseProducts = () => {
 
     const q = search.toLowerCase().trim();
 
-    return products.filter(
-      (p) =>
+    return products.filter((p) => {
+      const hsnCode = (
+        p as WarehouseProductWithHsn
+      ).hsn_code;
+
+      return (
         p.name?.toLowerCase().includes(q) ||
         p.product_code?.toLowerCase().includes(q) ||
-        (p as WarehouseProductWithHsn).hsn_code
-          ?.toLowerCase()
-          .includes(q) ||
+        hsnCode?.toLowerCase().includes(q) ||
         p.brand?.title?.toLowerCase().includes(q) ||
         p.category?.title?.toLowerCase().includes(q) ||
-        p.subcategory?.name?.toLowerCase().includes(q),
-    );
+        p.subcategory?.name?.toLowerCase().includes(q)
+      );
+    });
   }, [products, search]);
 
   // ===================================================
-  // DOWNLOAD FULL CSV (ALL PAGES)
+  // STOCK COUNTS
+  // ===================================================
+
+  const stockCounts = useMemo(() => {
+    return {
+      inStock: products.filter(
+        (p) => getStockStatus(p) === "in_stock",
+      ).length,
+
+      lowStock: products.filter(
+        (p) => getStockStatus(p) === "low_stock",
+      ).length,
+
+      outOfStock: products.filter(
+        (p) => getStockStatus(p) === "out_of_stock",
+      ).length,
+    };
+  }, [products]);
+
+  // ===================================================
+  // DOWNLOAD FULL CSV
   // ===================================================
 
   const handleDownloadCsv = useCallback(async () => {
@@ -403,42 +487,10 @@ const WarehouseProducts = () => {
     try {
       setIsDownloading(true);
 
-      const CSV_PER_PAGE = 200;
+      const result =
+        await fetchAllWarehouseProducts(warehouseId);
 
-      const firstRes = await warehouseStocksApi.getByWarehouse(
-        warehouseId,
-        {
-          page: 1,
-          per_page: CSV_PER_PAGE,
-        },
-      );
-
-      const firstPageData = firstRes.data?.data ?? [];
-
-      const lastPage = Math.max(
-        firstRes.data?.pagination?.last_page ?? 1,
-        1,
-      );
-
-      let allProducts: WarehouseProduct[] = [...firstPageData];
-
-      for (let p = 2; p <= lastPage; p++) {
-        const res = await warehouseStocksApi.getByWarehouse(
-          warehouseId,
-          {
-            page: p,
-            per_page: CSV_PER_PAGE,
-          },
-        );
-
-        const pageData = res.data?.data ?? [];
-
-        if (pageData.length === 0) {
-          break;
-        }
-
-        allProducts = [...allProducts, ...pageData];
-      }
+      const allProducts = result.products;
 
       if (allProducts.length === 0) {
         toast.info("No products available to download.");
@@ -449,6 +501,7 @@ const WarehouseProducts = () => {
         "S.No.",
         "Product Name",
         "Product Code",
+        "HSN Code",
         "Brand",
         "Category",
         "Subcategory",
@@ -466,10 +519,15 @@ const WarehouseProducts = () => {
         const stockQty =
           product.warehouse_stock?.total_quantity ?? 0;
 
+        const hsnCode = (
+          product as WarehouseProductWithHsn
+        ).hsn_code;
+
         return [
           idx + 1,
           product.name ?? "",
           product.product_code ?? "",
+          hsnCode ?? "",
           product.brand?.title ?? "",
           product.category?.title ?? "",
           product.subcategory?.name ?? "",
@@ -489,23 +547,33 @@ const WarehouseProducts = () => {
         ...rows,
       ].join("\r\n");
 
-      const blob = new Blob(["\uFEFF" + csvContent], {
-        type: "text/csv;charset=utf-8;",
-      });
+      const blob = new Blob(
+        ["\uFEFF" + csvContent],
+        {
+          type: "text/csv;charset=utf-8;",
+        },
+      );
 
       const url = URL.createObjectURL(blob);
 
       const link = document.createElement("a");
 
-      const safeWarehouseName = (warehouseName || "warehouse")
+      const safeWarehouseName = (
+        result.warehouseName ||
+        warehouseName ||
+        "warehouse"
+      )
         .replace(/[^\w\-]+/g, "_")
         .replace(/_+/g, "_");
 
-      const today = new Date().toISOString().slice(0, 10);
+      const today = new Date()
+        .toISOString()
+        .slice(0, 10);
 
       link.href = url;
 
-      link.download = `${safeWarehouseName}_products_${today}.csv`;
+      link.download =
+        `${safeWarehouseName}_products_${today}.csv`;
 
       link.style.display = "none";
 
@@ -532,14 +600,20 @@ const WarehouseProducts = () => {
     } finally {
       setIsDownloading(false);
     }
-  }, [isDownloading, warehouseId, warehouseName]);
+  }, [
+    isDownloading,
+    warehouseId,
+    warehouseName,
+  ]);
 
   // ===================================================
-  // LOGO LOADING STATE
+  // LOGO LOADING
   // ===================================================
 
   if (pageLoading) {
-    return <PermissionLoadingState logoUrl={logoUrl} />;
+    return (
+      <PermissionLoadingState logoUrl={logoUrl} />
+    );
   }
 
   // ===================================================
@@ -555,16 +629,20 @@ const WarehouseProducts = () => {
   // ===================================================
 
   return (
-    <div className="min-h-screen bg-white p-4 font-poppins md:p-6">
+    <div className="min-h-screen w-full overflow-x-hidden bg-white p-3 font-poppins sm:p-4 md:p-6">
+
       {/* =================================================
           HEADER
       ================================================= */}
 
-      <div className="mb-4">
-        {/* LINE 1: TITLE */}
+      <div className="mb-5">
 
-        <div className="mb-3">
+        {/* TITLE */}
+
+        <div className="mb-4">
+
           <div className="mb-1.5 flex items-center gap-2">
+
             <span className="h-1.5 w-1.5 rounded-full bg-[#2D6FE8]" />
 
             <span className="h-1.5 w-1.5 rounded-full bg-[#FACC15]" />
@@ -572,14 +650,17 @@ const WarehouseProducts = () => {
             <span className="text-[9px] font-bold uppercase tracking-[0.18em] text-[#2D6FE8]">
               Warehouse Management
             </span>
+
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#2D6FE8]/15 bg-[#EAF3FF]">
+
+            <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl border border-[#2D6FE8]/15 bg-[#EAF3FF]">
               <FiBox className="text-[20px] text-[#2D6FE8]" />
             </div>
 
-            <div>
+            <div className="min-w-0">
+
               <h1 className="text-xl font-bold text-[#111827] md:text-2xl">
                 All Products
               </h1>
@@ -592,32 +673,41 @@ const WarehouseProducts = () => {
                 {total > 0 &&
                   ` • ${total} product${total > 1 ? "s" : ""}`}
               </p>
+
             </div>
+
           </div>
         </div>
 
-        {/* LINE 2: SEARCH + STATS + CSV */}
+        {/* SEARCH + STATS + CSV */}
 
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+
           {/* SEARCH */}
 
-          <div className="relative w-full md:w-[320px]">
+          <div className="relative w-full xl:max-w-[340px]">
+
             <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-[#2D6FE8]" />
 
             <input
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search products..."
-              className="w-full rounded-xl border border-[#DCE6F2] bg-[#F4F8FD] py-2.5 pl-10 pr-4 text-sm text-[#111827] placeholder:text-[#6B7280] outline-none transition-colors focus:border-[#2D6FE8] focus:bg-white focus:ring-2 focus:ring-[#2D6FE8]/10"
+              onChange={(e) =>
+                setSearch(e.target.value)
+              }
+              placeholder="Search products, SKU, HSN, brand..."
+              className="h-10 w-full rounded-xl border border-[#DCE6F2] bg-[#F4F8FD] pl-10 pr-4 text-sm text-[#111827] placeholder:text-[#6B7280] outline-none transition-colors focus:border-[#2D6FE8] focus:bg-white focus:ring-2 focus:ring-[#2D6FE8]/10"
             />
+
           </div>
 
           {/* STATS + CSV */}
 
-          <div className="flex flex-wrap items-center gap-2 md:justify-end">
+          <div className="flex flex-wrap items-center gap-2 xl:justify-end">
+
             {!isLoading && products.length > 0 && (
               <>
+
                 <StatBadge
                   icon={FiPackage}
                   value={`${total} Total`}
@@ -627,36 +717,25 @@ const WarehouseProducts = () => {
 
                 <StatBadge
                   icon={FiCheckCircle}
-                  value={`${
-                    products.filter(
-                      (p) => getStockStatus(p) === "in_stock",
-                    ).length
-                  } In Stock`}
+                  value={`${stockCounts.inStock} In Stock`}
                   bg="bg-[#EAF3FF]"
                   color="text-[#2D6FE8]"
                 />
 
                 <StatBadge
                   icon={FiAlertTriangle}
-                  value={`${
-                    products.filter(
-                      (p) => getStockStatus(p) === "low_stock",
-                    ).length
-                  } Low Stock`}
+                  value={`${stockCounts.lowStock} Low Stock`}
                   bg="bg-[#FEF9C3]"
                   color="text-[#A16207]"
                 />
 
                 <StatBadge
                   icon={FiXCircle}
-                  value={`${
-                    products.filter(
-                      (p) => getStockStatus(p) === "out_of_stock",
-                    ).length
-                  } Out of Stock`}
+                  value={`${stockCounts.outOfStock} Out of Stock`}
                   bg="bg-[#FEF2F2]"
                   color="text-[#C23B32]"
                 />
+
               </>
             )}
 
@@ -667,16 +746,21 @@ const WarehouseProducts = () => {
               title="Download full product data as CSV"
               className="flex h-[34px] flex-shrink-0 items-center justify-center gap-2 rounded-lg border border-[#2D6FE8]/25 bg-[#EAF3FF] px-3.5 text-[11px] font-semibold text-[#2D6FE8] transition hover:border-[#2D6FE8]/40 hover:bg-[#DCEBFF] disabled:cursor-not-allowed disabled:opacity-50"
             >
+
               {isDownloading ? (
                 <FiRefreshCw className="animate-spin text-[13px]" />
               ) : (
                 <FiDownload className="text-[13px]" />
               )}
 
-              <span className="hidden sm:inline">
-                {isDownloading ? "Downloading..." : "Download CSV"}
+              <span>
+                {isDownloading
+                  ? "Downloading..."
+                  : "Download CSV"}
               </span>
+
             </button>
+
           </div>
         </div>
       </div>
@@ -685,23 +769,33 @@ const WarehouseProducts = () => {
           TABLE CARD
       ================================================= */}
 
-      <div className="overflow-hidden rounded-2xl border border-[#DCE6F2] bg-white shadow-[0_4px_20px_rgba(45,111,232,0.06)]">
+      <div className="w-full overflow-hidden rounded-2xl border border-[#DCE6F2] bg-white shadow-[0_4px_20px_rgba(45,111,232,0.06)]">
+
         {isLoading ? (
+
           <div className="flex flex-col items-center justify-center gap-3 py-20">
+
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EAF3FF] text-[#2D6FE8]">
-              <FiRefreshCw size={22} className="animate-spin" />
+              <FiRefreshCw
+                size={22}
+                className="animate-spin"
+              />
             </div>
 
             <p className="text-sm font-semibold text-[#111827]">
-              Loading products...
+              Loading all warehouse products...
             </p>
 
             <p className="text-[10px] text-[#6B7280]">
-              Fetching warehouse product data.
+              Fetching complete warehouse inventory.
             </p>
+
           </div>
+
         ) : filteredProducts.length === 0 ? (
+
           <div className="flex flex-col items-center justify-center gap-3 py-20">
+
             <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#EAF3FF]">
               <FiPackage className="text-[28px] text-[#2D6FE8]" />
             </div>
@@ -715,278 +809,358 @@ const WarehouseProducts = () => {
                 ? "Try a different search term"
                 : "This warehouse has no products yet"}
             </p>
+
           </div>
+
         ) : (
-          <>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[1080px] table-fixed border-collapse">
-                <colgroup>
-                  <col className="w-[55px]" />
-                  <col className="w-[25%]" />
-                  <col className="w-[9%]" />
-                  <col className="w-[10%]" />
-                  <col className="w-[14%]" />
-                  <col className="w-[14%]" />
-                  <col className="w-[10%]" />
-                  <col className="w-[10%]" />
-                  <col className="w-[14%]" />
-                </colgroup>
 
-                <thead>
-                  <tr className="bg-[#4F8FF7]">
-                    <th className="rounded-tl-xl px-3 py-3.5 text-left text-[10px] font-bold uppercase tracking-[0.08em] text-white">
-                      S.No.
-                    </th>
+          <div className="w-full overflow-x-auto">
 
-                    <th className="px-3 py-3.5 text-left text-[10px] font-bold uppercase tracking-[0.08em] text-white">
-                      Product
-                    </th>
+            <table className="w-full min-w-[1100px] table-fixed border-collapse">
 
-                    <th className="px-3 py-3.5 text-left text-[10px] font-bold uppercase tracking-[0.08em] text-white">
+              {/* COLUMN WIDTHS */}
+
+              <colgroup>
+                <col style={{ width: "48px" }} />
+                <col style={{ width: "23%" }} />
+                <col style={{ width: "9%" }} />
+                <col style={{ width: "8%" }} />
+                <col style={{ width: "12%" }} />
+                <col style={{ width: "12%" }} />
+                <col style={{ width: "12%" }} />
+                <col style={{ width: "8%" }} />
+                <col style={{ width: "11%" }} />
+              </colgroup>
+
+              {/* TABLE HEADER */}
+
+              <thead>
+
+                <tr className="bg-[#4F8FF7]">
+
+                  <th className="px-2 py-3.5 text-center text-[10px] font-bold uppercase tracking-[0.06em] text-white">
+                    S.No.
+                  </th>
+
+                  <th className="px-3 py-3.5 text-left text-[10px] font-bold uppercase tracking-[0.06em] text-white">
+                    Product
+                  </th>
+
+                  <th className="px-2 py-3.5 text-left text-[10px] font-bold uppercase tracking-[0.06em] text-white">
                     SKU Code
-                    </th>
+                  </th>
 
-                    {/* NEW HSN CODE COLUMN */}
+                  <th className="px-2 py-3.5 text-left text-[10px] font-bold uppercase tracking-[0.06em] text-white">
+                    HSN Code
+                  </th>
 
-                    <th className="px-3 py-3.5 text-left text-[10px] font-bold uppercase tracking-[0.08em] text-white">
-                      HSN Code
-                    </th>
+                  <th className="px-2 py-3.5 text-left text-[10px] font-bold uppercase tracking-[0.06em] text-white">
+                    Brand
+                  </th>
 
-                    <th className="px-3 py-3.5 text-left text-[10px] font-bold uppercase tracking-[0.08em] text-white">
-                      Brand / Category
-                    </th>
+                  <th className="px-2 py-3.5 text-left text-[10px] font-bold uppercase tracking-[0.06em] text-white">
+                    Category
+                  </th>
 
-                    <th className="px-3 py-3.5 text-right text-[10px] font-bold uppercase tracking-[0.08em] text-white">
-                      Pricing
-                    </th>
+                  <th className="px-2 py-3.5 text-right text-[10px] font-bold uppercase tracking-[0.06em] text-white">
+                    Pricing
+                  </th>
 
-                    <th className="px-3 py-3.5 text-center text-[10px] font-bold uppercase tracking-[0.08em] text-white">
-                      Stock
-                    </th>
+                  <th className="px-2 py-3.5 text-center text-[10px] font-bold uppercase tracking-[0.06em] text-white">
+                    Stock
+                  </th>
 
-                    <th className="px-3 py-3.5 text-center text-[10px] font-bold uppercase tracking-[0.08em] text-white">
-                      Status
-                    </th>
+                  <th className="px-2 py-3.5 text-center text-[10px] font-bold uppercase tracking-[0.06em] text-white">
+                    Status
+                  </th>
 
-                    <th className="rounded-tr-xl px-3 py-3.5 text-center text-[10px] font-bold uppercase tracking-[0.08em] text-white">
-                      {/* Keeps the final column aligned with its original layout */}
-                    </th>
-                  </tr>
-                </thead>
+                </tr>
 
-                <tbody>
-                  {filteredProducts.map((product, idx) => {
-                    const status = getStockStatus(product);
+              </thead>
 
-                    const meta = STOCK_STATUS_META[status];
+              {/* TABLE BODY */}
 
-                    const StatusIcon = meta.icon;
+              <tbody>
 
-                    const stockQty =
-                      product.warehouse_stock?.total_quantity ?? 0;
+                {filteredProducts.map((product, idx) => {
 
-                    // HSN code directly from API response
-                    const hsnCode = (
-                      product as WarehouseProductWithHsn
-                    ).hsn_code;
+                  const status = getStockStatus(product);
 
-                    return (
-                      <motion.tr
-                        key={product.id}
-                        initial={{
-                          opacity: 0,
-                          y: 6,
-                        }}
-                        animate={{
-                          opacity: 1,
-                          y: 0,
-                        }}
-                        transition={{
-                          delay: idx * 0.02,
-                        }}
-                        className="border-b border-[#DCE6F2] transition-colors last:border-b-0 hover:bg-[#F8FBFF]"
-                      >
-                        {/* S.NO. */}
+                  const meta = STOCK_STATUS_META[status];
 
-                        <td className="px-3 py-2.5 align-top">
-                          <span className="mt-0.5 inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#EAF3FF] text-[10px] font-bold text-[#2D6FE8]">
-                            {idx + 1}
-                          </span>
-                        </td>
+                  const StatusIcon = meta.icon;
 
-                        {/* PRODUCT */}
+                  const stockQty =
+                    product.warehouse_stock?.total_quantity ?? 0;
 
-                        <td className="px-3 py-2.5">
-                          <div className="flex items-center gap-2.5">
-                            <div className="h-11 w-11 flex-shrink-0 overflow-hidden rounded-lg border border-[#DCE6F2] bg-[#F4F8FD]">
-                              {product.primary_image_url ? (
-                                <img
-                                  src={product.primary_image_url}
-                                  alt={product.name}
-                                  className="h-full w-full object-cover"
-                                />
-                              ) : (
-                                <div className="flex h-full w-full items-center justify-center text-[#6B7280]">
-                                  <FiPackage className="text-[16px]" />
-                                </div>
-                              )}
-                            </div>
+                  const hsnCode = (
+                    product as WarehouseProductWithHsn
+                  ).hsn_code;
 
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-[13px] font-bold text-[#111827]">
-                                {product.name}
-                              </p>
+                  return (
 
-                              <div className="mt-0.5 flex items-center gap-1.5">
-                                <span className="truncate text-[11px] text-[#6B7280]">
-                                  {product.subcategory?.name || "—"}
+                    <motion.tr
+                      key={product.id}
+                      initial={{
+                        opacity: 0,
+                        y: 5,
+                      }}
+                      animate={{
+                        opacity: 1,
+                        y: 0,
+                      }}
+                      transition={{
+                        duration: 0.18,
+                        delay: Math.min(idx * 0.002, 0.15),
+                      }}
+                      className="border-b border-[#DCE6F2] transition-colors last:border-b-0 hover:bg-[#F8FBFF]"
+                    >
+
+                      {/* SERIAL NUMBER */}
+
+                      <td className="px-2 py-3 text-center align-middle">
+
+                        <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#EAF3FF] text-[10px] font-bold text-[#2D6FE8]">
+                          {idx + 1}
+                        </span>
+
+                      </td>
+
+                      {/* PRODUCT */}
+
+                      <td className="px-3 py-3 align-middle">
+
+                        <div className="flex min-w-0 items-center gap-2.5">
+
+                          <div className="h-11 w-11 flex-shrink-0 overflow-hidden rounded-lg border border-[#DCE6F2] bg-[#F4F8FD]">
+
+                            {product.primary_image_url ? (
+
+                              <img
+                                src={product.primary_image_url}
+                                alt={product.name}
+                                loading="lazy"
+                                className="h-full w-full object-cover"
+                              />
+
+                            ) : (
+
+                              <div className="flex h-full w-full items-center justify-center text-[#6B7280]">
+                                <FiPackage className="text-[16px]" />
+                              </div>
+
+                            )}
+
+                          </div>
+
+                          <div className="min-w-0 flex-1">
+
+                            <p
+                              title={product.name || ""}
+                              className="truncate text-[13px] font-bold text-[#111827]"
+                            >
+                              {product.name || "—"}
+                            </p>
+
+                            <div className="mt-1 flex min-w-0 items-center gap-1.5">
+
+                              <span
+                                title={product.subcategory?.name || ""}
+                                className="truncate text-[10px] text-[#6B7280]"
+                              >
+                                {product.subcategory?.name || "—"}
+                              </span>
+
+                              {product.is_trending && (
+
+                                <span className="inline-flex flex-shrink-0 items-center gap-0.5 rounded-full border border-[#FACC15]/40 bg-[#FEF9C3] px-1.5 py-0.5 text-[9px] font-semibold text-[#A16207]">
+
+                                  <FiTrendingUp className="text-[8px]" />
+
+                                  Trending
+
                                 </span>
 
-                                {product.is_trending && (
-                                  <span className="inline-flex flex-shrink-0 items-center gap-0.5 rounded-full border border-[#FACC15]/40 bg-[#FEF9C3] px-1.5 py-0.5 text-[9px] font-semibold text-[#A16207]">
-                                    <FiTrendingUp className="text-[8px]" />
-                                    Trending
-                                  </span>
-                                )}
+                              )}
 
-                                {product.is_deal_of_the_day && (
-                                  <span className="inline-flex flex-shrink-0 items-center gap-0.5 rounded-full border border-[#FACC15]/40 bg-[#FEF9C3] px-1.5 py-0.5 text-[9px] font-semibold text-[#A16207]">
-                                    <FiPercent className="text-[8px]" />
-                                    Deal
-                                  </span>
-                                )}
-                              </div>
+                              {product.is_deal_of_the_day && (
+
+                                <span className="inline-flex flex-shrink-0 items-center gap-0.5 rounded-full border border-[#FACC15]/40 bg-[#FEF9C3] px-1.5 py-0.5 text-[9px] font-semibold text-[#A16207]">
+
+                                  <FiPercent className="text-[8px]" />
+
+                                  Deal
+
+                                </span>
+
+                              )}
+
                             </div>
+
                           </div>
-                        </td>
 
-                        {/* PRODUCT CODE */}
+                        </div>
 
-                        <td className="px-3 py-2.5">
-                          <span className="font-mono text-[11px] text-[#6B7280]">
-                            {product.product_code || "—"}
-                          </span>
-                        </td>
+                      </td>
 
-                        {/* HSN CODE */}
+                      {/* SKU CODE */}
 
-                        <td className="px-3 py-2.5">
-                          {hsnCode ? (
-                            <span className="inline-flex whitespace-nowrap rounded-md border border-[#DCE6F2] bg-[#F4F8FD] px-2 py-1 font-mono text-[11px] font-semibold text-[#2D6FE8]">
-                              {hsnCode}
-                            </span>
-                          ) : (
-                            <span className="text-[11px] text-[#9CA3AF]">
-                              —
-                            </span>
-                          )}
-                        </td>
+                      <td className="px-2 py-3 align-middle">
 
-                        {/* BRAND / CATEGORY */}
+                        <span
+                          title={product.product_code || ""}
+                          className="block truncate font-mono text-[11px] text-[#6B7280]"
+                        >
+                          {product.product_code || "—"}
+                        </span>
 
-                        <td className="px-3 py-2.5">
-                          <div className="flex flex-col gap-0.5">
-                            <span className="truncate text-[12px] font-medium text-[#111827]">
-                              {product.brand?.title || "—"}
-                            </span>
+                      </td>
 
-                            <span className="truncate text-[11px] text-[#6B7280]">
-                              {product.category?.title || "—"}
-                            </span>
-                          </div>
-                        </td>
+                      {/* HSN CODE */}
 
-                        {/* PRICING */}
+                      <td className="px-2 py-3 align-middle">
 
-                        <td className="px-3 py-2.5 text-right">
-                          <p className="text-[12px] font-semibold text-[#111827]">
-                            {formatCurrency(product.retail_price)}
-                          </p>
+                        {hsnCode ? (
 
-                          <p className="text-[10px] text-[#6B7280] line-through">
-                            {formatCurrency(product.retail_mrp)}
-                          </p>
-                        </td>
-
-                        {/* STOCK */}
-
-                        <td className="px-3 py-2.5 text-center">
                           <span
-                            className={`inline-flex min-w-[38px] items-center justify-center rounded-lg px-2 py-1 text-[12px] font-bold ${meta.bg} ${meta.color}`}
+                            title={hsnCode}
+                            className="inline-flex max-w-full whitespace-nowrap rounded-md border border-[#DCE6F2] bg-[#F4F8FD] px-2 py-1 font-mono text-[10px] font-semibold text-[#2D6FE8]"
                           >
-                            {stockQty}
+                            {hsnCode}
                           </span>
-                        </td>
 
-                        {/* STATUS */}
+                        ) : (
 
-                        <td className="px-3 py-2.5 text-center">
-                          <span
-                            className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-1 text-[10px] font-semibold ${meta.bg} ${meta.color} ${meta.border}`}
-                          >
-                            <StatusIcon className="text-[11px]" />
-                            {meta.label}
+                          <span className="text-[11px] text-[#9CA3AF]">
+                            —
                           </span>
-                        </td>
 
-                        {/* EMPTY ALIGNMENT CELL */}
+                        )}
 
-                        <td className="px-3 py-2.5" />
-                      </motion.tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                      </td>
 
-            {/* PAGINATION */}
+                      {/* BRAND - SEPARATE COLUMN */}
 
-            {totalPages > 1 && (
-              <div className="flex flex-col items-center justify-between gap-3 border-t border-[#DCE6F2] px-4 py-4 md:flex-row">
-                <p className="text-[11px] text-[#6B7280]">
-                  Page{" "}
-                  <span className="font-bold text-[#111827]">
-                    {page}
-                  </span>{" "}
-                  of{" "}
-                  <span className="font-bold text-[#111827]">
-                    {totalPages}
-                  </span>{" "}
-                  •{" "}
-                  <span className="font-bold text-[#111827]">
-                    {total}
-                  </span>{" "}
-                  total
-                </p>
+                      <td className="px-2 py-3 align-middle">
 
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={page === 1 || isLoading}
-                    onClick={() =>
-                      setPage((p) => Math.max(1, p - 1))
-                    }
-                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#DCE6F2] bg-white text-[#6B7280] transition hover:border-[#2D6FE8]/30 hover:bg-[#EAF3FF] hover:text-[#2D6FE8] disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    <FiChevronLeft />
-                  </button>
+                        <span
+                          title={product.brand?.title || ""}
+                          className="block truncate text-[11px] font-semibold text-[#111827]"
+                        >
+                          {product.brand?.title || "—"}
+                        </span>
 
-                  <button
-                    type="button"
-                    disabled={page === totalPages || isLoading}
-                    onClick={() =>
-                      setPage((p) => Math.min(totalPages, p + 1))
-                    }
-                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#DCE6F2] bg-white text-[#6B7280] transition hover:border-[#2D6FE8]/30 hover:bg-[#EAF3FF] hover:text-[#2D6FE8] disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    <FiChevronRight />
-                  </button>
-                </div>
-              </div>
-            )}
-          </>
+                      </td>
+
+                      {/* CATEGORY - SEPARATE COLUMN */}
+
+                      <td className="px-2 py-3 align-middle">
+
+                        <span
+                          title={product.category?.title || ""}
+                          className="block truncate text-[11px] font-medium text-[#4B5563]"
+                        >
+                          {product.category?.title || "—"}
+                        </span>
+
+                      </td>
+
+                      {/* PRICING */}
+
+                      <td className="px-2 py-3 text-right align-middle">
+
+                        <p className="whitespace-nowrap text-[12px] font-bold text-[#111827]">
+                          {formatCurrency(product.retail_price)}
+                        </p>
+
+                        <p className="mt-0.5 whitespace-nowrap text-[10px] text-[#6B7280] line-through">
+                          {formatCurrency(product.retail_mrp)}
+                        </p>
+
+                      </td>
+
+                      {/* STOCK */}
+
+                      <td className="px-2 py-3 text-center align-middle">
+
+                        <span
+                          className={`inline-flex min-w-[40px] items-center justify-center rounded-md px-2 py-2 text-[12px] font-bold ${meta.bg} ${meta.color}`}
+                        >
+                          {stockQty}
+                        </span>
+
+                      </td>
+
+                      {/* STATUS */}
+
+                      <td className="px-2 py-3 text-center align-middle">
+
+                        <span
+                          className={`inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1.5 text-[10px] font-semibold ${meta.bg} ${meta.color} ${meta.border}`}
+                        >
+
+                          <StatusIcon className="text-[11px]" />
+
+                          {meta.label}
+
+                        </span>
+
+                      </td>
+
+                    </motion.tr>
+
+                  );
+
+                })}
+
+              </tbody>
+
+            </table>
+
+          </div>
+
         )}
+
       </div>
+
+      {/* =================================================
+          TOTAL RESULTS
+      ================================================= */}
+
+      {!isLoading && filteredProducts.length > 0 && (
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 px-1">
+
+          <p className="text-[11px] text-[#6B7280]">
+
+            Showing{" "}
+
+            <span className="font-bold text-[#111827]">
+              {filteredProducts.length}
+            </span>
+
+            {" "}of{" "}
+
+            <span className="font-bold text-[#111827]">
+              {total}
+            </span>
+
+            {" "}products
+
+          </p>
+
+          {search && (
+
+            <p className="text-[11px] text-[#2D6FE8]">
+              Search results for: "{search}"
+            </p>
+
+          )}
+
+        </div>
+
+      )}
+
     </div>
   );
 };

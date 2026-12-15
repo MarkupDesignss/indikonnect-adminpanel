@@ -14,13 +14,11 @@ import {
   Download,
   ShoppingCart,
   IndianRupee,
-  TrendingUp,
   ChevronLeft,
   ChevronRight,
   X,
   FileText,
   Percent,
-  Wallet,
   Loader2,
   ShieldAlert,
   Truck,
@@ -92,6 +90,101 @@ const DEFAULT_LOGO_URL =
 
 const PER_PAGE = 20;
 const SEARCH_DEBOUNCE_MS = 400;
+const MAX_EXPORT_PAGES = 10000;
+
+/* ================= EXPORT ITEM IDENTITY ================= */
+
+const cleanExportKey = (value: unknown): string => {
+  if (value === null || value === undefined) return "";
+
+  const text = String(value).trim();
+  if (
+    !text ||
+    ["null", "undefined", "—", "-", "n/a", "na"].includes(
+      text.toLowerCase()
+    )
+  ) {
+    return "";
+  }
+
+  return text;
+};
+
+const stableSerialize = (value: unknown): string => {
+  if (Array.isArray(value)) {
+    return `[${value.map(stableSerialize).join(",")}]`;
+  }
+
+  if (value && typeof value === "object") {
+    const source = value as Record<string, unknown>;
+    const keys = Object.keys(source).sort();
+
+    return `{${keys
+      .map(
+        (key) =>
+          `${JSON.stringify(key)}:${stableSerialize(source[key])}`
+      )
+      .join(",")}}`;
+  }
+
+  return JSON.stringify(value) ?? String(value);
+};
+
+/**
+ * Creates a stable key for one product/item row across API pages.
+ * Prefer the order-line ID, then item reference, then a report-row ID.
+ * The full row is the final fallback when the API does not return an ID.
+ */
+const getSalesExportItemKey = (item: SalesReportItem): string => {
+  const row = item as unknown as Record<string, unknown>;
+
+  const orderReference = cleanExportKey(getOrderReference(item));
+  const orderId = cleanExportKey(
+    row.order_id ?? row.orderId ?? row.orderID
+  );
+  const helperOrderKey = cleanExportKey(getOrderKey(item, 0));
+  const orderIdentity = orderId || orderReference || helperOrderKey;
+
+  const lineId = cleanExportKey(
+    getOrderLineId(item) ??
+      row.order_line_id ??
+      row.orderLineId ??
+      row.order_item_line_id ??
+      row.orderItemLineId
+  );
+
+  if (lineId) {
+    return `line:${orderIdentity}:${lineId}`;
+  }
+
+  const itemReference = cleanExportKey(
+    getItemReference(item) ??
+      row.item_reference_id ??
+      row.itemReferenceId ??
+      row.item_reference ??
+      row.itemReference
+  );
+
+  if (itemReference) {
+    return `item-ref:${orderIdentity}:${itemReference}`;
+  }
+
+  const reportRowId = cleanExportKey(
+    row.sales_report_item_id ??
+      row.salesReportItemId ??
+      row.report_item_id ??
+      row.reportItemId ??
+      row.order_item_id ??
+      row.orderItemId
+  );
+
+  if (reportRowId) {
+    return `report-row:${orderIdentity}:${reportRowId}`;
+  }
+
+  // Last resort: an identical serialized API row is treated as a duplicate.
+  return `row:${stableSerialize(item)}`;
+};
 
 /* ================= API SUMMARY ================= */
 
@@ -102,6 +195,7 @@ type ApiSummary = {
   refunded: number | null;
   grossTotal: number | null;
   totalTax: number | null;
+  totalItems: number | null;
 };
 
 const getApiSummary = (response: unknown): ApiSummary | null => {
@@ -138,6 +232,7 @@ const getApiSummary = (response: unknown): ApiSummary | null => {
         return numeric(source[key]);
       }
     }
+
     return null;
   };
 
@@ -178,6 +273,11 @@ const getApiSummary = (response: unknown): ApiSummary | null => {
         "Total Tax",
         "total_gst",
       ]),
+      totalItems: read(candidate, [
+        "total_items",
+        "totalItems",
+        "Total Items",
+      ]),
     };
 
     if (Object.values(parsed).some((value) => value !== null)) {
@@ -208,7 +308,10 @@ function CourierDetails({ item }: { item: SalesReportItem }) {
           key={`${courier.courier_company || "courier"}-${courier.courier_tracking_number || index}-${index}`}
         >
           <p className="flex items-center gap-1.5 text-[11px] font-semibold text-gray-800">
-            <Truck size={13} className="shrink-0 text-[#2D6FE8]" />
+            <Truck
+              size={13}
+              className="shrink-0 text-[#2D6FE8]"
+            />
             <span>{safeValue(courier.courier_company)}</span>
           </p>
           <p className="mt-1 break-all pl-[19px] text-[10px] text-gray-500">
@@ -226,17 +329,24 @@ const getStatusStyle = (status: string) => {
   const value = (status || "").toLowerCase();
 
   if (value === "confirmed") {
-    return { bg: THEME.primarySoft, color: THEME.primary };
+    return {
+      bg: THEME.primarySoft,
+      color: THEME.primary,
+    };
   }
 
   if (["delivered", "completed", "success"].includes(value)) {
-    return { bg: THEME.greenSoft, color: THEME.green };
+    return {
+      bg: THEME.greenSoft,
+      color: THEME.green,
+    };
   }
 
-  if (
-    ["cancelled", "canceled", "failed", "refunded"].includes(value)
-  ) {
-    return { bg: THEME.redSoft, color: THEME.red };
+  if (["cancelled", "canceled", "failed", "refunded"].includes(value)) {
+    return {
+      bg: THEME.redSoft,
+      color: THEME.red,
+    };
   }
 
   if (
@@ -249,14 +359,23 @@ const getStatusStyle = (status: string) => {
       "partial_refunded",
     ].includes(value)
   ) {
-    return { bg: THEME.purpleSoft, color: THEME.purple };
+    return {
+      bg: THEME.purpleSoft,
+      color: THEME.purple,
+    };
   }
 
   if (["dispatched", "pending"].includes(value)) {
-    return { bg: THEME.orangeSoft, color: THEME.orange };
+    return {
+      bg: THEME.orangeSoft,
+      color: THEME.orange,
+    };
   }
 
-  return { bg: "#F3F4F6", color: "#4B5563" };
+  return {
+    bg: "#F3F4F6",
+    color: "#4B5563",
+  };
 };
 
 const statusLabel = (value: string) =>
@@ -275,15 +394,24 @@ const StatusBadge = ({
   const style = getStatusStyle(status);
 
   if (!status) {
-    return <span className="text-[10px] text-gray-400">Unknown</span>;
+    return (
+      <span className="text-[10px] text-gray-400">
+        Unknown
+      </span>
+    );
   }
 
   return (
     <span
       className={`inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-full font-semibold ${
-        compact ? "px-2.5 py-1 text-[10px]" : "px-3 py-1.5 text-[11px]"
+        compact
+          ? "px-2.5 py-1 text-[10px]"
+          : "px-3 py-1.5 text-[11px]"
       }`}
-      style={{ background: style.bg, color: style.color }}
+      style={{
+        background: style.bg,
+        color: style.color,
+      }}
     >
       {status.toLowerCase() === "confirmed" ? (
         <CheckCircle2
@@ -296,7 +424,9 @@ const StatusBadge = ({
           className={`shrink-0 rounded-full ${
             compact ? "h-1 w-1" : "h-1.5 w-1.5"
           }`}
-          style={{ background: style.color }}
+          style={{
+            background: style.color,
+          }}
         />
       )}
       {statusLabel(status)}
@@ -330,10 +460,12 @@ const CompactSummaryCard = ({
     >
       <Icon size={17} />
     </div>
+
     <div className="min-w-0 flex-1">
       <p className="truncate text-[10px] font-medium uppercase tracking-wide text-gray-500">
         {title}
       </p>
+
       <h3 className="mt-0.5 break-words text-sm font-bold tracking-tight text-gray-900 sm:text-base">
         {isMoney && typeof value === "number"
           ? money(value)
@@ -341,7 +473,10 @@ const CompactSummaryCard = ({
             ? numberFormat(value)
             : value}
       </h3>
-    
+
+      <p className="mt-1 line-clamp-2 text-[11px] font-medium text-gray-500">
+        {subtitle}
+      </p>
     </div>
   </div>
 );
@@ -365,12 +500,62 @@ const DetailItem = ({
   </div>
 );
 
+/* ================= SHIPPING POSTCODE ================= */
+
+/**
+ * Read the postcode from either the flattened sales-report row or its
+ * nested delivery-address object. Keep it as a string for Excel/CSV.
+ */
+const getShippingPostcode = (item: SalesReportItem): string => {
+  const row = item as unknown as Record<string, unknown>;
+  const deliveryAddressValue = readField(item, "Delivery Address");
+  const deliveryAddress =
+    deliveryAddressValue && typeof deliveryAddressValue === "object"
+      ? (deliveryAddressValue as Record<string, unknown>)
+      : null;
+
+  const candidates: unknown[] = [
+    readField(item, "Postcode"),
+    readField(item, "postcode"),
+    readField(item, "Customer Shipping Postcode"),
+    readField(item, "Shipping Postcode"),
+    readField(item, "Postal Code"),
+    readField(item, "Pincode"),
+    row.postcode,
+    row.post_code,
+    row.postal_code,
+    row.pincode,
+    row.pin_code,
+    deliveryAddress?.postcode,
+    deliveryAddress?.post_code,
+    deliveryAddress?.postal_code,
+    deliveryAddress?.pincode,
+    deliveryAddress?.pin_code,
+  ];
+
+  const postcode = candidates.find(
+    (value) =>
+      value !== null &&
+      value !== undefined &&
+      String(value).trim() !== ""
+  );
+
+  return postcode === undefined ? "" : String(postcode).trim();
+};
+
 /* ================= MOBILE CARD ================= */
 
-const MobileSalesCard = ({ item }: { item: SalesReportItem }) => {
+const MobileSalesCard = ({
+  item,
+}: {
+  item: SalesReportItem;
+}) => {
   const orderReference = getOrderReference(item);
   const invoiceNumber = getInvoiceNumber(item);
-  const orderStatus = String(readField(item, "Order Status") ?? "");
+
+  const orderStatus = String(
+    readField(item, "Order Status") ?? ""
+  );
 
   const accountType =
     readField(item, "User Account Type") ??
@@ -387,8 +572,13 @@ const MobileSalesCard = ({ item }: { item: SalesReportItem }) => {
 
   const grossTotal = numeric(readField(item, "Gross Total"));
   const orderAmount = numeric(readField(item, "Order Amount"));
-  const netOrderAmount = numeric(readField(item, "Net Order Amount"));
-  const refundedAmount = numeric(readField(item, "Refunded Amount"));
+  const netOrderAmount = numeric(
+    readField(item, "Net Order Amount")
+  );
+  const refundedAmount = numeric(
+    readField(item, "Refunded Amount")
+  );
+
   const totalTax = getTotalTax(item);
   const taxRate = getTaxRate(item);
 
@@ -413,6 +603,7 @@ const MobileSalesCard = ({ item }: { item: SalesReportItem }) => {
               </p>
             )}
           </div>
+
           <div className="shrink-0 text-right">
             <p className="mb-1 text-[9px] font-semibold uppercase tracking-wide text-gray-400">
               Order Status
@@ -436,8 +627,11 @@ const MobileSalesCard = ({ item }: { item: SalesReportItem }) => {
                 {safeValue(readField(item, "Customer Email"))}
               </p>
             </div>
+
             <div className="shrink-0 text-right">
-              <p className="text-[10px] text-gray-400">Net Order Amount</p>
+              <p className="text-[10px] text-gray-400">
+                Net Order Amount
+              </p>
               <p className="mt-1 text-base font-bold text-[#2D6FE8]">
                 {netOrderAmount !== null || orderAmount !== null
                   ? money(netOrderAmount ?? orderAmount)
@@ -445,6 +639,7 @@ const MobileSalesCard = ({ item }: { item: SalesReportItem }) => {
               </p>
             </div>
           </div>
+
           <div className="mt-2 flex flex-wrap gap-2 border-t border-[#E8EEF6] pt-2">
             <span className="rounded-full bg-white px-2 py-1 text-[9px] font-medium capitalize text-gray-500">
               {safeValue(accountType)}
@@ -465,9 +660,11 @@ const MobileSalesCard = ({ item }: { item: SalesReportItem }) => {
               Qty: {getQuantity(item)}
             </span>
           </div>
+
           <p className="break-words text-sm font-semibold text-gray-800">
             {getProductName(item)}
           </p>
+
           <div className="mt-2 grid grid-cols-2 gap-2">
             <DetailItem label="Product Code" value={getProductCode(item)} />
             <DetailItem label="HSN Code" value={getHsnCode(item)} />
@@ -535,14 +732,8 @@ const MobileSalesCard = ({ item }: { item: SalesReportItem }) => {
               label="Customer GSTIN"
               value={safeValue(readField(item, "Customer GSTIN"))}
             />
-            <DetailItem
-              label="Shipping State"
-              value={safeValue(shippingState)}
-            />
-            <DetailItem
-              label="Account Type"
-              value={safeValue(accountType)}
-            />
+            <DetailItem label="Shipping State" value={safeValue(shippingState)} />
+            <DetailItem label="Account Type" value={safeValue(accountType)} />
             <DetailItem
               label="Payment Gateway"
               value={safeValue(readField(item, "Payment Gateway"))}
@@ -687,7 +878,9 @@ const SalesReportproducts = () => {
       } catch (error) {
         console.error("Logo API error:", error);
       } finally {
-        if (!cancelled) setLogoLoading(false);
+        if (!cancelled) {
+          setLogoLoading(false);
+        }
       }
     };
 
@@ -704,21 +897,26 @@ const SalesReportproducts = () => {
   const [apiSummary, setApiSummary] = useState<ApiSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+
   const [exporting, setExporting] = useState(false);
+  const [exportProgress, setExportProgress] = useState("");
+  const [exportPercent, setExportPercent] = useState(0);
+  const [exportFetched, setExportFetched] = useState(0);
+  const [exportTotal, setExportTotal] = useState<number | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
 
   /* ================= FILTER STATES ================= */
 
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [appliedFromDate, setAppliedFromDate] = useState("");
   const [appliedToDate, setAppliedToDate] = useState("");
 
   const hasUnappliedDateChanges =
-    fromDate !== appliedFromDate || toDate !== appliedToDate;
+    fromDate !== appliedFromDate ||
+    toDate !== appliedToDate;
 
   /* ================= PAGINATION ================= */
 
@@ -744,10 +942,14 @@ const SalesReportproducts = () => {
   /* ================= API PARAMS ================= */
 
   const buildReportParams = useCallback(
-    (page: number, perPage = PER_PAGE) => ({
+    (
+      page: number,
+      perPage = PER_PAGE,
+      searchValue = debouncedSearch
+    ) => ({
       page,
       per_page: perPage,
-      search: debouncedSearch || undefined,
+      search: searchValue || undefined,
       from: appliedFromDate || undefined,
       to: appliedToDate || undefined,
     }),
@@ -801,7 +1003,9 @@ const SalesReportproducts = () => {
         );
 
         if (!Number.isSafeInteger(responsePage) || responsePage < 1) {
-          throw new Error("Invalid sales report page returned by API");
+          throw new Error(
+            "Invalid sales report page returned by API"
+          );
         }
 
         if (
@@ -887,7 +1091,6 @@ const SalesReportproducts = () => {
 
     const nextFromDate = fromDate || "";
     const nextToDate = toDate || "";
-
     const datesUnchanged =
       nextFromDate === appliedFromDate &&
       nextToDate === appliedToDate;
@@ -938,10 +1141,12 @@ const SalesReportproducts = () => {
       page > lastPage ||
       page === currentPage ||
       loading ||
-      refreshing
+      refreshing ||
+      exporting
     ) {
       return;
     }
+
     setCurrentPage(page);
   };
 
@@ -955,33 +1160,247 @@ const SalesReportproducts = () => {
       refunded: apiSummary?.refunded ?? "—",
       grossTotal: apiSummary?.grossTotal ?? "—",
       tax: apiSummary?.totalTax ?? "—",
+      totalItems: apiSummary?.totalItems ?? "—",
     }),
     [apiSummary]
   );
 
-  /* ================= CSV EXPORT ================= */
+  /* ================= CSV EXPORT - ALL PAGES / UNIQUE ITEMS ================= */
 
-  const exportCSV = () => {
+  const exportCSV = async () => {
     if (loading || refreshing || exporting) return;
 
     if (errorMessage) {
-      toast.error("Please resolve the report error before exporting.");
+      toast.error(
+        "Please resolve the report error before exporting."
+      );
       return;
     }
 
-    // Export the exact records currently displayed in the table.
-    // This keeps CSV data in sync with search, applied date filters,
-    // and the currently selected pagination page.
-    const pageRows = reports;
-
-    if (!pageRows.length) {
-      toast.error("No sales records available on this page to export.");
+    if (hasUnappliedDateChanges) {
+      toast.error(
+        "Please click Apply Filter before exporting."
+      );
       return;
     }
 
     setExporting(true);
+    setExportProgress("Preparing item-wise sales report...");
+    setExportPercent(0);
+    setExportFetched(0);
+    setExportTotal(null);
 
     try {
+      // Match the same debounced search used by the visible report.
+      const exportSearch = debouncedSearch;
+
+      const getExportParams = (page: number) => ({
+        page,
+        per_page: PER_PAGE,
+        search: exportSearch || undefined,
+        from: appliedFromDate || undefined,
+        to: appliedToDate || undefined,
+      });
+
+      // Count only unique product/item rows, not orders or raw API records.
+      const uniqueItems = new Map<string, SalesReportItem>();
+
+      const addUniqueItems = (items: SalesReportItem[]) => {
+        for (const item of items) {
+          const key = getSalesExportItemKey(item);
+          if (!uniqueItems.has(key)) {
+            uniqueItems.set(key, item);
+          }
+        }
+      };
+
+      /* ================= PAGE 1 ================= */
+
+      setExportProgress("Fetching page 1...");
+
+      const firstResponse: any = await salesReportApi.getAll(
+        getExportParams(1)
+      );
+
+      if (
+        !firstResponse?.success ||
+        !Array.isArray(firstResponse.data)
+      ) {
+        throw new Error(
+          firstResponse?.message ||
+            "Unable to fetch sales records for export."
+        );
+      }
+
+      const firstPageRecords: SalesReportItem[] =
+        firstResponse.data;
+      addUniqueItems(firstPageRecords);
+
+      /* ================= PAGINATION INFO ================= */
+
+      const firstMeta =
+        firstResponse.meta ?? firstResponse.pagination ?? {};
+      const rawLastPage =
+        firstMeta.last_page ?? firstResponse.last_page;
+      const rawTotal = firstMeta.total ?? firstResponse.total;
+      const parsedLastPage = Number(rawLastPage);
+      const parsedTotal = Number(rawTotal);
+
+      const validLastPage =
+        rawLastPage !== undefined &&
+        rawLastPage !== null &&
+        rawLastPage !== "" &&
+        Number.isFinite(parsedLastPage) &&
+        parsedLastPage >= 1;
+
+      const validTotal =
+        rawTotal !== undefined &&
+        rawTotal !== null &&
+        rawTotal !== "" &&
+        Number.isFinite(parsedTotal) &&
+        parsedTotal >= 0;
+
+      let totalPages: number | null = null;
+
+      if (validLastPage) {
+        totalPages = Math.ceil(parsedLastPage);
+      } else if (validTotal) {
+        totalPages = Math.max(
+          1,
+          Math.ceil(parsedTotal / PER_PAGE)
+        );
+      } else if (firstPageRecords.length < PER_PAGE) {
+        totalPages = 1;
+      }
+
+      if (
+        totalPages !== null &&
+        totalPages > MAX_EXPORT_PAGES
+      ) {
+        throw new Error(
+          "The export exceeds the maximum supported page limit."
+        );
+      }
+
+      // The summary's Total Items is the expected item-wise CSV row count.
+      // meta.total is only used to discover the number of API pages.
+      const firstApiSummary = getApiSummary(firstResponse);
+      const summaryItemTotal =
+        firstApiSummary?.totalItems ?? apiSummary?.totalItems ?? null;
+      const expectedItemTotal =
+        summaryItemTotal !== null &&
+        Number.isFinite(summaryItemTotal) &&
+        summaryItemTotal >= 0
+          ? Math.round(summaryItemTotal)
+          : null;
+
+      setExportFetched(uniqueItems.size);
+      setExportTotal(expectedItemTotal);
+
+      const getItemProgress = (pageNumber: number) => {
+        if (
+          expectedItemTotal !== null &&
+          expectedItemTotal > 0
+        ) {
+          return Math.min(
+            90,
+            Math.round(
+              (uniqueItems.size / expectedItemTotal) * 90
+            )
+          );
+        }
+
+        if (totalPages !== null && totalPages > 0) {
+          return Math.min(
+            90,
+            Math.round((pageNumber / totalPages) * 90)
+          );
+        }
+
+        return 0;
+      };
+
+      setExportPercent(getItemProgress(1));
+
+      /* ================= REMAINING API PAGES ================= */
+
+      let page = 2;
+
+      while (totalPages === null || page <= totalPages) {
+        if (page > MAX_EXPORT_PAGES) {
+          throw new Error(
+            "Export stopped because the maximum page limit was reached."
+          );
+        }
+
+        setExportProgress(
+          totalPages !== null
+            ? `Fetching page ${page} of ${totalPages}...`
+            : `Fetching page ${page}...`
+        );
+
+        const response: any = await salesReportApi.getAll(
+          getExportParams(page)
+        );
+
+        if (!response?.success || !Array.isArray(response.data)) {
+          throw new Error(
+            response?.message ||
+              `Failed to fetch sales report page ${page}.`
+          );
+        }
+
+        const pageRecords: SalesReportItem[] = response.data;
+        addUniqueItems(pageRecords);
+
+        setExportFetched(uniqueItems.size);
+        setExportPercent(getItemProgress(page));
+
+        // With no pagination metadata, stop after the first short page.
+        if (
+          totalPages === null &&
+          pageRecords.length < PER_PAGE
+        ) {
+          break;
+        }
+
+        page += 1;
+      }
+
+      /* ================= FINAL UNIQUE ITEM COUNT ================= */
+
+      const exportItems = Array.from(uniqueItems.values());
+      const actualItemCount = exportItems.length;
+
+      setExportFetched(actualItemCount);
+      setExportTotal(expectedItemTotal ?? actualItemCount);
+
+      if (actualItemCount === 0) {
+        toast.error("No item records available to export.");
+        return;
+      }
+
+      // Do not silently export a different count from the Total Items card.
+      if (
+        expectedItemTotal !== null &&
+        actualItemCount !== expectedItemTotal
+      ) {
+        throw new Error(
+          `Item count mismatch: the report summary shows ${numberFormat(
+            expectedItemTotal
+          )} items, but ${numberFormat(
+            actualItemCount
+          )} unique item rows were fetched. The CSV was not downloaded. Please check the API pagination or item identifiers.`
+        );
+      }
+
+      /* ================= CSV HEADERS ================= */
+
+      setExportProgress(
+        `Preparing ${numberFormat(actualItemCount)} unique items...`
+      );
+      setExportPercent(93);
+
       const headers = [
         "Order Reference",
         "Invoice Number",
@@ -994,6 +1413,7 @@ const SalesReportproducts = () => {
         "Account Type",
         "Username",
         "Shipping State",
+        "Postcode",
         "Product Name",
         "Product Code",
         "Product Slug",
@@ -1033,21 +1453,22 @@ const SalesReportproducts = () => {
         "Last Refund Date",
       ];
 
-      const rows = pageRows.map((item) => {
+      /* ================= ONE CSV ROW PER UNIQUE ITEM ================= */
+
+      const rows = exportItems.map((item) => {
         const couriers = getCouriers(item);
         const shippingAddress = readField(
           item,
           "Delivery Address"
         ) as Record<string, unknown> | null;
-
         const shippingState =
           readField(item, "Customer Shipping State") ??
           shippingAddress?.state;
+        const shippingPostcode = getShippingPostcode(item);
 
         const courierCompanies = couriers
           .map((courier) => courier.courier_company || "")
           .join(" | ");
-
         const trackingNumbers = couriers
           .map((courier) => courier.courier_tracking_number || "")
           .join(" | ");
@@ -1065,6 +1486,7 @@ const SalesReportproducts = () => {
             readField(item, "Account Type"),
           readField(item, "User Name"),
           shippingState,
+          shippingPostcode,
           getProductName(item),
           getProductCode(item),
           getProductSlug(item),
@@ -1107,6 +1529,11 @@ const SalesReportproducts = () => {
         return values.map(escapeCsv).join(",");
       });
 
+      /* ================= CREATE CSV ================= */
+
+      setExportProgress("Creating item-wise CSV file...");
+      setExportPercent(96);
+
       const csv = [
         headers.map(escapeCsv).join(","),
         ...rows,
@@ -1116,40 +1543,67 @@ const SalesReportproducts = () => {
         type: "text/csv;charset=utf-8;",
       });
 
+      /* ================= DOWNLOAD ================= */
+
+      setExportProgress("Starting CSV download...");
+      setExportPercent(98);
+
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `sales-report-product-wise-page-${currentPage}-${formatDateInput(
+      link.download = `sales-report-items-${formatDateInput(
         new Date()
       )}.csv`;
 
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+      /* ================= COMPLETED ================= */
+
+      setExportFetched(actualItemCount);
+      setExportTotal(actualItemCount);
+      setExportPercent(100);
+      setExportProgress("Download completed!");
 
       toast.success(
-        `Current page exported successfully (${pageRows.length} records)`
+        `${numberFormat(actualItemCount)} unique item rows exported successfully.`
       );
+
+      // Keep the success state visible briefly before closing the modal.
+      await new Promise<void>((resolve) => {
+        window.setTimeout(resolve, 600);
+      });
     } catch (error: any) {
       console.error("Sales report export error:", error);
+
       const message =
         error?.response?.data?.message ||
         error?.message ||
-        "Failed to export sales report";
+        "Failed to export sales report.";
+
       toast.error(message);
     } finally {
       setExporting(false);
+      setExportProgress("");
+      setExportPercent(0);
+      setExportFetched(0);
+      setExportTotal(null);
     }
   };
 
   /* ================= PAGINATION INFO ================= */
 
   const startRecord =
-    reports.length === 0 ? 0 : (currentPage - 1) * PER_PAGE + 1;
-
+    reports.length === 0
+      ? 0
+      : (currentPage - 1) * PER_PAGE + 1;
   const endRecord =
-    reports.length === 0 ? 0 : startRecord + reports.length - 1;
+    reports.length === 0
+      ? 0
+      : startRecord + reports.length - 1;
 
   const appliedDateLabel = useMemo(() => {
     if (appliedFromDate && appliedToDate) {
@@ -1202,6 +1656,7 @@ const SalesReportproducts = () => {
             <ChevronRight size={13} />
             <span>Sales Report</span>
           </div>
+
           <h1 className="mt-2 text-2xl font-bold tracking-tight text-gray-900">
             Sales Report
           </h1>
@@ -1226,30 +1681,36 @@ const SalesReportproducts = () => {
             Refresh
           </button>
 
-          {/* DOWNLOAD CSV - ALWAYS VISIBLE */}
+          {/* DOWNLOAD ALL CSV */}
           <button
             type="button"
-            onClick={exportCSV}
+            onClick={() => void exportCSV()}
             disabled={
               loading ||
               refreshing ||
               exporting ||
               !!errorMessage ||
-              reports.length === 0
+              reports.length === 0 ||
+              hasUnappliedDateChanges
             }
             title={
-              reports.length === 0
-                ? "No records available on this page to export."
-                : "Download the records currently shown on this page."
+              hasUnappliedDateChanges
+                ? "Apply the date filter before exporting."
+                : "Download all matching item-wise pages."
             }
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#2D6FE8] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-10 min-w-[145px] items-center justify-center gap-2 rounded-lg bg-[#2D6FE8] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {exporting ? (
-              <Loader2 size={16} className="animate-spin" />
+              <>
+                <Loader2 size={16} className="animate-spin" />
+                Exporting...
+              </>
             ) : (
-              <Download size={16} />
+              <>
+                <Download size={16} />
+                Download CSV
+              </>
             )}
-            {exporting ? "Exporting..." : "Download CSV"}
           </button>
         </div>
       </div>
@@ -1260,43 +1721,45 @@ const SalesReportproducts = () => {
         <CompactSummaryCard
           title="Total Orders"
           value={summary.orders}
-          subtitle="API report total"
+          subtitle="Products sold (Confirmed, Dispatched & Delivered)"
           icon={ShoppingCart}
           color="#2D6FE8"
           bg="#EAF3FF"
         />
+
+        <CompactSummaryCard
+          title="Total Items"
+          value={summary.totalItems}
+          subtitle="Total items sold across orders"
+          icon={ShoppingCart}
+          color="#6D28D9"
+          bg="#EDE9FE"
+        />
+
         <CompactSummaryCard
           title="Order Amount"
           value={summary.orderAmount}
-          subtitle="API summary"
+          subtitle="Total amount generated from orders"
           icon={IndianRupee}
           color="#15803D"
           bg="#DCFCE7"
           isMoney
         />
-        <CompactSummaryCard
-          title="Net Sales"
-          value={summary.netAmount}
-          subtitle="API summary"
-          icon={TrendingUp}
-          color="#6D28D9"
-          bg="#EDE9FE"
-          isMoney
-        />
-      
+
         <CompactSummaryCard
           title="Gross Total"
           value={summary.grossTotal}
-          subtitle="API summary"
+          subtitle="Total gross revenue from orders"
           icon={IndianRupee}
           color="#2D6FE8"
           bg="#EAF3FF"
           isMoney
         />
+
         <CompactSummaryCard
           title="Total Tax"
           value={summary.tax}
-          subtitle="Total GST amount"
+          subtitle="Total GST charged on orders"
           icon={Percent}
           color="#C2410C"
           bg="#FFEDD5"
@@ -1323,7 +1786,8 @@ const SalesReportproducts = () => {
           <button
             type="button"
             onClick={clearFilters}
-            className="flex items-center gap-1 rounded-lg border border-[#DCE6F2] px-3 py-2 text-xs font-semibold text-gray-600 transition hover:bg-gray-50 hover:text-red-600"
+            disabled={exporting}
+            className="flex items-center gap-1 rounded-lg border border-[#DCE6F2] px-3 py-2 text-xs font-semibold text-gray-600 transition hover:bg-gray-50 hover:text-red-600 disabled:opacity-50"
           >
             <X size={14} />
             Reset all
@@ -1343,6 +1807,7 @@ const SalesReportproducts = () => {
                 type="text"
                 value={search}
                 placeholder="Order, invoice, product, customer, HSN..."
+                disabled={exporting}
                 onChange={(event) =>
                   handleSearchChange(event.target.value)
                 }
@@ -1362,6 +1827,7 @@ const SalesReportproducts = () => {
                 className={`${fieldClass} pl-9`}
                 value={fromDate}
                 max={toDate || undefined}
+                disabled={exporting}
                 onChange={(event) => setFromDate(event.target.value)}
               />
             </div>
@@ -1379,6 +1845,7 @@ const SalesReportproducts = () => {
                 className={`${fieldClass} pl-9`}
                 value={toDate}
                 min={fromDate || undefined}
+                disabled={exporting}
                 onChange={(event) => setToDate(event.target.value)}
               />
             </div>
@@ -1389,7 +1856,7 @@ const SalesReportproducts = () => {
             <button
               type="button"
               onClick={applyDateFilter}
-              disabled={loading || refreshing}
+              disabled={loading || refreshing || exporting}
               className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#2D6FE8] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Filter size={15} />
@@ -1411,7 +1878,7 @@ const SalesReportproducts = () => {
         {hasUnappliedDateChanges && (
           <p className="text-[10px] font-medium text-orange-600">
             You have changed the date range. Click Apply Filter to update
-            the report and enable CSV export.
+            the report before exporting.
           </p>
         )}
       </div>
@@ -1429,6 +1896,7 @@ const SalesReportproducts = () => {
               Product-wise sales and transaction information
             </p>
           </div>
+
           <span className="w-fit rounded-full bg-[#EAF3FF] px-3 py-1.5 text-xs font-semibold text-[#1E40AF]">
             {reports.length} Records
           </span>
@@ -1437,7 +1905,10 @@ const SalesReportproducts = () => {
         {/* LOADING */}
         {loading ? (
           <div className="flex min-h-[280px] flex-col items-center justify-center">
-            <Loader2 size={32} className="animate-spin text-[#2D6FE8]" />
+            <Loader2
+              size={32}
+              className="animate-spin text-[#2D6FE8]"
+            />
             <p className="mt-3 text-sm font-medium text-gray-500">
               Loading sales report...
             </p>
@@ -1605,7 +2076,7 @@ const SalesReportproducts = () => {
                             )}
                         </td>
 
-                        {/* ONLY ORDER STATUS - DELIVERY STATUS REMOVED */}
+                        {/* ORDER STATUS */}
                         <td className="min-w-0 px-3 py-3.5 align-top">
                           <StatusBadge status={orderStatus} compact />
                         </td>
@@ -1648,11 +2119,13 @@ const SalesReportproducts = () => {
               </p>
 
               <div className="flex flex-wrap items-center gap-2">
-                
                 <button
                   type="button"
                   disabled={
-                    currentPage <= 1 || loading || refreshing
+                    currentPage <= 1 ||
+                    loading ||
+                    refreshing ||
+                    exporting
                   }
                   onClick={() => changePage(currentPage - 1)}
                   className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#DCE6F2] text-gray-600 transition hover:bg-[#EAF3FF] disabled:cursor-not-allowed disabled:opacity-40"
@@ -1660,13 +2133,18 @@ const SalesReportproducts = () => {
                 >
                   <ChevronLeft size={16} />
                 </button>
+
                 <span className="min-w-[85px] text-center text-xs font-semibold text-gray-700">
                   Page {currentPage} of {lastPage}
                 </span>
+
                 <button
                   type="button"
                   disabled={
-                    currentPage >= lastPage || loading || refreshing
+                    currentPage >= lastPage ||
+                    loading ||
+                    refreshing ||
+                    exporting
                   }
                   onClick={() => changePage(currentPage + 1)}
                   className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#DCE6F2] text-gray-600 transition hover:bg-[#EAF3FF] disabled:cursor-not-allowed disabled:opacity-40"
@@ -1679,6 +2157,133 @@ const SalesReportproducts = () => {
           </>
         )}
       </div>
+
+      {/* ================= ITEM-WISE EXPORT PROGRESS POPUP ================= */}
+
+      {exporting && (
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[3px]"
+          role="presentation"
+        >
+          <div
+            className="w-full max-w-md overflow-hidden rounded-2xl border border-[#DCE6F2] bg-white shadow-2xl animate-in fade-in zoom-in-95 duration-200"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="export-modal-title"
+            aria-describedby="export-modal-description"
+          >
+            {/* MODAL HEADER */}
+            <div className="border-b border-[#E8EEF6] p-5">
+              <div className="flex items-center gap-3">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#EAF3FF] text-[#2D6FE8]">
+                  <FileText size={23} />
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <h3
+                    id="export-modal-title"
+                    className="text-base font-bold text-gray-900"
+                  >
+                    Preparing Sales Report
+                  </h3>
+                  <p className="mt-1 text-xs text-gray-500">
+                    Downloading all matching item-wise records
+                  </p>
+                </div>
+
+                <Loader2
+                  size={21}
+                  className="shrink-0 animate-spin text-[#2D6FE8]"
+                />
+              </div>
+            </div>
+
+            {/* MODAL BODY */}
+            <div className="space-y-5 p-5">
+              {/* PROGRESS TEXT */}
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-gray-800">
+                    {exportProgress}
+                  </p>
+                  <p
+                    id="export-modal-description"
+                    className="mt-1 text-xs text-gray-400"
+                  >
+                    Please wait while all pages are being processed.
+                  </p>
+                </div>
+
+                <span className="shrink-0 text-xl font-bold tabular-nums text-[#2D6FE8]">
+                  {exportTotal !== null
+                    ? `${exportPercent}%`
+                    : "In progress"}
+                </span>
+              </div>
+
+              {/* PROGRESS BAR */}
+              <div
+                className="h-3 w-full overflow-hidden rounded-full bg-[#EAF0F8]"
+                role="progressbar"
+                aria-label="Item-wise sales report export progress"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={
+                  exportTotal !== null ? exportPercent : undefined
+                }
+              >
+                <div
+                  className={`h-full rounded-full bg-[#2D6FE8] transition-all duration-500 ease-out ${
+                    exportTotal === null
+                      ? "w-[35%] animate-pulse"
+                      : ""
+                  }`}
+                  style={{
+                    width:
+                      exportTotal !== null
+                        ? `${exportPercent}%`
+                        : "35%",
+                  }}
+                />
+              </div>
+
+              {/* ITEM COUNTS */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl border border-[#E8EEF6] bg-[#F8FAFD] p-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">
+                    Items Fetched
+                  </p>
+                  <p className="mt-1 text-lg font-bold tabular-nums text-gray-900">
+                    {numberFormat(exportFetched)}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-[#E8EEF6] bg-[#F8FAFD] p-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">
+                    Total Items
+                  </p>
+                  <p className="mt-1 text-lg font-bold tabular-nums text-[#2D6FE8]">
+                    {exportTotal !== null
+                      ? numberFormat(exportTotal)
+                      : "Calculating..."}
+                  </p>
+                </div>
+              </div>
+
+              {/* FOOTER */}
+              <div className="flex items-center justify-center gap-2 rounded-lg bg-[#EAF3FF] px-3 py-3">
+                <Loader2
+                  size={15}
+                  className="shrink-0 animate-spin text-[#2D6FE8]"
+                />
+                <p className="text-center text-[11px] font-medium text-[#1E40AF]">
+                  Please don't refresh or close this page.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

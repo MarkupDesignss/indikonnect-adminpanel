@@ -1809,27 +1809,27 @@ const Dashboard = () => {
     if (isWarehouseMode) {
       return [
         {
-          label: "Pending Dispatch",
+          label: "Confirmed",
           value: formatNumber(dashboard.warehouse?.order_lines?.pending_dispatch_lines ?? 0),
-          icon: "local_shipping",
-          change: "To dispatch",
+          icon: "check_circle",
+          change: "Confirmed orders",
           trendIcon: "trending_up",
           toneClass: theme.classes.primaryText,
           note: "lines",
         },
         {
-          label: "Ready to Ship",
+          label: "Dispatched",
           value: formatNumber(dashboard.warehouse?.order_lines?.ready_to_ship_lines ?? 0),
-          icon: "shopping_cart",
-          change: "Packed",
+          icon: "local_shipping",
+          change: "Dispatched orders",
           trendIcon: "trending_up",
           toneClass: theme.classes.accentText,
           note: "lines",
         },
         {
-          label: "In Transit",
+          label: "Shipped",
           value: formatNumber(dashboard.warehouse?.order_lines?.in_transit_lines ?? 0),
-          icon: "account_balance_wallet",
+          icon: "local_shipping",
           change: "On the way",
           trendIcon: "trending_flat",
           toneClass: theme.classes.primaryText,
@@ -1845,7 +1845,7 @@ const Dashboard = () => {
           note: "lines",
         },
         {
-          label: "Products",
+          label: "Total Products",
           value: formatNumber(
             dashboard.warehouse?.products?.total_products ?? dashboard.total_products,
           ),
@@ -2357,9 +2357,7 @@ const Dashboard = () => {
                 >
                   <TrendIcon name={metric.trendIcon} className="h-2.5 w-2.5 shrink-0" />
                   <span>{metric.change}</span>
-                  {metric.note && (
-                    <span className="truncate font-normal text-[#6B7280]">{metric.note}</span>
-                  )}
+               
                 </div>
               </motion.div>
             );

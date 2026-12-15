@@ -1,5 +1,8 @@
-import { clearPortalSession, savePortalProfile, getStoredPortalProfile } from "../../auth/session";
-
+import {
+  clearPortalSession,
+  savePortalProfile,
+  getStoredPortalProfile,
+} from "../../auth/session";
 import {
   useState,
   useEffect,
@@ -7,16 +10,13 @@ import {
   useCallback,
   useMemo,
 } from "react";
-
 import { adminApi, AdminProfile } from "../../api/endpoints/Auth";
-
 import headerApi, {
   GlobalSearchAdmin,
   GlobalSearchOrder,
   GlobalSearchProduct,
   GlobalSearchUser,
 } from "../../api/endpoints/header";
-
 import {
   FiMenu,
   FiX,
@@ -31,7 +31,6 @@ import {
   FiShoppingBag,
   FiHash,
 } from "react-icons/fi";
-
 import {
   IoNotificationsOutline,
   IoSettingsOutline,
@@ -39,7 +38,6 @@ import {
   IoLogOutOutline,
   IoCloseOutline,
 } from "react-icons/io5";
-
 import { HiOutlineChevronDown } from "react-icons/hi";
 import { Link, useNavigate } from "react-router-dom";
 import { getPortalLoginUrl, getPortalType } from "@/config/portalConfig";
@@ -66,43 +64,58 @@ interface SearchResults {
   total_results: number;
 }
 
+type SearchUserWithBaId = GlobalSearchUser & {
+  ba_id?: string | number | null;
+  ignite_payout?: { ba_id?: string | number | null } | null;
+  ignite_payout_summary?: { ba_id?: string | number | null } | null;
+};
+
+const EMPTY_SEARCH_RESULTS: SearchResults = {
+  products: [],
+  admins: [],
+  users: [],
+  orders: [],
+  total_results: 0,
+};
+
 // =====================================================
 // HELPERS
 // =====================================================
 
 const getInitials = (name?: string) => {
   if (!name) return "A";
-
   const parts = name.trim().split(" ").filter(Boolean);
-
   if (parts.length > 1) {
     return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
   }
-
   return parts[0].slice(0, 2).toUpperCase();
 };
 
-const formatRoleLabel = (slug: string): string => {
-  return slug
+const formatRoleLabel = (slug: string): string =>
+  slug
     .split("-")
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(" ");
-};
 
 const formatDate = (dateStr?: string): string => {
   if (!dateStr) return "";
+  const date = new Date(dateStr);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
 
-  try {
-    const date = new Date(dateStr);
-
-    return date.toLocaleDateString("en-IN", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
-  } catch {
-    return "";
-  }
+const getSearchUserBaId = (user: GlobalSearchUser): string | number | null => {
+  const item = user as SearchUserWithBaId;
+  return (
+    item.ba_id ??
+    item.ignite_payout?.ba_id ??
+    item.ignite_payout_summary?.ba_id ??
+    null
+  );
 };
 
 // =====================================================
@@ -116,13 +129,8 @@ const Header = ({
   onToggleMobileSidebar,
 }: HeaderProps) => {
   const navigate = useNavigate();
-
-  const {
-    portalName,
-    warehouseName,
-    warehouseCode,
-    isWarehousePortal,
-  } = usePortalInfo();
+  const { portalName, warehouseName, warehouseCode, isWarehousePortal } =
+    usePortalInfo();
 
   // ===================================================
   // PERMISSIONS
@@ -131,32 +139,41 @@ const Header = ({
   const permissions = usePermissions();
   const { primaryRole, roles: adminRoles } = permissions;
   const portal = getPortalType();
-  const canViewAdminSettings = canAccessRoute(portal, '/SettingsManagement', permissions);
-  const canViewNotifications = canAccessRoute(portal, '/notifications', permissions);
-  const canSearchProducts = canAccessRoute(portal, '/inventory/products', permissions);
-  const canSearchAdmins = canAccessRoute(portal, '/RoleManagement/addmember', permissions);
-  const canSearchUsers = canAccessRoute(portal, '/UserManagement', permissions);
-  const canSearchOrders = canAccessRoute(portal, '/orders', permissions);
+
+  const canViewAdminSettings = canAccessRoute(
+    portal,
+    "/SettingsManagement",
+    permissions,
+  );
+  const canViewNotifications = canAccessRoute(
+    portal,
+    "/notifications",
+    permissions,
+  );
+  const canSearchProducts = canAccessRoute(
+    portal,
+    "/inventory/products",
+    permissions,
+  );
+  const canSearchAdmins = canAccessRoute(
+    portal,
+    "/RoleManagement/addmember",
+    permissions,
+  );
+  const canSearchUsers = canAccessRoute(
+    portal,
+    "/UserManagement",
+    permissions,
+  );
+  const canSearchOrders = canAccessRoute(portal, "/orders", permissions);
 
   const roleLabel = useMemo(() => {
     if (primaryRole && adminRoles.length > 0) {
-      const matched = adminRoles.find(
-        (r) => r.slug === primaryRole
-      );
-
-      if (matched?.name) {
-        return matched.name;
-      }
+      const matched = adminRoles.find((role) => role.slug === primaryRole);
+      if (matched?.name) return matched.name;
     }
-
-    if (primaryRole) {
-      return formatRoleLabel(primaryRole);
-    }
-
-    if (portalName) {
-      return portalName;
-    }
-
+    if (primaryRole) return formatRoleLabel(primaryRole);
+    if (portalName) return portalName;
     return "Administrator";
   }, [primaryRole, adminRoles, portalName]);
 
@@ -175,14 +192,8 @@ const Header = ({
   const [search, setSearch] = useState("");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isSearchLoading, setIsSearchLoading] = useState(false);
-
-  const [searchResults, setSearchResults] = useState<SearchResults>({
-    products: [],
-    admins: [],
-    users: [],
-    orders: [],
-    total_results: 0,
-  });
+  const [searchResults, setSearchResults] =
+    useState<SearchResults>(EMPTY_SEARCH_RESULTS);
 
   // ===================================================
   // REFS
@@ -197,37 +208,31 @@ const Header = ({
   // ===================================================
 
   useEffect(() => {
-    fetchAdminProfile();
-  }, []);
-
-  const fetchAdminProfile = async () => {
-    try {
-      setIsLoading(true);
-
-      const response = await adminApi.me();
-      const adminData = response.data?.data?.admin;
-
-      if (adminData) {
-        setAdmin(adminData);
-
-        savePortalProfile(adminData);
-      }
-    } catch (error) {
-      console.error("Failed to fetch admin profile:", error);
-
-      const storedAdmin = getStoredPortalProfile();
-
-      if (storedAdmin) {
-        try {
-          setAdmin(JSON.parse(storedAdmin));
-        } catch (error) {
-          console.error("Invalid stored admin data:", error);
+    const fetchAdminProfile = async () => {
+      try {
+        setIsLoading(true);
+        const response = await adminApi.me();
+        const adminData = response.data?.data?.admin;
+        if (adminData) {
+          setAdmin(adminData);
+          savePortalProfile(adminData);
         }
+      } catch (error) {
+        console.error("Failed to fetch admin profile:", error);
+        const storedAdmin = getStoredPortalProfile();
+        if (storedAdmin) {
+          try {
+            setAdmin(JSON.parse(storedAdmin));
+          } catch (parseError) {
+            console.error("Invalid stored admin data:", parseError);
+          }
+        }
+      } finally {
+        setIsLoading(false);
       }
-    } finally {
-      setIsLoading(false);
-    }
-  };
+    };
+    void fetchAdminProfile();
+  }, []);
 
   // ===================================================
   // OUTSIDE CLICK
@@ -236,62 +241,51 @@ const Header = ({
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
       const target = event.target as Node;
-
-      if (
-        dropdownRef.current &&
-        !dropdownRef.current.contains(target)
-      ) {
+      if (dropdownRef.current && !dropdownRef.current.contains(target)) {
         setIsDropdownOpen(false);
       }
-
-      if (
-        searchRef.current &&
-        !searchRef.current.contains(target)
-      ) {
+      if (searchRef.current && !searchRef.current.contains(target)) {
         setIsSearchOpen(false);
       }
     };
-
     document.addEventListener("mousedown", handleOutsideClick);
-
-    return () => {
-      document.removeEventListener("mousedown", handleOutsideClick);
-    };
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
   }, []);
 
   // ===================================================
   // IMAGE HELPERS
   // ===================================================
 
-  const getProductImage = (
-    product: GlobalSearchProduct
-  ): string | null => {
+  const getProductImage = (product: GlobalSearchProduct): string | null => {
     if (product.image) return product.image;
     if (product.product_image) return product.product_image;
     if (product.thumbnail) return product.thumbnail;
-
     if (Array.isArray(product.images) && product.images.length > 0) {
       const first = product.images[0];
-
       if (typeof first === "string") return first;
-
       return first?.image || first?.url || null;
     }
-
     return null;
   };
 
   const getProfileImage = (
-    person:
-      | GlobalSearchUser
-      | GlobalSearchAdmin
-      | null
-      | undefined
+    person: GlobalSearchUser | GlobalSearchAdmin | null | undefined,
   ) => {
     if (!person) return null;
-
     return person.profile_picture || person.profile_image || null;
   };
+
+  // ===================================================
+  // CLEAR SEARCH
+  // ===================================================
+
+  const clearSearch = useCallback(() => {
+    searchRequestRef.current += 1;
+    setSearch("");
+    setIsSearchOpen(false);
+    setIsSearchLoading(false);
+    setSearchResults(EMPTY_SEARCH_RESULTS);
+  }, []);
 
   // ===================================================
   // SEARCH API
@@ -300,59 +294,54 @@ const Header = ({
   const performGlobalSearch = useCallback(
     async (value: string) => {
       const trimmedValue = value.trim();
-
       if (!trimmedValue) {
         setIsSearchOpen(false);
-
-        setSearchResults({
-          products: [],
-          admins: [],
-          users: [],
-          orders: [],
-          total_results: 0,
-        });
-
+        setSearchResults(EMPTY_SEARCH_RESULTS);
         return;
       }
 
-      if (!canSearchProducts && !canSearchAdmins && !canSearchUsers && !canSearchOrders) return;
-      const requestId = ++searchRequestRef.current;
+      if (
+        !canSearchProducts &&
+        !canSearchAdmins &&
+        !canSearchUsers &&
+        !canSearchOrders
+      ) {
+        return;
+      }
 
+      const requestId = ++searchRequestRef.current;
       try {
         setIsSearchLoading(true);
         setIsSearchOpen(true);
-
-        const response = await headerApi.globalSearch({
-          search: trimmedValue,
-        });
-
+        const response = await headerApi.globalSearch({ search: trimmedValue });
         if (requestId !== searchRequestRef.current) return;
 
         const data = response.data?.data;
-
         const products = canSearchProducts ? data?.products || [] : [];
         const admins = canSearchAdmins ? data?.admins || [] : [];
         const users = canSearchUsers ? data?.users || [] : [];
         const orders = canSearchOrders ? data?.orders || [] : [];
-        setSearchResults({ products, admins, users, orders,
-          total_results: products.length + admins.length + users.length + orders.length });
-      } catch (error) {
-        console.error("Global search failed:", error);
 
         setSearchResults({
-          products: [],
-          admins: [],
-          users: [],
-          orders: [],
-          total_results: 0,
+          products,
+          admins,
+          users,
+          orders,
+          total_results:
+            products.length + admins.length + users.length + orders.length,
         });
+      } catch (error) {
+        console.error("Global search failed:", error);
+        if (requestId === searchRequestRef.current) {
+          setSearchResults(EMPTY_SEARCH_RESULTS);
+        }
       } finally {
         if (requestId === searchRequestRef.current) {
           setIsSearchLoading(false);
         }
       }
     },
-    [canSearchProducts, canSearchAdmins, canSearchUsers, canSearchOrders]
+    [canSearchProducts, canSearchAdmins, canSearchUsers, canSearchOrders],
   );
 
   // ===================================================
@@ -361,70 +350,39 @@ const Header = ({
 
   useEffect(() => {
     const value = search.trim();
-
     if (!value) {
       setIsSearchOpen(false);
-
-      setSearchResults({
-        products: [],
-        admins: [],
-        users: [],
-        orders: [],
-        total_results: 0,
-      });
-
+      setSearchResults(EMPTY_SEARCH_RESULTS);
       return;
     }
-
-    const timer = setTimeout(() => {
-      performGlobalSearch(value);
+    const timer = window.setTimeout(() => {
+      void performGlobalSearch(value);
     }, 350);
-
-    return () => clearTimeout(timer);
+    return () => window.clearTimeout(timer);
   }, [search, performGlobalSearch]);
-
-  // ===================================================
-  // CLEAR SEARCH
-  // ===================================================
-
-  const clearSearch = () => {
-    searchRequestRef.current += 1;
-
-    setSearch("");
-    setIsSearchOpen(false);
-
-    setSearchResults({
-      products: [],
-      admins: [],
-      users: [],
-      orders: [],
-      total_results: 0,
-    });
-  };
 
   // ===================================================
   // SEARCH NAVIGATION
   // ===================================================
-
   const goToSearchResult = (
     type: "product" | "admin" | "user" | "order",
     item:
       | GlobalSearchProduct
       | GlobalSearchAdmin
       | GlobalSearchUser
-      | GlobalSearchOrder
+      | GlobalSearchOrder,
   ) => {
-    setSearch("");
-    setIsSearchOpen(false);
+    clearSearch();
+
+    const timestamp = Date.now();
 
     if (type === "product") {
       navigate("/inventory/products", {
         state: {
           product: item as GlobalSearchProduct,
-          _ts: Date.now(),
+          _ts: timestamp,
         },
       });
-
       return;
     }
 
@@ -432,20 +390,68 @@ const Header = ({
       navigate("/RoleManagement/addmember", {
         state: {
           admin: item as GlobalSearchAdmin,
-          _ts: Date.now(),
+          _ts: timestamp,
         },
       });
-
       return;
     }
 
+    // ================================================
+    // USER NAVIGATION USING BA ID
+    // ================================================
+
     if (type === "user") {
-      navigate("/UserManagement", {
-        state: {
-          user: item as GlobalSearchUser,
-          _ts: Date.now(),
+      const selectedUser = item as GlobalSearchUser;
+
+      const rawBaId = getSearchUserBaId(selectedUser);
+
+      const baId =
+        rawBaId !== null && rawBaId !== undefined
+          ? String(rawBaId).trim()
+          : "";
+
+      const databaseUserId = selectedUser.id;
+
+      if (!baId) {
+        console.warn(
+          "BA ID is missing from global search user result:",
+          selectedUser,
+        );
+
+        // BA ID is required for BA ID based navigation.
+        return;
+      }
+
+      navigate(
+        `/UserManagement?ba_id=${encodeURIComponent(baId)}`,
+        {
+          state: {
+            user: {
+              ...selectedUser,
+              ba_id: baId,
+            },
+
+            // BA ID used for registered-users API search.
+            ba_id: baId,
+            baId: baId,
+            userId: baId,
+
+            // Preserve actual database ID separately.
+            user_id: databaseUserId,
+            databaseUserId: databaseUserId,
+
+            // Tell UserManagement to open the selected user.
+            search: baId,
+            searchType: "ba_id",
+            openView: true,
+            openViewByBaId: true,
+
+            _ts: timestamp,
+          },
         },
-      });
+      );
+
+      console.log("Navigating to UserManagement using BA ID:", baId);
 
       return;
     }
@@ -459,12 +465,11 @@ const Header = ({
           orderId: order.id,
           orderReference: order.master_order_id,
           openView: true,
-          _ts: Date.now(),
+          _ts: timestamp,
         },
       });
     }
   };
-
   // ===================================================
   // LOGOUT
   // ===================================================
@@ -472,41 +477,23 @@ const Header = ({
   const handleLogout = async () => {
     try {
       const loginUrl = getPortalLoginUrl();
-
       try {
         await adminApi.logout();
       } catch (error) {
         console.error("Logout API failed:", error);
       }
-
       clearPortalSession();
-
-
       setIsDropdownOpen(false);
-      setSearch("");
-      setIsSearchOpen(false);
-
-      setSearchResults({
-        products: [],
-        admins: [],
-        users: [],
-        orders: [],
-        total_results: 0,
-      });
-
+      clearSearch();
       window.location.href = loginUrl;
     } catch (error) {
       console.error("Logout failed:", error);
-
       clearPortalSession();
-
       window.location.href = getPortalLoginUrl();
     }
   };
 
-  const toggleDropdown = () => {
-    setIsDropdownOpen((previous) => !previous);
-  };
+  const toggleDropdown = () => setIsDropdownOpen((previous) => !previous);
 
   const hasResults =
     searchResults.products.length > 0 ||
@@ -542,30 +529,19 @@ const Header = ({
       `}
     >
       {/* LEFT */}
-
       <div className="flex shrink-0 items-center">
         <button
           type="button"
           onClick={onToggleSidebar}
-          className="
-            hidden h-9 w-9 items-center justify-center
-            rounded-lg text-gray-500 transition-all
-            duration-200 hover:bg-gray-100 hover:text-gray-900
-            md:flex
-          "
+          className="hidden h-9 w-9 items-center justify-center rounded-lg text-gray-500 transition-all duration-200 hover:bg-gray-100 hover:text-gray-900 md:flex"
           aria-label={isSidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
         >
           {isSidebarOpen ? <FiX size={20} /> : <FiMenu size={20} />}
         </button>
-
         <button
           type="button"
           onClick={onToggleMobileSidebar}
-          className="
-            flex h-9 w-9 items-center justify-center
-            rounded-lg text-gray-500 transition-all
-            hover:bg-gray-100 hover:text-gray-900 md:hidden
-          "
+          className="flex h-9 w-9 items-center justify-center rounded-lg text-gray-500 transition-all hover:bg-gray-100 hover:text-gray-900 md:hidden"
           aria-label={isMobileSidebarOpen ? "Close menu" : "Open menu"}
         >
           {isMobileSidebarOpen ? <FiX size={20} /> : <FiMenu size={20} />}
@@ -573,75 +549,42 @@ const Header = ({
       </div>
 
       {/* SEARCH */}
-
       <div
         ref={searchRef}
         className="relative mx-2 min-w-0 max-w-[620px] flex-1 sm:mx-3 md:mx-6"
       >
         <div className="group relative">
-          <div
-            className="
-              absolute left-3.5 top-1/2 z-10
-              -translate-y-1/2 text-gray-400
-              transition-colors group-focus-within:text-primary
-            "
-          >
+          <div className="absolute left-3.5 top-1/2 z-10 -translate-y-1/2 text-gray-400 transition-colors group-focus-within:text-primary">
             <FiSearch size={16} />
           </div>
-
           <input
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(event) => setSearch(event.target.value)}
             onFocus={() => {
               if (search.trim()) setIsSearchOpen(true);
             }}
             placeholder="Search products, users, admins, orders..."
             autoComplete="off"
-            className="
-              h-[40px] w-full rounded-xl
-              border border-gray-200 bg-gray-50/80
-              pl-10 pr-16 text-[13px] text-gray-800
-              outline-none transition-all duration-200
-              placeholder:text-gray-400 hover:border-gray-300
-              focus:border-primary/40 focus:bg-white
-              focus:ring-4 focus:ring-primary/10
-            "
+            className="h-[40px] w-full rounded-xl border border-gray-200 bg-gray-50/80 pl-10 pr-16 text-[13px] text-gray-800 outline-none transition-all duration-200 placeholder:text-gray-400 hover:border-gray-300 focus:border-primary/40 focus:bg-white focus:ring-4 focus:ring-primary/10"
           />
-
           {!search && (
-            <div
-              className="
-                absolute right-2.5 top-1/2 hidden
-                -translate-y-1/2 items-center gap-1
-                rounded-md border border-gray-200 bg-white
-                px-1.5 py-0.5 text-[9px] font-medium
-                text-gray-400 shadow-sm sm:flex
-              "
-            >
+            <div className="absolute right-2.5 top-1/2 hidden -translate-y-1/2 items-center gap-1 rounded-md border border-gray-200 bg-white px-1.5 py-0.5 text-[9px] font-medium text-gray-400 shadow-sm sm:flex">
               <FiCommand size={9} />
               <span>K</span>
             </div>
           )}
-
           {isSearchLoading && (
             <FiLoader
               className="absolute right-3.5 top-1/2 -translate-y-1/2 animate-spin text-primary"
               size={16}
             />
           )}
-
           {!isSearchLoading && search && (
             <button
               type="button"
               onClick={clearSearch}
-              className="
-                absolute right-2.5 top-1/2
-                flex h-6 w-6 -translate-y-1/2
-                items-center justify-center rounded-md
-                text-gray-400 transition
-                hover:bg-gray-100 hover:text-gray-700
-              "
+              className="absolute right-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
               aria-label="Clear search"
             >
               <IoCloseOutline size={16} />
@@ -650,31 +593,16 @@ const Header = ({
         </div>
 
         {/* SEARCH RESULTS */}
-
         {isSearchOpen && (
-          <div
-            className="
-              absolute left-0 right-0 top-[48px] z-[10000]
-              overflow-hidden rounded-xl border border-gray-200
-              bg-white shadow-[0_16px_45px_rgba(0,0,0,0.12)]
-            "
-          >
+          <div className="absolute left-0 right-0 top-[48px] z-[10000] overflow-hidden rounded-xl border border-gray-200 bg-white shadow-[0_16px_45px_rgba(0,0,0,0.12)]">
             {isSearchLoading && !hasResults && (
               <div className="px-5 py-7 text-center">
-                <div
-                  className="
-                    mx-auto mb-2.5 flex h-10 w-10
-                    items-center justify-center rounded-lg
-                    bg-primary/10 text-primary
-                  "
-                >
+                <div className="mx-auto mb-2.5 flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
                   <FiLoader size={18} className="animate-spin" />
                 </div>
-
                 <p className="text-[13px] font-semibold text-gray-800">
                   Searching...
                 </p>
-
                 <p className="mt-0.5 text-[11px] text-gray-400">
                   Looking across products, users, admins and orders
                 </p>
@@ -683,20 +611,12 @@ const Header = ({
 
             {!isSearchLoading && search.trim() && !hasResults && (
               <div className="px-5 py-8 text-center">
-                <div
-                  className="
-                    mx-auto mb-2.5 flex h-11 w-11
-                    items-center justify-center rounded-xl
-                    bg-gray-100 text-gray-400
-                  "
-                >
+                <div className="mx-auto mb-2.5 flex h-11 w-11 items-center justify-center rounded-xl bg-gray-100 text-gray-400">
                   <FiSearch size={19} />
                 </div>
-
                 <p className="text-[13px] font-semibold text-gray-800">
                   No results found
                 </p>
-
                 <p className="mt-0.5 text-[11px] text-gray-400">
                   Try a different name, email, order id or product
                 </p>
@@ -705,37 +625,22 @@ const Header = ({
 
             {hasResults && (
               <div className="max-h-[72vh] overflow-y-auto">
-                <div
-                  className="
-                    sticky top-0 z-10 flex items-center
-                    justify-between gap-3 border-b border-gray-100
-                    bg-white/95 px-3.5 py-2.5 backdrop-blur
-                  "
-                >
+                <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-gray-100 bg-white/95 px-3.5 py-2.5 backdrop-blur">
                   <div>
                     <p className="text-[12.5px] font-bold text-gray-900">
                       Search Results
                     </p>
-
                     <p className="mt-0.5 text-[10px] text-gray-400">
                       {totalSearchItems} matching result
                       {totalSearchItems !== 1 ? "s" : ""}
                     </p>
                   </div>
-
-                  <div
-                    className="
-                      max-w-[45%] truncate rounded-md
-                      bg-primary/10 px-2 py-1
-                      text-[9.5px] font-semibold text-primary
-                    "
-                  >
+                  <div className="max-w-[45%] truncate rounded-md bg-primary/10 px-2 py-1 text-[9.5px] font-semibold text-primary">
                     {search.trim()}
                   </div>
                 </div>
 
                 {/* PRODUCTS */}
-
                 {searchResults.products.length > 0 && (
                   <section className="border-b border-gray-100 py-1.5">
                     <div className="flex items-center justify-between px-3.5 py-1.5">
@@ -743,36 +648,24 @@ const Header = ({
                         <div className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-50 text-blue-600">
                           <FiPackage size={12} />
                         </div>
-
                         <p className="text-[10px] font-bold uppercase tracking-wide text-gray-700">
                           Products
                         </p>
                       </div>
-
                       <span className="rounded-full bg-gray-100 px-1.5 py-0.5 text-[8.5px] font-semibold text-gray-500">
                         {searchResults.products.length}
                       </span>
                     </div>
-
                     <div className="space-y-0.5">
                       {searchResults.products.map((product) => {
                         const image = getProductImage(product);
-
-                        const name =
-                          product.name ||
-                          product.title ||
-                          "Unnamed Product";
-
+                        const name = product.name || product.title || "Unnamed Product";
                         return (
                           <button
                             key={`product-${product.id}`}
                             type="button"
                             onClick={() => goToSearchResult("product", product)}
-                            className="
-                              group flex w-full items-center gap-2.5
-                              px-3.5 py-2 text-left transition-all
-                              hover:bg-gray-50
-                            "
+                            className="group flex w-full items-center gap-2.5 px-3.5 py-2 text-left transition-all hover:bg-gray-50"
                           >
                             <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-gray-100 bg-gray-50">
                               {image ? (
@@ -780,8 +673,8 @@ const Header = ({
                                   src={image}
                                   alt={name}
                                   className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                                  onError={(e) => {
-                                    e.currentTarget.style.display = "none";
+                                  onError={(event) => {
+                                    event.currentTarget.style.display = "none";
                                   }}
                                 />
                               ) : (
@@ -790,19 +683,16 @@ const Header = ({
                                 </div>
                               )}
                             </div>
-
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-[12.5px] font-semibold text-gray-800 group-hover:text-primary">
                                 {name}
                               </p>
-
                               {product.slug && (
                                 <p className="mt-0.5 truncate text-[9.5px] text-gray-400">
                                   {product.slug}
                                 </p>
                               )}
                             </div>
-
                             <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-gray-300 transition-all group-hover:bg-primary/10 group-hover:text-primary">
                               <FiChevronRight size={13} />
                             </div>
@@ -814,7 +704,6 @@ const Header = ({
                 )}
 
                 {/* ORDERS */}
-
                 {searchResults.orders.length > 0 && (
                   <section className="border-b border-gray-100 py-1.5">
                     <div className="flex items-center justify-between px-3.5 py-1.5">
@@ -822,38 +711,29 @@ const Header = ({
                         <div className="flex h-6 w-6 items-center justify-center rounded-md bg-amber-50 text-amber-600">
                           <FiShoppingBag size={12} />
                         </div>
-
                         <p className="text-[10px] font-bold uppercase tracking-wide text-gray-700">
                           Orders
                         </p>
                       </div>
-
                       <span className="rounded-full bg-gray-100 px-1.5 py-0.5 text-[8.5px] font-semibold text-gray-500">
                         {searchResults.orders.length}
                       </span>
                     </div>
-
                     <div className="space-y-0.5">
                       {searchResults.orders.map((order) => (
                         <button
                           key={`order-${order.id}`}
                           type="button"
                           onClick={() => goToSearchResult("order", order)}
-                          className="
-                            group flex w-full items-start gap-2.5
-                            px-3.5 py-2.5 text-left transition-all
-                            hover:bg-gray-50
-                          "
+                          className="group flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left transition-all hover:bg-gray-50"
                         >
                           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400 to-amber-600 text-white shadow-sm">
                             <FiShoppingBag size={15} />
                           </div>
-
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-[12.5px] font-semibold text-gray-800 group-hover:text-primary">
                               {order.master_order_id}
                             </p>
-
                             {order.email && (
                               <div className="mt-1 flex items-center gap-1">
                                 <FiMail size={10} className="shrink-0 text-gray-400" />
@@ -862,7 +742,6 @@ const Header = ({
                                 </p>
                               </div>
                             )}
-
                             <div className="mt-1 flex flex-wrap items-center gap-1.5">
                               {order.tracking_number && (
                                 <span className="inline-flex items-center gap-0.5 rounded bg-gray-100 px-1.5 py-0.5 text-[7.5px] font-medium text-gray-500">
@@ -870,13 +749,11 @@ const Header = ({
                                   {order.tracking_number}
                                 </span>
                               )}
-
                               {order.phone && (
                                 <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[7.5px] font-medium text-gray-500">
                                   {order.phone}
                                 </span>
                               )}
-
                               {order.created_at && (
                                 <span className="text-[7.5px] font-medium text-gray-400">
                                   {formatDate(order.created_at)}
@@ -884,7 +761,6 @@ const Header = ({
                               )}
                             </div>
                           </div>
-
                           <div className="mt-1.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-gray-300 transition-all group-hover:bg-primary/10 group-hover:text-primary">
                             <FiChevronRight size={13} />
                           </div>
@@ -895,7 +771,6 @@ const Header = ({
                 )}
 
                 {/* ADMINS */}
-
                 {searchResults.admins.length > 0 && (
                   <section className="border-b border-gray-100 py-1.5">
                     <div className="flex items-center justify-between px-3.5 py-1.5">
@@ -903,98 +778,69 @@ const Header = ({
                         <div className="flex h-6 w-6 items-center justify-center rounded-md bg-violet-50 text-violet-600">
                           <FiShield size={12} />
                         </div>
-
                         <p className="text-[10px] font-bold uppercase tracking-wide text-gray-700">
                           Admins
                         </p>
                       </div>
-
                       <span className="rounded-full bg-gray-100 px-1.5 py-0.5 text-[8.5px] font-semibold text-gray-500">
                         {searchResults.admins.length}
                       </span>
                     </div>
-
                     <div className="space-y-0.5">
                       {searchResults.admins.map((searchAdmin) => {
                         const image = getProfileImage(searchAdmin);
                         const roles = searchAdmin.roles || [];
-
                         const permissionCount = roles.reduce(
-                          (total, role) =>
-                            total + (role.permissions?.length || 0),
-                          0
+                          (total, role) => total + (role.permissions?.length || 0),
+                          0,
                         );
-
                         return (
                           <button
                             key={`admin-${searchAdmin.id}`}
                             type="button"
                             onClick={() => goToSearchResult("admin", searchAdmin)}
-                            className="
-                              group flex w-full items-start gap-2.5
-                              px-3.5 py-2.5 text-left transition-all
-                              hover:bg-gray-50
-                            "
+                            className="group flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left transition-all hover:bg-gray-50"
                           >
                             <div className="h-9 w-9 shrink-0 overflow-hidden rounded-full bg-gradient-to-br from-violet-500 to-primary shadow-sm ring-2 ring-white">
                               {image ? (
-                                <img
-                                  src={image}
-                                  alt={searchAdmin.name}
-                                  className="h-full w-full object-cover"
-                                />
+                                <img src={image} alt={searchAdmin.name} className="h-full w-full object-cover" />
                               ) : (
                                 <div className="flex h-full w-full items-center justify-center text-[10px] font-bold text-white">
                                   {getInitials(searchAdmin.name)}
                                 </div>
                               )}
                             </div>
-
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5">
                                 <p className="truncate text-[12.5px] font-semibold text-gray-800 group-hover:text-primary">
                                   {searchAdmin.name}
                                 </p>
-
                                 <span className="shrink-0 rounded bg-violet-50 px-1 py-0.5 text-[7.5px] font-bold uppercase tracking-wide text-violet-600">
                                   Admin
                                 </span>
                               </div>
-
                               <div className="mt-1 flex items-center gap-1">
                                 <FiMail size={10} className="shrink-0 text-gray-400" />
-                                <p className="truncate text-[10px] text-gray-400">
-                                  {searchAdmin.email}
-                                </p>
+                                <p className="truncate text-[10px] text-gray-400">{searchAdmin.email}</p>
                               </div>
-
                               {roles.length > 0 && (
                                 <div className="mt-1 flex flex-wrap gap-1">
                                   {roles.slice(0, 3).map((role) => (
-                                    <span
-                                      key={role.id}
-                                      className="rounded bg-gray-100 px-1.5 py-0.5 text-[7.5px] font-medium text-gray-500"
-                                    >
+                                    <span key={role.id} className="rounded bg-gray-100 px-1.5 py-0.5 text-[7.5px] font-medium text-gray-500">
                                       {role.name}
                                     </span>
                                   ))}
-
                                   {roles.length > 3 && (
-                                    <span className="px-0.5 text-[7.5px] font-medium text-gray-400">
-                                      +{roles.length - 3} more
-                                    </span>
+                                    <span className="px-0.5 text-[7.5px] font-medium text-gray-400">+{roles.length - 3} more</span>
                                   )}
                                 </div>
                               )}
-
                               {permissionCount > 0 && (
                                 <p className="mt-1 text-[8.5px] font-medium text-gray-400">
-                                  {permissionCount} permission
-                                  {permissionCount !== 1 ? "s" : ""}
+                                  {permissionCount} permission{permissionCount !== 1 ? "s" : ""}
                                 </p>
                               )}
                             </div>
-
                             <div className="mt-1.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-gray-300 transition-all group-hover:bg-primary/10 group-hover:text-primary">
                               <FiChevronRight size={13} />
                             </div>
@@ -1006,7 +852,6 @@ const Header = ({
                 )}
 
                 {/* USERS */}
-
                 {searchResults.users.length > 0 && (
                   <section className="py-1.5">
                     <div className="flex items-center justify-between px-3.5 py-1.5">
@@ -1014,59 +859,46 @@ const Header = ({
                         <div className="flex h-6 w-6 items-center justify-center rounded-md bg-emerald-50 text-emerald-600">
                           <FiUser size={12} />
                         </div>
-
                         <p className="text-[10px] font-bold uppercase tracking-wide text-gray-700">
                           Users
                         </p>
                       </div>
-
                       <span className="rounded-full bg-gray-100 px-1.5 py-0.5 text-[8.5px] font-semibold text-gray-500">
                         {searchResults.users.length}
                       </span>
                     </div>
-
                     <div className="space-y-0.5">
                       {searchResults.users.map((user) => {
                         const image = getProfileImage(user);
-
+                        const baId = getSearchUserBaId(user);
                         return (
                           <button
                             key={`user-${user.id}`}
                             type="button"
                             onClick={() => goToSearchResult("user", user)}
-                            className="
-                              group flex w-full items-start gap-2.5
-                              px-3.5 py-2.5 text-left transition-all
-                              hover:bg-gray-50
-                            "
+                            className="group flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left transition-all hover:bg-gray-50"
                           >
                             <div className="h-9 w-9 shrink-0 overflow-hidden rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600">
                               {image ? (
-                                <img
-                                  src={image}
-                                  alt={user.name}
-                                  className="h-full w-full object-cover"
-                                />
+                                <img src={image} alt={user.name} className="h-full w-full object-cover" />
                               ) : (
                                 <div className="flex h-full w-full items-center justify-center text-[10px] font-bold text-white">
                                   {getInitials(user.name)}
                                 </div>
                               )}
                             </div>
-
                             <div className="min-w-0 flex-1">
-                              <p className="truncate text-[12.5px] font-semibold text-gray-800 group-hover:text-primary">
-                                {user.name}
-                              </p>
-
+                              <p className="truncate text-[12.5px] font-semibold text-gray-800 group-hover:text-primary">{user.name}</p>
                               <div className="mt-1 flex items-center gap-1">
                                 <FiMail size={10} className="shrink-0 text-gray-400" />
-                                <p className="truncate text-[10px] text-gray-400">
-                                  {user.email}
-                                </p>
+                                <p className="truncate text-[10px] text-gray-400">{user.email}</p>
                               </div>
+                              {baId !== null && baId !== "" && (
+                                <p className="mt-1 text-[9px] font-semibold text-emerald-700">
+                                  BA ID: {baId}
+                                </p>
+                              )}
                             </div>
-
                             <div className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-gray-300 transition-all group-hover:bg-primary/10 group-hover:text-primary">
                               <FiChevronRight size={13} />
                             </div>
@@ -1089,203 +921,97 @@ const Header = ({
       </div>
 
       {/* RIGHT */}
-
       <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
-
         {/* NOTIFICATIONS */}
-
-        {canViewNotifications && <Link to="/notifications">
-          <button
-            type="button"
-            className="
-              relative flex h-9 w-9 items-center
-              justify-center rounded-lg text-gray-500
-              transition-all hover:bg-gray-100 hover:text-gray-900
-            "
-            aria-label="Notifications"
-          >
-            <IoNotificationsOutline size={19} />
-
-            <span
-              className="
-                absolute right-[8px] top-[7px]
-                h-1.5 w-1.5 rounded-full
-                bg-red-500 ring-2 ring-white
-              "
-            />
-          </button>
-        </Link>}
-
-        {/* SETTINGS ICON - PERMISSION BASED */}
-
-        {canViewAdminSettings && (
-          <Link
-            to="/SettingsManagement"
-            className="hidden md:block"
-          >
+        {canViewNotifications && (
+          <Link to="/notifications">
             <button
               type="button"
-              className="
-                flex h-9 w-9 items-center justify-center
-                rounded-lg text-gray-500 transition-all
-                hover:bg-gray-100 hover:text-gray-900
-              "
+              className="relative flex h-9 w-9 items-center justify-center rounded-lg text-gray-500 transition-all hover:bg-gray-100 hover:text-gray-900"
+              aria-label="Notifications"
+            >
+              <IoNotificationsOutline size={19} />
+              <span className="absolute right-[8px] top-[7px] h-1.5 w-1.5 rounded-full bg-red-500 ring-2 ring-white" />
+            </button>
+          </Link>
+        )}
+
+        {/* SETTINGS ICON */}
+        {canViewAdminSettings && (
+          <Link to="/SettingsManagement" className="hidden md:block">
+            <button
+              type="button"
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-gray-500 transition-all hover:bg-gray-100 hover:text-gray-900"
               aria-label="Settings"
             >
               <IoSettingsOutline size={18} />
             </button>
           </Link>
         )}
-
-        {/* DIVIDER - ONLY WHEN SETTINGS IS VISIBLE */}
-
         {canViewAdminSettings && (
-          <div
-            className="
-              mx-1 hidden h-6 w-px
-              bg-gray-200 md:block
-            "
-          />
+          <div className="mx-1 hidden h-6 w-px bg-gray-200 md:block" />
         )}
 
         {/* PROFILE */}
-
         <div ref={dropdownRef} className="relative">
           <button
             type="button"
             onClick={toggleDropdown}
-            className="
-              group flex items-center gap-1.5
-              rounded-lg px-1 py-1 transition-all
-              hover:bg-gray-100 focus:outline-none
-            "
+            className="group flex items-center gap-1.5 rounded-lg px-1 py-1 transition-all hover:bg-gray-100 focus:outline-none"
             aria-label="Profile menu"
           >
-            <div
-              className="
-                relative h-8 w-8 shrink-0 overflow-hidden
-                rounded-full bg-gradient-to-br
-                from-primary to-primary/70
-                ring-2 ring-primary/10
-                transition-all group-hover:ring-primary/25
-              "
-            >
+            <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded-full bg-gradient-to-br from-primary to-primary/70 ring-2 ring-primary/10 transition-all group-hover:ring-primary/25">
               {isLoading ? (
                 <div className="flex h-full w-full items-center justify-center">
                   <FiLoader size={13} className="animate-spin text-white" />
                 </div>
               ) : admin?.profile_image ? (
-                <img
-                  src={admin.profile_image}
-                  alt={admin.name}
-                  className="h-full w-full object-cover"
-                />
+                <img src={admin.profile_image} alt={admin.name} className="h-full w-full object-cover" />
               ) : (
                 <div className="flex h-full w-full items-center justify-center text-[10px] font-bold text-white">
                   {getInitials(admin?.name)}
                 </div>
               )}
             </div>
-
             <div className="hidden min-w-0 max-w-[140px] text-left sm:block md:max-w-[170px]">
               <p className="truncate text-[11.5px] font-bold leading-4 text-gray-800">
                 {isLoading ? "Loading..." : admin?.name || "Administrator"}
               </p>
-
-              <p
-                className="hidden truncate text-[9px] leading-3 text-gray-400 lg:block"
-                title={roleLabel}
-              >
+              <p className="hidden truncate text-[9px] leading-3 text-gray-400 lg:block" title={roleLabel}>
                 {roleLabel}
               </p>
             </div>
-
-            <HiOutlineChevronDown
-              className={`
-                shrink-0 text-[14px] text-gray-400
-                transition-transform duration-200
-                ${isDropdownOpen ? "rotate-180" : ""}
-              `}
-            />
+            <HiOutlineChevronDown className={`shrink-0 text-[14px] text-gray-400 transition-transform duration-200 ${isDropdownOpen ? "rotate-180" : ""}`} />
           </button>
 
           {/* PROFILE DROPDOWN */}
-
           {isDropdownOpen && (
-            <div
-              className="
-                absolute right-0 top-[46px] z-[10001]
-                w-[300px] max-w-[calc(100vw-20px)]
-                overflow-hidden rounded-xl border
-                border-gray-200 bg-white
-                shadow-[0_16px_50px_rgba(0,0,0,0.14)]
-              "
-            >
-              {/* PROFILE INFORMATION */}
-
-              <div
-                className="
-                  bg-gradient-to-br from-primary/[0.08]
-                  via-white to-gray-50 px-3.5 py-3.5
-                "
-              >
+            <div className="absolute right-0 top-[46px] z-[10001] w-[300px] max-w-[calc(100vw-20px)] overflow-hidden rounded-xl border border-gray-200 bg-white shadow-[0_16px_50px_rgba(0,0,0,0.14)]">
+              <div className="bg-gradient-to-br from-primary/[0.08] via-white to-gray-50 px-3.5 py-3.5">
                 <div className="flex items-center gap-2.5">
-                  <div
-                    className="
-                      h-11 w-11 shrink-0 overflow-hidden
-                      rounded-xl bg-gradient-to-br
-                      from-primary to-primary/70
-                      ring-2 ring-primary/10
-                    "
-                  >
+                  <div className="h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-gradient-to-br from-primary to-primary/70 ring-2 ring-primary/10">
                     {admin?.profile_image ? (
-                      <img
-                        src={admin.profile_image}
-                        alt={admin.name}
-                        className="h-full w-full object-cover"
-                      />
+                      <img src={admin.profile_image} alt={admin.name} className="h-full w-full object-cover" />
                     ) : (
                       <div className="flex h-full w-full items-center justify-center text-[13px] font-bold text-white">
                         {getInitials(admin?.name)}
                       </div>
                     )}
                   </div>
-
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[13px] font-bold text-gray-900">
-                      {admin?.name || "Administrator"}
-                    </p>
-
-                    <p className="mt-0.5 truncate text-[10px] text-gray-400">
-                      {admin?.email || "admin@example.com"}
-                    </p>
-
+                    <p className="truncate text-[13px] font-bold text-gray-900">{admin?.name || "Administrator"}</p>
+                    <p className="mt-0.5 truncate text-[10px] text-gray-400">{admin?.email || "admin@example.com"}</p>
                     <div className="mt-1 flex flex-wrap items-center gap-1">
-                      <span
-                        className="
-                          inline-flex items-center gap-1
-                          rounded bg-primary/10 px-1.5 py-0.5
-                          text-[8.5px] font-bold uppercase
-                          tracking-wide text-primary
-                        "
-                      >
+                      <span className="inline-flex items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 text-[8.5px] font-bold uppercase tracking-wide text-primary">
                         <FiShield size={8} />
                         {roleLabel}
                       </span>
-
                       {isWarehousePortal && warehouseName && (
                         <span
-                          className="
-                            inline-flex items-center gap-1
-                            truncate rounded bg-emerald-50
-                            px-1.5 py-0.5 text-[8.5px]
-                            font-semibold text-emerald-700
-                          "
-                          title={`${warehouseName}${warehouseCode ? ` (${warehouseCode})` : ""
-                            }`}
+                          className="inline-flex items-center gap-1 truncate rounded bg-emerald-50 px-1.5 py-0.5 text-[8.5px] font-semibold text-emerald-700"
+                          title={`${warehouseName}${warehouseCode ? ` (${warehouseCode})` : ""}`}
                         >
-                          {warehouseName}
-                          {warehouseCode && ` (${warehouseCode})`}
+                          {warehouseName}{warehouseCode && ` (${warehouseCode})`}
                         </span>
                       )}
                     </div>
@@ -1293,184 +1019,82 @@ const Header = ({
                 </div>
               </div>
 
-              {/* ROLES & PERMISSIONS */}
-
-              {Array.isArray((admin as any)?.roles) &&
-                (admin as any).roles.length > 0 && (
-                  <div className="border-t border-gray-100 px-3.5 py-2.5">
-                    <div className="mb-2 flex items-center gap-2">
-                      <div className="flex h-6 w-6 items-center justify-center rounded-md bg-violet-50 text-violet-600">
-                        <FiShield size={11} />
-                      </div>
-
-                      <div>
-                        <p className="text-[10px] font-bold text-gray-800">
-                          Roles & Permissions
-                        </p>
-
-                        <p className="text-[8.5px] text-gray-400">
-                          Access assigned to this admin
-                        </p>
-                      </div>
+              {Array.isArray((admin as any)?.roles) && (admin as any).roles.length > 0 && (
+                <div className="border-t border-gray-100 px-3.5 py-2.5">
+                  <div className="mb-2 flex items-center gap-2">
+                    <div className="flex h-6 w-6 items-center justify-center rounded-md bg-violet-50 text-violet-600">
+                      <FiShield size={11} />
                     </div>
-
-                    <div className="space-y-1.5">
-                      {(admin as any).roles.map(
-                        (role: any, index: number) => (
-                          <div
-                            key={role.id ?? index}
-                            className="
-                              rounded-lg border border-gray-100
-                              bg-gray-50 px-2.5 py-2
-                            "
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <p className="truncate text-[11px] font-semibold text-gray-800">
-                                {role.name}
-                              </p>
-
-                              {role.slug && (
-                                <span className="shrink-0 text-[7.5px] text-gray-400">
-                                  {role.slug}
-                                </span>
-                              )}
-                            </div>
-
-                            {role.description && (
-                              <p className="mt-0.5 line-clamp-2 text-[8.5px] leading-3.5 text-gray-400">
-                                {role.description}
-                              </p>
-                            )}
-
-                            {Array.isArray(role.permissions) &&
-                              role.permissions.length > 0 && (
-                                <div className="mt-1.5 flex flex-wrap gap-1">
-                                  {role.permissions.slice(0, 5).map(
-                                    (permission: any) => (
-                                      <span
-                                        key={permission.id}
-                                        className="
-                                          rounded bg-white px-1.5 py-0.5
-                                          text-[7.5px] font-medium
-                                          text-gray-500 ring-1 ring-gray-200
-                                        "
-                                      >
-                                        {permission.name}
-                                      </span>
-                                    )
-                                  )}
-
-                                  {role.permissions.length > 5 && (
-                                    <span
-                                      className="
-                                        rounded bg-primary/10
-                                        px-1.5 py-0.5 text-[7.5px]
-                                        font-semibold text-primary
-                                      "
-                                    >
-                                      +{role.permissions.length - 5} more
-                                    </span>
-                                  )}
-                                </div>
-                              )}
-                          </div>
-                        )
-                      )}
+                    <div>
+                      <p className="text-[10px] font-bold text-gray-800">Roles & Permissions</p>
+                      <p className="text-[8.5px] text-gray-400">Access assigned to this admin</p>
                     </div>
                   </div>
-                )}
-
-              {/* DROPDOWN ACTIONS */}
+                  <div className="space-y-1.5">
+                    {(admin as any).roles.map((role: any, index: number) => (
+                      <div key={role.id ?? index} className="rounded-lg border border-gray-100 bg-gray-50 px-2.5 py-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="truncate text-[11px] font-semibold text-gray-800">{role.name}</p>
+                          {role.slug && <span className="shrink-0 text-[7.5px] text-gray-400">{role.slug}</span>}
+                        </div>
+                        {role.description && <p className="mt-0.5 line-clamp-2 text-[8.5px] leading-3.5 text-gray-400">{role.description}</p>}
+                        {Array.isArray(role.permissions) && role.permissions.length > 0 && (
+                          <div className="mt-1.5 flex flex-wrap gap-1">
+                            {role.permissions.slice(0, 5).map((permission: any) => (
+                              <span key={permission.id} className="rounded bg-white px-1.5 py-0.5 text-[7.5px] font-medium text-gray-500 ring-1 ring-gray-200">
+                                {permission.name}
+                              </span>
+                            ))}
+                            {role.permissions.length > 5 && (
+                              <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[7.5px] font-semibold text-primary">
+                                +{role.permissions.length - 5} more
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="border-t border-gray-100 p-1.5">
-
-                {/* MY PROFILE */}
-
                 <Link to="/UpdateProfile">
                   <button
                     type="button"
                     onClick={() => setIsDropdownOpen(false)}
-                    className="
-                      flex w-full items-center gap-2.5
-                      rounded-lg px-2.5 py-2 text-left
-                      text-[12.5px] text-gray-700
-                      transition hover:bg-gray-50 hover:text-gray-900
-                    "
+                    className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12.5px] text-gray-700 transition hover:bg-gray-50 hover:text-gray-900"
                   >
-                    <span
-                      className="
-                        flex h-7 w-7 items-center justify-center
-                        rounded-md bg-gray-100 text-gray-500
-                      "
-                    >
-                      <IoPersonOutline size={14} />
-                    </span>
-
+                    <span className="flex h-7 w-7 items-center justify-center rounded-md bg-gray-100 text-gray-500"><IoPersonOutline size={14} /></span>
                     <span className="flex-1">My Profile</span>
-
                     <FiChevronRight size={13} className="text-gray-300" />
                   </button>
                 </Link>
-
-                {/* SETTINGS - PERMISSION BASED */}
 
                 {canViewAdminSettings && (
                   <Link to="/SettingsManagement">
                     <button
                       type="button"
                       onClick={() => setIsDropdownOpen(false)}
-                      className="
-                        flex w-full items-center gap-2.5
-                        rounded-lg px-2.5 py-2 text-left
-                        text-[12.5px] text-gray-700
-                        transition hover:bg-gray-50 hover:text-gray-900
-                      "
+                      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12.5px] text-gray-700 transition hover:bg-gray-50 hover:text-gray-900"
                     >
-                      <span
-                        className="
-                          flex h-7 w-7 items-center justify-center
-                          rounded-md bg-gray-100 text-gray-500
-                        "
-                      >
-                        <IoSettingsOutline size={14} />
-                      </span>
-
+                      <span className="flex h-7 w-7 items-center justify-center rounded-md bg-gray-100 text-gray-500"><IoSettingsOutline size={14} /></span>
                       <span className="flex-1">Settings</span>
-
-                      <FiChevronRight
-                        size={13}
-                        className="text-gray-300"
-                      />
+                      <FiChevronRight size={13} className="text-gray-300" />
                     </button>
                   </Link>
                 )}
 
                 <div className="my-1 border-t border-gray-100" />
-
-                {/* LOGOUT */}
-
                 <button
                   type="button"
                   onClick={() => {
                     setIsDropdownOpen(false);
-                    handleLogout();
+                    void handleLogout();
                   }}
-                  className="
-                    flex w-full items-center gap-2.5
-                    rounded-lg px-2.5 py-2 text-left
-                    text-[12.5px] text-red-500
-                    transition hover:bg-red-50
-                  "
+                  className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12.5px] text-red-500 transition hover:bg-red-50"
                 >
-                  <span
-                    className="
-                      flex h-7 w-7 items-center justify-center
-                      rounded-md bg-red-50
-                    "
-                  >
-                    <IoLogOutOutline size={14} />
-                  </span>
-
+                  <span className="flex h-7 w-7 items-center justify-center rounded-md bg-red-50"><IoLogOutOutline size={14} /></span>
                   <span className="flex-1">Logout</span>
                 </button>
               </div>
