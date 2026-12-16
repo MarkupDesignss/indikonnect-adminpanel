@@ -565,6 +565,7 @@ const ModalError: React.FC<ModalErrorProps> = ({
 
 // =====================================================
 // CUSTOM SELECT (portal based – always on top of the UI)
+// Supports single select AND multiple select (checkboxes)
 // =====================================================
 
 interface CustomSelectOption {
@@ -572,25 +573,21 @@ interface CustomSelectOption {
   label: string;
 }
 
-interface CustomSelectProps {
-  value: string;
-  onChange: (value: string) => void;
+
+type CustomSelectProps = {
   options: CustomSelectOption[];
   placeholder?: string;
   icon?: React.ReactNode;
   className?: string;
   size?: "sm" | "md";
-}
+} & (
+    | { multiple?: false; value: string; onChange: (value: string) => void }
+    | { multiple: true; value: string[]; onChange: (value: string[]) => void }
+  );
 
-const CustomSelect: React.FC<CustomSelectProps> = ({
-  value,
-  onChange,
-  options,
-  placeholder = "Select",
-  icon,
-  className = "",
-  size = "sm",
-}) => {
+const CustomSelect: React.FC<CustomSelectProps> = (props) => {
+  const { options, placeholder = "Select", icon, className = "", size = "sm" } = props;
+
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{
     top: number;
@@ -603,7 +600,28 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
 
-  const selected = options.find((o) => o.value === value);
+  const selectedValues = props.multiple ? props.value : [props.value];
+  const triggerLabel =
+    selectedValues.length > 1
+      ? `${selectedValues.length} selected`
+      : options.find((o) => o.value === (selectedValues[0] ?? ""))?.label ?? placeholder;
+
+  const handleSelect = (optionValue: string) => {
+    if (props.multiple) {
+      // "" = All -> clear every checkbox
+      if (optionValue === "") props.onChange([]);
+      else
+        props.onChange(
+          props.value.includes(optionValue)
+            ? props.value.filter((v) => v !== optionValue)
+            : [...props.value, optionValue],
+        );
+      return; // dropdown stays open for multi select
+    }
+    props.onChange(optionValue);
+    setOpen(false);
+    triggerRef.current?.focus();
+  };
 
   const computePosition = useCallback(() => {
     const trigger = triggerRef.current;
@@ -626,21 +644,13 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
 
     const maxHeight = Math.max(
       120,
-      Math.min(
-        desiredHeight,
-        (placement === "below" ? spaceBelow : spaceAbove) - gap,
-      ),
+      Math.min(desiredHeight, (placement === "below" ? spaceBelow : spaceAbove) - gap),
     );
 
     const width = Math.max(rect.width, 180);
-    const left = Math.max(
-      pad,
-      Math.min(rect.left, window.innerWidth - width - pad),
-    );
+    const left = Math.max(pad, Math.min(rect.left, window.innerWidth - width - pad));
     const top =
-      placement === "below"
-        ? rect.bottom + gap
-        : Math.max(pad, rect.top - maxHeight - gap);
+      placement === "below" ? rect.bottom + gap : Math.max(pad, rect.top - maxHeight - gap);
 
     setPos({ top, left, width, maxHeight, placement });
   }, [options.length]);
@@ -660,11 +670,7 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
     computePosition();
 
     const onScrollOrResize = (e: Event) => {
-      if (
-        panelRef.current &&
-        e.target instanceof Node &&
-        panelRef.current.contains(e.target)
-      ) {
+      if (panelRef.current && e.target instanceof Node && panelRef.current.contains(e.target)) {
         return;
       }
       if (!triggerRef.current?.isConnected) {
@@ -678,8 +684,7 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
       const target = e.target as Node | null;
       if (
         target &&
-        (triggerRef.current?.contains(target) ||
-          panelRef.current?.contains(target))
+        (triggerRef.current?.contains(target) || panelRef.current?.contains(target))
       ) {
         return;
       }
@@ -707,9 +712,7 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
   }, [open, computePosition]);
 
   const triggerSize =
-    size === "md"
-      ? "px-4 pr-10 text-sm"
-      : `${icon ? "pl-8" : "pl-3"} pr-8 text-xs`;
+    size === "md" ? "px-4 pr-10 text-sm" : `${icon ? "pl-8" : "pl-3"} pr-8 text-xs`;
 
   return (
     <div className={`relative ${className}`}>
@@ -730,7 +733,7 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
           : "border-[#D6E2F0] hover:border-[#2D6FE8]/40"
           }`}
       >
-        <span className="block truncate">{selected?.label ?? placeholder}</span>
+        <span className="block truncate">{triggerLabel}</span>
       </button>
 
       <FiChevronDown
@@ -746,6 +749,7 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
           <div
             ref={panelRef}
             role="listbox"
+            aria-multiselectable={props.multiple || undefined}
             style={{
               position: "fixed",
               top: pos.top,
@@ -753,32 +757,40 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
               width: pos.width,
               maxHeight: pos.maxHeight,
               zIndex: 2147483000,
-              transformOrigin:
-                pos.placement === "above" ? "bottom left" : "top left",
+              transformOrigin: pos.placement === "above" ? "bottom left" : "top left",
             }}
             className="custom-select-portal overflow-y-auto rounded-xl border border-[#DCE6F2] bg-white py-1 shadow-[0_18px_40px_-12px_rgba(30,58,138,0.35)]"
           >
             {options.map((opt) => {
-              const isActive = opt.value === value;
+              const isActive =
+                props.multiple && opt.value === ""
+                  ? props.value.length === 0
+                  : selectedValues.includes(opt.value);
               return (
                 <button
                   key={opt.value || "__all"}
                   type="button"
                   role="option"
                   aria-selected={isActive}
-                  onClick={() => {
-                    onChange(opt.value);
-                    setOpen(false);
-                    triggerRef.current?.focus();
-                  }}
-                  className={`flex w-full items-center justify-between gap-2 px-3.5 py-2 text-left transition ${size === "md" ? "text-sm" : "text-xs"
+                  onClick={() => handleSelect(opt.value)}
+                  className={`flex w-full items-center gap-2.5 px-3.5 py-2 text-left transition ${size === "md" ? "text-sm" : "text-xs"
                     } ${isActive
                       ? "bg-[#EAF3FF] font-semibold text-[#2D6FE8]"
                       : "text-[#111827] hover:bg-[#F4F8FD] hover:text-[#2D6FE8]"
                     }`}
                 >
-                  <span className="truncate">{opt.label}</span>
-                  {isActive && <FiCheck size={13} className="shrink-0" />}
+                  {props.multiple && (
+                    <span
+                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${isActive
+                        ? "border-[#2D6FE8] bg-[#2D6FE8] text-white"
+                        : "border-[#C3D3E8] bg-white"
+                        }`}
+                    >
+                      {isActive && <FiCheck size={11} strokeWidth={3} />}
+                    </span>
+                  )}
+                  <span className="flex-1 truncate">{opt.label}</span>
+                  {!props.multiple && isActive && <FiCheck size={13} className="shrink-0" />}
                 </button>
               );
             })}
@@ -788,7 +800,6 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
     </div>
   );
 };
-
 // =====================================================
 // VIEW ORDER POPUP
 // =====================================================
@@ -941,6 +952,7 @@ const formatTimelineDateTime = (value: string) => {
   });
 };
 
+
 const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
   isOpen,
   onClose,
@@ -951,6 +963,7 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
   const [activeTab, setActiveTab] = useState<
     "items" | "details" | "tracking" | "payment"
   >("items");
+
   const [orderDetails, setOrderDetails] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -968,12 +981,15 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
       try {
         const initial = normalizeOrderDetailsPayload(orderData);
         const initialId = Number(initial?.id);
+
         const numericId =
           Number.isSafeInteger(initialId) &&
             initialId > 0 &&
-            (String(initial.order_reference) === id || String(initialId) === id)
+            (String(initial.order_reference) === id ||
+              String(initialId) === id)
             ? String(initialId)
             : id;
+
         const response = await orderApi.getOrderDetails(numericId);
         const payload = response?.data?.data ?? response?.data ?? response;
         const data = normalizeOrderDetailsPayload(payload);
@@ -984,37 +1000,57 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
             (Number(data.id) === Number(initial.id) &&
               data.order_reference === initial.order_reference))
         ) {
-          const originalItems = Array.isArray(initial?.items) ? initial.items : [];
+          const originalItems = Array.isArray(initial?.items)
+            ? initial.items
+            : [];
+
           const mergedItems = Array.isArray(data.items)
             ? data.items.map((item: any) => {
               const old = originalItems.find(
-                (x: any) => Number(x.line_id) === Number(item.line_id),
+                (x: any) => Number(x.line_id ?? x.id) === Number(item.line_id ?? item.id),
               );
+
               if (!old) return item;
+
               return {
                 ...item,
+                // Keep list values when the details API does not send them
+                item_reference_id:
+                  item.item_reference_id || old.item_reference_id,
+                category_name: item.category_name || old.category_name,
+                brand_name: item.brand_name || old.brand_name,
+                primary_image:
+                  item.primary_image || old.primary_image || old.product_image,
                 courier_tracking_id:
                   item.courier_tracking_id ??
                   (item.indiapost
                     ? undefined
-                    : itemTrackingNumber(initial, { ...old, indiapost: null })),
-                shipping_details: item.shipping_details ?? old.shipping_details,
-                invoice: item.invoice === undefined ? old.invoice : item.invoice,
+                    : itemTrackingNumber(initial, {
+                      ...old,
+                      indiapost: null,
+                    })),
+                shipping_details:
+                  item.shipping_details ?? old.shipping_details,
+                invoice:
+                  item.invoice === undefined ? old.invoice : item.invoice,
               };
             })
             : data.items;
+
           setOrderDetails({
             ...initial,
             ...data,
             items: mergedItems ?? initial?.items,
             returns: data.returns ?? initial?.returns,
           });
+
           setLastRefreshedAt(new Date());
         } else if (!silent) {
           setError("No data received from API");
         }
       } catch (err: any) {
         console.error("API Error:", err);
+
         if (!silent) {
           setError(
             err?.response?.data?.message ||
@@ -1032,7 +1068,9 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
 
   useEffect(() => {
     if (!isOpen || !orderId) return;
+
     const initialData = normalizeOrderDetailsPayload(orderData);
+
     if (initialData) {
       setOrderDetails(initialData);
       setLoading(false);
@@ -1042,24 +1080,45 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
       setOrderDetails(null);
       fetchOrderDetails(orderId);
     }
+
     setActiveTab("items");
   }, [isOpen, orderId, orderData, fetchOrderDetails]);
 
   useEffect(() => {
     if (!isOpen || !orderId) return;
+
     const refreshTimer = window.setInterval(() => {
       fetchOrderDetails(orderId, true);
     }, 30000);
+
     return () => window.clearInterval(refreshTimer);
   }, [isOpen, orderId, fetchOrderDetails]);
 
   if (!isOpen) return null;
 
+  const inr = (v: unknown) =>
+    `₹${Number(v || 0).toLocaleString("en-IN")}`;
+
+  const formatDate = (dateStr: string) => {
+    const date = parseApiDate(dateStr);
+    if (!date) return "N/A";
+
+    return date.toLocaleDateString("en-IN", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+  };
+
   if (loading) {
     return (
-      <GlobalModal isOpen={isOpen} onClose={onClose} closeOnOverlayClick={false}>
-        <div className="w-full max-w-5xl overflow-hidden rounded-2xl border border-[#DCE6F2] bg-white shadow-2xl">
-          <div className="h-1 w-full bg-gradient-to-r from-[#2D6FE8] via-[#5A95F6] to-[#8BB7FF]" />
+      <GlobalModal
+        isOpen={isOpen}
+        onClose={onClose}
+        closeOnOverlayClick={false}
+      >
+        <div className="w-full max-w-5xl overflow-hidden rounded-3xl border border-[#DCE6F2] bg-white shadow-2xl">
+          <div className="h-1.5 bg-gradient-to-r from-[#2D6FE8] via-[#5A95F6] to-[#8BB7FF]" />
           <ModalLoader message="Loading order details..." />
         </div>
       </GlobalModal>
@@ -1068,9 +1127,13 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
 
   if (error || !orderDetails) {
     return (
-      <GlobalModal isOpen={isOpen} onClose={onClose} closeOnOverlayClick={false}>
-        <div className="w-full max-w-5xl overflow-hidden rounded-2xl border border-[#DCE6F2] bg-white shadow-2xl">
-          <div className="h-1 w-full bg-gradient-to-r from-[#2D6FE8] via-[#5A95F6] to-[#8BB7FF]" />
+      <GlobalModal
+        isOpen={isOpen}
+        onClose={onClose}
+        closeOnOverlayClick={false}
+      >
+        <div className="w-full max-w-5xl overflow-hidden rounded-3xl border border-[#DCE6F2] bg-white shadow-2xl">
+          <div className="h-1.5 bg-gradient-to-r from-[#2D6FE8] via-[#5A95F6] to-[#8BB7FF]" />
           <ModalError error={error || "Order not found"} onClose={onClose} />
         </div>
       </GlobalModal>
@@ -1097,20 +1160,11 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
   const shippingCharge = orderDetails.shipping_charge || 0;
   const totalGst = orderDetails.total_gst || 0;
   const totalPayable = orderDetails.total_payable || 0;
-  const refund = getRefundSummary(orderDetails);
-  const inr = (v: unknown) => `₹${Number(v || 0).toLocaleString("en-IN")}`;
 
-  const formatDate = (dateStr: string) => {
-    const date = parseApiDate(dateStr);
-    if (!date) return "N/A";
-    return date.toLocaleDateString("en-IN", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
-  };
+  const refund = getRefundSummary(orderDetails);
 
   const rawTimelineItems = Array.isArray(items) ? items : [];
+
   const timelineSourceItems =
     rawTimelineItems.length > 0
       ? rawTimelineItems
@@ -1139,8 +1193,12 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
 
   timelineSourceItems.forEach((item: any) => {
     const itemTimeline = item?.timeline || {};
+
     const itemName = String(
-      item?.product_name || item?.name || item?.item_reference_id || "Order",
+      item?.product_name ||
+      item?.name ||
+      item?.item_reference_id ||
+      "Order",
     );
 
     const eventValues: Record<string, any> = {
@@ -1158,7 +1216,11 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
 
     TIMELINE_EVENTS.forEach((definition, sequence) => {
       const timestamp = eventValues[definition.key];
-      const parsedDate = parseApiDate(typeof timestamp === "string" ? timestamp : null);
+
+      const parsedDate = parseApiDate(
+        typeof timestamp === "string" ? timestamp : null,
+      );
+
       if (!parsedDate) return;
 
       const eventId = `${definition.key}_${parsedDate.getTime()}`;
@@ -1185,16 +1247,25 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
     (a, b) => a.sortAt - b.sortAt || a.sequence - b.sequence,
   );
 
-  const returnWindowMap = new Map<number, { timestamp: string; itemNames: string[] }>();
+  const returnWindowMap = new Map<
+    number,
+    { timestamp: string; itemNames: string[] }
+  >();
+
   timelineSourceItems.forEach((item: any) => {
     const returnUntil = item?.timeline?.return_applicable_till;
     const parsedDate = parseApiDate(returnUntil);
+
     if (!parsedDate) return;
 
     const key = parsedDate.getTime();
     const existingWindow = returnWindowMap.get(key);
+
     const itemName = String(
-      item?.product_name || item?.name || item?.item_reference_id || "Order",
+      item?.product_name ||
+      item?.name ||
+      item?.item_reference_id ||
+      "Order",
     );
 
     if (existingWindow) {
@@ -1225,7 +1296,7 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
     id: String(item.line_id || ""),
     lineId: item.line_id,
     orderReference: item.order_reference || orderDetails?.order_reference || "N/A",
-    itemReferenceId: item.item_reference_id || "N/A",
+    itemReferenceId: item.item_reference_id || "",
     productName: item.product_name || "N/A",
     categoryName: item.category_name || undefined,
     brandName: item.brand_name || undefined,
@@ -1253,14 +1324,18 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
   }));
 
   const addr = delivery_address || shipping_address || null;
+
   const trackingInfo =
     Array.isArray(items) && items.length === 1
       ? items[0].shipping_details || shipping_details
       : null;
+
   const indiaPostItems = uiItems.filter((item) => item.indiaPost);
+
   const isDistributor =
     isDistributorUser(orderDetails?.user) ||
     isDistributorUser(normalizeOrderDetailsPayload(orderData)?.user);
+
   const isRetail = !isDistributor && orderDetails?.order_type === "retail";
 
   const tabs: {
@@ -1268,28 +1343,27 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
     label: string;
     icon: React.ReactNode;
   }[] = [
-      { key: "items", label: `Items (${items?.length || 0})`, icon: <FiPackage size={13} /> },
+      {
+        key: "items",
+        label: `Items (${items?.length || 0})`,
+        icon: <FiPackage size={15} />,
+      },
       {
         key: "details",
         label: isRetail ? "Customer Details" : "Distributor Details",
-        icon: <FiUser size={13} />,
+        icon: <FiUser size={15} />,
       },
-      { key: "tracking", label: "Tracking", icon: <FiTruck size={13} /> },
-      { key: "payment", label: "Payment", icon: <FiCreditCard size={13} /> },
+      {
+        key: "tracking",
+        label: "Tracking",
+        icon: <FiTruck size={15} />,
+      },
+      {
+        key: "payment",
+        label: "Payment",
+        icon: <FiCreditCard size={15} />,
+      },
     ];
-
-  const itemHeaders: { label: string; align: string }[] = [
-    { label: "#", align: "text-left" },
-    { label: "Item Ref", align: "text-left" },
-    { label: "Product", align: "text-left" },
-    { label: "SKU", align: "text-left" },
-    { label: "Qty", align: "text-center" },
-    { label: "Price", align: "text-right" },
-    { label: "Total", align: "text-right" },
-    { label: "Tracking", align: "text-left" },
-    { label: "Status", align: "text-center" },
-    { label: "Invoice", align: "text-center" },
-  ];
 
   const infoRows: { label: string; value: React.ReactNode }[] = [
     { label: "Name", value: user?.name || "N/A" },
@@ -1298,594 +1372,365 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
     {
       label: "Order Type",
       value: (
-        <span className="capitalize text-[#2D6FE8]">
+        <span className="font-bold capitalize text-[#2D6FE8]">
           {isDistributor
             ? "Distributor"
-            : isRetail ? "Customer" : orderDetails?.order_type || "N/A"}
+            : isRetail
+              ? "Customer"
+              : orderDetails?.order_type || "N/A"}
         </span>
       ),
     },
   ];
 
+  const card = "rounded-lg border border-slate-200 bg-white";
+  const heading = "text-[13px] font-semibold text-slate-900";
+  const statusPill = (status: string) => (
+    <span
+      className={`inline-flex whitespace-nowrap rounded-md border px-2 py-0.5 text-[11px] font-medium ${getStatusBadge(status)}`}
+    >
+      {formatStatus(status)}
+    </span>
+  );
+
+  /** label on the left, value on the right */
+  const rows = (list: { label: string; value: React.ReactNode }[]) => (
+    <dl className="divide-y divide-slate-100 px-4">
+      {list.map((row) => (
+        <div key={row.label} className="flex items-start justify-between gap-4 py-2 text-xs">
+          <dt className="shrink-0 text-slate-500">{row.label}</dt>
+          <dd className="min-w-0 break-words text-right font-medium text-slate-900">
+            {row.value}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+
+  const panel = (title: string, body: React.ReactNode, action?: React.ReactNode) => (
+    <section className={card}>
+      <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-2.5">
+        <h3 className={heading}>{title}</h3>
+        {action}
+      </div>
+      {body}
+    </section>
+  );
+
+  const empty = (text: string) => (
+    <p className="px-4 py-8 text-center text-xs text-slate-500">{text}</p>
+  );
+
+  const amountRows = [
+    { label: "Subtotal", value: inr(subtotal) },
+    { label: "Shipping", value: inr(shippingCharge) },
+    { label: "Tax (GST)", value: inr(totalGst) },
+    {
+      label: "Total payable",
+      value: <span className="text-sm font-semibold">{inr(totalPayable)}</span>,
+    },
+  ];
+
+  const payStatus = String(payment?.payment_status || payment_status || "N/A");
+
+  const summary = [
+    { label: "Customer", value: user?.name || "N/A" },
+    { label: "Items", value: uiItems.length },
+    { label: "Order total", value: inr(totalPayable) },
+    { label: "Payment", value: formatStatus(payStatus) },
+  ];
+
   return (
     <GlobalModal isOpen={isOpen} onClose={onClose} closeOnOverlayClick={false}>
-      <div className="w-full max-w-5xl overflow-hidden rounded-2xl border border-[#DCE6F2] bg-white shadow-2xl">
-        <div className="h-1 w-full bg-gradient-to-r from-[#2D6FE8] via-[#5A95F6] to-[#8BB7FF]" />
-
-        <div className="sticky top-0 z-10 border-b border-[#2D6FE8]/10 bg-white/95 px-6 py-3 backdrop-blur-sm">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <div className="mb-1 flex items-center gap-2">
-                <div className="h-1.5 w-1.5 rounded-full bg-[#2D6FE8]" />
-                <span className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#2D6FE8]">
-                  Order Management
-                </span>
-              </div>
-              <h2 className="flex items-center gap-2 text-xl font-bold text-[#111827]">
-                <FiPackage className="text-[#2D6FE8]" />
-                Order Details
+      <div className="flex h-[85vh] w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-2xl">
+        {/* HEADER */}
+        <header className="flex shrink-0 items-start justify-between gap-3 px-5 pt-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="break-all text-[15px] font-semibold text-slate-900">
+                {order_reference || "N/A"}
               </h2>
-              <p className="mt-1 text-sm text-[#111827]">
-                {order_reference || "N/A"} • {formatDate(order_date)}
-              </p>
+              {statusPill(timelineCurrentStatus)}
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#2D6FE8]/15 bg-[#F4F8FD] text-[#2D6FE8] transition hover:border-[#2D6FE8]/30 hover:bg-[#EAF3FF]"
-            >
-              <FiX size={19} />
-            </button>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Placed on {formatDate(order_date)}
+            </p>
           </div>
-
-          <div className="mt-4 flex flex-wrap gap-2">
-            {tabs.map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setActiveTab(tab.key)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-all ${activeTab === tab.key
-                  ? "bg-gradient-to-r from-[#4F8FF7] to-[#2D6FE8] text-white shadow-[0_6px_14px_-6px_rgba(45,111,232,0.5)]"
-                  : "bg-[#F4F8FD] text-[#111827] hover:bg-[#EAF3FF] hover:text-[#2D6FE8]"
-                  }`}
-              >
-                {tab.icon}
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="max-h-[calc(95vh-190px)] overflow-y-auto overflow-x-hidden p-5 sm:p-6">
-          {/* ---------------- ITEMS ---------------- */}
-          {activeTab === "items" && (
-            <div className="space-y-5">
-              <div className="overflow-hidden rounded-2xl border border-[#2D6FE8]/15">
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[1000px] border-collapse">
-                    <thead>
-                      <tr className="bg-[#4F8FF7]">
-                        {itemHeaders.map((h) => (
-                          <th
-                            key={h.label}
-                            className={`whitespace-nowrap px-3 py-2.5 text-[10px] font-bold uppercase tracking-wider text-white ${h.align}`}
-                          >
-                            {h.label}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {uiItems.length > 0 ? (
-                        uiItems.map((item, idx) => {
-                          const hasInvoice = Boolean(item.invoiceNumber);
-                          return (
-                            <tr
-                              key={item.id}
-                              className="border-b border-[#2D6FE8]/10 transition hover:bg-[#FAFBFF]"
-                            >
-                              <td className="px-3 py-3 text-xs text-[#2D6FE8]">{idx + 1}</td>
-                              <td className="px-3 py-3">
-                                <span className="inline-flex whitespace-nowrap rounded-lg bg-[#EAF3FF] px-2 py-1 text-[10px] font-bold tracking-wide text-[#2D6FE8]">
-                                  {item.itemReferenceId || "N/A"}
-                                </span>
-                              </td>
-                              <td className="px-3 py-3">
-                                <div className="flex items-center gap-2.5">
-                                  {item.image ? (
-                                    <img
-                                      src={item.image}
-                                      alt={item.productName}
-                                      className="h-8 w-8 flex-shrink-0 rounded-lg border border-[#2D6FE8]/15 object-cover"
-                                    />
-                                  ) : (
-                                    <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-[#EAF3FF] text-[#2D6FE8]">
-                                      <FiPackage size={13} />
-                                    </div>
-                                  )}
-                                  <div className="min-w-0 max-w-[220px]">
-                                    <p title={item.productName} className="truncate text-xs leading-4 text-[#111827]">
-                                      {item.productName}
-                                    </p>
-                                    {(item.categoryName || item.brandName) && (
-                                      <div className="mt-0.5 space-y-0.5 text-[10px] leading-3.5 text-[#4B5563]">
-                                        {item.categoryName && (
-                                          <p className="truncate" title={item.categoryName}>
-                                            <span className="font-medium text-[#374151]">Category:</span>{" "}
-                                            {item.categoryName}
-                                          </p>
-                                        )}
-                                        {item.brandName && (
-                                          <p className="truncate" title={item.brandName}>
-                                            <span className="font-medium text-[#374151]">Brand:</span>{" "}
-                                            {item.brandName}
-                                          </p>
-                                        )}
-                                      </div>
-                                    )}
-                                  </div>
-                                </div>
-                              </td>
-                              <td className="px-3 py-3">
-                                <span className="inline-flex whitespace-nowrap rounded-lg bg-[#F4F8FD] px-2 py-1 text-[11px] font-semibold text-[#111827]">
-                                  {item.sku}
-                                </span>
-                              </td>
-                              <td className="px-3 py-3 text-center text-xs text-[#111827]">{item.quantity}</td>
-                              <td className="whitespace-nowrap px-3 py-3 text-right text-xs text-[#111827]">{item.price}</td>
-                              <td className="whitespace-nowrap px-3 py-3 text-right text-xs font-bold text-[#111827]">{item.total}</td>
-                              <td className="px-3 py-3">
-                                {item.courier_tracking_id ? (
-                                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#EAF3FF] px-2 py-1 text-[10px] font-bold text-[#2D6FE8]">
-                                    <FiTruck size={11} />
-                                    {item.courier_tracking_id}
-                                  </span>
-                                ) : (
-                                  <span className="text-xs text-[#6B7280]">—</span>
-                                )}
-                              </td>
-                              <td className="px-3 py-3 text-center">
-                                <span
-                                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[10px] font-bold ${getStatusBadge(item.delivery_status || item.status)}`}
-                                >
-                                  <span className="h-1.5 w-1.5 rounded-full bg-current" />
-                                  {formatStatus(item.delivery_status || item.status)}
-                                </span>
-                              </td>
-                              <td className="px-3 py-3 text-center">
-                                {hasInvoice && orderDetails?.id && onViewInvoice && (
-                                  <button
-                                    type="button"
-                                    onClick={() => onViewInvoice(orderDetails.id, item.lineId)}
-                                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#EAF3FF] px-3 py-1.5 text-[11px] font-bold text-[#2D6FE8] transition hover:bg-[#2D6FE8] hover:text-white"
-                                  >
-                                    <FiFileText size={13} />
-                                    {item.invoiceNumber || "Invoice"}
-                                  </button>
-                                )}
-                                {!hasInvoice && item.legacyInvoiceNumber && (
-                                  <span
-                                    className="text-[11px] text-[#6B7280]"
-                                    title="Legacy invoice reference; PDF not available from current API"
-                                  >
-                                    {item.legacyInvoiceNumber} (Legacy)
-                                  </span>
-                                )}
-                              </td>
-                            </tr>
-                          );
-                        })
-                      ) : (
-                        <tr>
-                          <td colSpan={10} className="px-4 py-8 text-center text-sm text-[#6B7280]">
-                            No items found in this order
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              <div className="relative overflow-hidden rounded-2xl border border-[#2D6FE8]/15 bg-[#F4F8FD] p-5">
-                <div className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full border border-[#2D6FE8]/20" />
-                <div className="mb-4 flex items-center gap-2">
-                  <div className="h-1.5 w-1.5 rounded-full bg-[#2D6FE8]" />
-                  <h4 className="text-sm font-bold text-[#111827]">Order Summary</h4>
-                </div>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  {[
-                    { label: "Subtotal", value: subtotal },
-                    { label: "Shipping", value: shippingCharge },
-                    { label: "Tax (GST)", value: totalGst },
-                  ].map((s) => (
-                    <div key={s.label} className="rounded-xl border border-[#2D6FE8]/10 bg-white p-3">
-                      <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">{s.label}</p>
-                      <p className="mt-1 text-base font-bold text-[#111827]">{inr(s.value)}</p>
-                    </div>
-                  ))}
-                  <div className="rounded-xl border border-[#2D6FE8]/20 bg-gradient-to-br from-[#EAF3FF] to-[#DBEAFE] p-3">
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-[#2D6FE8]">Total Payable</p>
-                    <p className="mt-1 text-xl font-bold text-[#1E40AF]">{inr(totalPayable)}</p>
-                  </div>
-                </div>
-                <RefundBlock refund={refund} />
-              </div>
-            </div>
-          )}
-
-          {/* ---------------- DETAILS ---------------- */}
-          {activeTab === "details" && (
-            <div className="space-y-5">
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <div className="rounded-2xl border border-[#2D6FE8]/10 bg-[#F4F8FD] p-5">
-                  <div className="mb-4 flex items-center gap-3">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EAF3FF] text-[#2D6FE8]">
-                      <FiUser size={17} />
-                    </div>
-                    <h4 className="font-bold text-[#111827]">
-                      {isRetail ? "Customer Information" : "Distributor Information"}
-                    </h4>
-                  </div>
-                  <div className="space-y-3">
-                    {infoRows.map((row) => (
-                      <div
-                        key={row.label}
-                        className="flex items-center justify-between gap-3 border-b border-[#2D6FE8]/10 pb-2.5"
-                      >
-                        <span className="text-xs text-[#6B7280]">{row.label}</span>
-                        <span className="max-w-[65%] truncate text-right text-sm font-semibold text-[#111827]">
-                          {row.value}
-                        </span>
-                      </div>
-                    ))}
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-xs text-[#6B7280]">Payment Status</span>
-                      <span className="rounded-full border border-[#2D6FE8]/20 bg-white px-2.5 py-1 text-xs font-bold capitalize text-[#2D6FE8]">
-                        {payment?.payment_status || orderDetails?.payment_status || "N/A"}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="rounded-2xl border border-[#2D6FE8]/10 bg-[#F4F8FD] p-5">
-                  <div className="mb-4 flex items-center gap-3">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EAF3FF] text-[#2D6FE8]">
-                      <FiMapPin size={17} />
-                    </div>
-                    <h4 className="font-bold text-[#111827]">Shipping Address</h4>
-                  </div>
-                  {addr ? (
-                    <>
-                      <p className="text-sm leading-6 text-[#111827]">
-                        {addr.full_address || "No address provided"}
-                      </p>
-                      <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl border border-[#2D6FE8]/10 bg-white p-3 text-xs">
-                        {[
-                          ["Address Line 1", addr.address_line_1],
-                          ["Address Line 2", addr.address_line_2],
-                          ["City", addr.city],
-                          ["State", addr.state],
-                          ["Country", addr.country],
-                          ["Pincode", addr.postal_code || addr.pincode],
-                        ].map(([label, val]) => (
-                          <div key={label as string}>
-                            <span className="text-[#6B7280]">{label}:</span>
-                            <span className="ml-1 font-semibold text-[#111827]">{val || "N/A"}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </>
-                  ) : (
-                    <p className="text-sm text-[#6B7280]">No address provided</p>
-                  )}
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-[#2D6FE8]/10 bg-[#F4F8FD] p-5">
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EAF3FF] text-[#2D6FE8]">
-                      <FiCalendar size={17} />
-                    </div>
-                    <div>
-                      <h4 className="font-bold text-[#111827]">Order Timeline</h4>
-                      <p className="mt-0.5 text-[11px] text-[#6B7280]">
-                        All recorded milestones in chronological order
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#2D6FE8]/15 bg-white px-2.5 py-1 text-[10px] font-semibold text-[#2D6FE8]">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#2D6FE8]" />
-                      Auto refresh: 30 sec
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => orderId && fetchOrderDetails(orderId, true)}
-                      disabled={refreshing || !orderId}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#2D6FE8]/20 bg-white px-3 py-1.5 text-[11px] font-bold text-[#2D6FE8] transition hover:bg-[#EAF3FF] disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      {refreshing ? <FiLoader size={12} className="animate-spin" /> : <FiRefreshCw size={12} />}
-                      {refreshing ? "Refreshing..." : "Refresh"}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-[#2D6FE8]/10 bg-white p-3">
-                  <span className="text-xs text-[#6B7280]">Current Order Status:</span>
-                  <span className={`rounded-full border px-2.5 py-1 text-[11px] font-bold ${getStatusBadge(timelineCurrentStatus)}`}>
-                    {formatStatus(timelineCurrentStatus)}
-                  </span>
-                  {lastRefreshedAt && (
-                    <span className="ml-auto text-[10px] text-[#9CA3AF]">
-                      Last synced{" "}
-                      {lastRefreshedAt.toLocaleTimeString("en-IN", {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                        second: "2-digit",
-                      })}
-                    </span>
-                  )}
-                </div>
-
-                {returnWindows.length > 0 && (
-                  <div className="mb-4 space-y-2">
-                    {returnWindows.map((windowItem, index) => (
-                      <div
-                        key={`return-window-${index}`}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F2C94C]/30 bg-[#FFFDF3] p-3"
-                      >
-                        <div className="flex items-center gap-2">
-                          <FiClock className="text-[#A16207]" size={15} />
-                          <div>
-                            <p className="text-xs font-bold text-[#92400E]">Return Window Ends</p>
-                            <p className="mt-0.5 text-[10px] text-[#A16207]">
-                              {windowItem.itemNames.length > 1
-                                ? `${windowItem.itemNames.length} items`
-                                : windowItem.itemNames[0]}
-                            </p>
-                          </div>
-                        </div>
-                        <span className="text-xs font-bold text-[#92400E]">
-                          {formatTimelineDateTime(windowItem.timestamp)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {timelineEvents.length > 0 ? (
-                  <div className="relative">
-                    {timelineEvents.map((event, index) => {
-                      const isLast = index === timelineEvents.length - 1;
-                      const tone =
-                        event.category === "cancel"
-                          ? { line: "bg-[#C23B32]/20", marker: "border-[#C23B32]/20 bg-[#FDECEC] text-[#C23B32]", card: "border-[#C23B32]/15", title: "text-[#B42318]" }
-                          : event.category === "return"
-                            ? { line: "bg-[#D69E36]/25", marker: "border-[#F2C94C]/40 bg-[#FFF7D6] text-[#A16207]", card: "border-[#F2C94C]/25", title: "text-[#92400E]" }
-                            : event.category === "buyback"
-                              ? { line: "bg-[#8B5CF6]/20", marker: "border-[#8B5CF6]/20 bg-[#F3EFFF] text-[#6D28D9]", card: "border-[#8B5CF6]/15", title: "text-[#6D28D9]" }
-                              : { line: "bg-[#2D6FE8]/20", marker: "border-[#2D6FE8]/20 bg-[#EAF3FF] text-[#2D6FE8]", card: "border-[#2D6FE8]/15", title: "text-[#111827]" };
-
-                      return (
-                        <div key={`${event.key}-${event.sortAt}`} className="relative flex gap-3 pb-4 last:pb-0">
-                          {!isLast && (
-                            <div className={`absolute bottom-0 left-[15px] top-8 w-px ${tone.line}`} />
-                          )}
-                          <div className={`relative z-[1] flex h-8 w-8 shrink-0 items-center justify-center rounded-full border ${tone.marker}`}>
-                            <FiCheck size={15} strokeWidth={2.5} />
-                          </div>
-                          <div className={`min-w-0 flex-1 rounded-xl border bg-white p-3 ${tone.card}`}>
-                            <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
-                              <div className="min-w-0">
-                                <p className={`text-sm font-bold ${tone.title}`}>{event.title}</p>
-                                <p className="mt-0.5 text-[11px] text-[#6B7280]">{event.description}</p>
-                                {event.itemNames.length > 0 &&
-                                  !["order_placed", "order_confirmed"].includes(event.key) && (
-                                    <p className="mt-1 truncate text-[10px] text-[#2D6FE8]" title={event.itemNames.join(", ")}>
-                                      {event.itemNames.length > 1
-                                        ? `${event.itemNames.length} items`
-                                        : event.itemNames[0]}
-                                    </p>
-                                  )}
-                              </div>
-                              <span className="shrink-0 text-[11px] font-semibold text-[#374151] sm:text-right">
-                                {formatTimelineDateTime(event.timestamp)}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className="rounded-xl border border-dashed border-[#D6E2F0] bg-white px-4 py-8 text-center">
-                    <FiClock className="mx-auto text-[#9CA3AF]" size={22} />
-                    <p className="mt-2 text-sm font-semibold text-[#374151]">No timeline events available yet</p>
-                    <p className="mt-1 text-xs text-[#6B7280]">
-                      Timeline milestones will appear here as soon as the API records them.
-                    </p>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* ---------------- TRACKING ---------------- */}
-          {activeTab === "tracking" && (
-            <div className="space-y-5">
-              <div className="rounded-2xl border border-[#2D6FE8]/10 bg-[#F4F8FD] p-5">
-                <div className="mb-4 flex items-center gap-3">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EAF3FF] text-[#2D6FE8]">
-                    <FiTruck size={17} />
-                  </div>
-                  <h4 className="font-bold text-[#111827]">Tracking Information</h4>
-                </div>
-                <div className="space-y-2.5">
-                  {indiaPostItems.map((item) => (
-                    <div key={item.id} className="rounded-xl border border-[#2D6FE8]/20 bg-[#EAF3FF] p-4 text-xs text-[#111827]">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-bold">{item.productName} · India Post</span>
-                        <span className="rounded-full bg-white px-2 py-1 font-semibold text-[#2D6FE8]">
-                          {indiaPostStatus(item.indiaPost!)}
-                        </span>
-                      </div>
-                      <p className="mt-2 font-semibold">AWB: {item.indiaPost!.awb}</p>
-                      <p className="mt-1 text-[#4B5563]">
-                        Latest event: {item.indiaPost!.latest_event || "No carrier scan received yet"}
-                      </p>
-                      {item.indiaPost!.latest_event_at && (
-                        <p className="mt-1 text-[#4B5563]">Event at: {item.indiaPost!.latest_event_at}</p>
-                      )}
-                    </div>
-                  ))}
-
-                  {trackingInfo ? (
-                    <>
-                      {[
-                        { label: "Courier Company", value: trackingInfo.courier_company || "N/A", breakAll: false },
-                        { label: "Tracking Number", value: trackingInfo.courier_tracking_id || "N/A", breakAll: true },
-                      ].map((row) => (
-                        <div
-                          key={row.label}
-                          className="flex flex-col gap-1 rounded-xl border border-[#2D6FE8]/10 bg-white p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
-                        >
-                          <span className="shrink-0 text-xs text-[#6B7280]">{row.label}</span>
-                          <span className={`min-w-0 text-sm font-semibold text-[#111827] sm:text-right ${row.breakAll ? "break-all" : "break-words"}`}>
-                            {row.value}
-                          </span>
-                        </div>
-                      ))}
-                      {trackingInfo.status && (
-                        <div className="flex flex-col gap-1 rounded-xl border border-[#2D6FE8]/10 bg-white p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-                          <span className="shrink-0 text-xs text-[#6B7280]">Shipment Status</span>
-                          <span className={`inline-flex w-fit rounded-full border px-2.5 py-1 text-[11px] font-bold ${getStatusBadge(String(trackingInfo.status))}`}>
-                            {formatStatus(String(trackingInfo.status))}
-                          </span>
-                        </div>
-                      )}
-                      {trackingInfo.courier_delivery_date && (
-                        <div className="flex flex-col gap-1 rounded-xl border border-[#2D6FE8]/10 bg-white p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-                          <span className="shrink-0 text-xs text-[#6B7280]">Expected Delivery</span>
-                          <span className="text-sm font-semibold text-[#111827]">
-                            {formatDate(trackingInfo.courier_delivery_date)}
-                          </span>
-                        </div>
-                      )}
-                      {trackingInfo.delivery_notes &&
-                        (() => {
-                          const notes = parseDeliveryNotes(trackingInfo.delivery_notes);
-                          return (
-                            <div className="rounded-xl border border-[#2D6FE8]/10 bg-white p-3">
-                              <span className="text-xs font-semibold text-[#6B7280]">Delivery Notes</span>
-                              {notes.kind === "legacy" ? (
-                                <dl className="mt-2.5 grid grid-cols-1 gap-x-6 gap-y-2.5 sm:grid-cols-2">
-                                  {notes.rows.map((row) => (
-                                    <div
-                                      key={row.label}
-                                      className={`min-w-0 rounded-lg bg-[#F4F8FD] px-3 py-2 ${row.wide ? "sm:col-span-2" : ""}`}
-                                    >
-                                      <dt className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">{row.label}</dt>
-                                      <dd className="mt-0.5 break-words text-xs font-semibold leading-5 text-[#111827]">{row.value}</dd>
-                                    </div>
-                                  ))}
-                                </dl>
-                              ) : (
-                                <p className="mt-2 whitespace-pre-wrap break-words text-sm font-medium leading-6 text-[#111827]">
-                                  {notes.text}
-                                </p>
-                              )}
-                            </div>
-                          );
-                        })()}
-                    </>
-                  ) : indiaPostItems.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-6 text-center">
-                      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EAF3FF] text-[#2D6FE8]">
-                        <FiTruck size={22} />
-                      </div>
-                      <p className="text-sm font-semibold text-[#111827]">No Tracking Info Available</p>
-                      <p className="text-xs text-[#6B7280]">
-                        This order has not been dispatched yet or tracking details are pending.
-                      </p>
-                    </div>
-                  ) : null}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* ---------------- PAYMENT ---------------- */}
-          {activeTab === "payment" && (
-            <div className="space-y-5">
-              <div className="rounded-2xl border border-[#2D6FE8]/10 bg-[#F4F8FD] p-5">
-                <div className="mb-4 flex items-center gap-3">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EAF3FF] text-[#2D6FE8]">
-                    <FiCreditCard size={17} />
-                  </div>
-                  <h4 className="font-bold text-[#111827]">Payment Details</h4>
-                </div>
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  <div className="flex items-center justify-between rounded-xl border border-[#2D6FE8]/10 bg-white p-3">
-                    <span className="text-xs text-[#6B7280]">Payment Gateway</span>
-                    <span className="text-sm font-semibold capitalize text-[#111827]">{payment_gateway || "N/A"}</span>
-                  </div>
-                  <div className="flex items-center justify-between rounded-xl border border-[#2D6FE8]/10 bg-white p-3">
-                    <span className="text-xs text-[#6B7280]">Transaction ID</span>
-                    <span className="max-w-[200px] truncate text-sm font-semibold text-[#111827]" title={gateway_transaction_id}>
-                      {gateway_transaction_id || "N/A"}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between rounded-xl border border-[#2D6FE8]/10 bg-white p-3">
-                    <span className="text-xs text-[#6B7280]">Amount Paid</span>
-                    <span className="text-sm font-bold text-[#2D6FE8]">{inr(amount_paid)}</span>
-                  </div>
-                  <div className="flex items-center justify-between rounded-xl border border-[#2D6FE8]/10 bg-white p-3">
-                    <span className="text-xs text-[#6B7280]">Payment Status</span>
-                    <span className="rounded-full border border-[#2D6FE8]/20 bg-[#EAF3FF] px-2.5 py-1 text-xs font-bold capitalize text-[#2D6FE8]">
-                      {payment_status || "N/A"}
-                    </span>
-                  </div>
-                </div>
-                <RefundBlock refund={refund} />
-                <div className="mt-4 border-t border-[#2D6FE8]/10 pt-4">
-                  <h5 className="mb-3 text-xs font-bold uppercase tracking-wide text-[#111827]">Order Breakdown</h5>
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    {[
-                      ["Subtotal", subtotal],
-                      ["Shipping", shippingCharge],
-                      ["Tax (GST)", totalGst],
-                    ].map(([label, val]) => (
-                      <div key={label as string} className="rounded-xl border border-[#2D6FE8]/10 bg-white p-2 text-center">
-                        <p className="text-[10px] text-[#6B7280]">{label}</p>
-                        <p className="text-sm font-bold text-[#111827]">{inr(val)}</p>
-                      </div>
-                    ))}
-                    <div className="rounded-xl border border-[#2D6FE8]/20 bg-[#EAF3FF] p-2 text-center">
-                      <p className="text-[10px] font-bold text-[#2D6FE8]">Total</p>
-                      <p className="text-sm font-bold text-[#1E40AF]">{inr(totalPayable)}</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="sticky bottom-0 flex justify-end border-t border-[#2D6FE8]/10 bg-[#FAFBFF]/95 px-6 py-3 backdrop-blur-sm">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] px-6 py-2.5 text-sm font-bold text-white shadow-[0_8px_18px_-8px_rgba(45,111,232,0.5)] transition hover:-translate-y-0.5"
+            aria-label="Close order details"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900"
           >
-            Close
+            <FiX size={17} />
           </button>
+        </header>
+
+        {/* SUMMARY STRIP */}
+        <div className="mx-5 mt-3 grid shrink-0 grid-cols-2 gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200 sm:grid-cols-4">
+          {summary.map((s) => (
+            <div key={s.label} className="min-w-0 bg-slate-50 px-3 py-2">
+              <p className="text-[11px] text-slate-500">{s.label}</p>
+              <p title={String(s.value)} className="truncate text-[13px] font-semibold text-slate-900">
+                {s.value}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        {/* TABS */}
+        <nav className="mt-2 flex shrink-0 gap-5 overflow-x-auto border-b border-slate-200 px-5">
+          {tabs.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setActiveTab(tab.key)}
+              className={`-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 py-2.5 text-xs font-medium ${activeTab === tab.key
+                ? "border-[#2D6FE8] text-[#2D6FE8]"
+                : "border-transparent text-slate-500 hover:text-slate-900"
+                }`}
+            >
+              {tab.icon}
+              {tab.label}
+            </button>
+          ))}
+        </nav>
+
+        {/* BODY */}
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-slate-50 p-4 sm:p-5">
+          {activeTab === "items" && (
+            <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+              <div className="min-w-0 space-y-4">
+                {uiItems.map((item) => (
+                  <section key={item.id} className={card}>
+                    <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-2.5">
+                      {item.image ? (
+                        <img src={item.image} alt={item.productName} className="h-9 w-9 shrink-0 rounded-md border border-slate-200 object-cover" />
+                      ) : (
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-400">
+                          <FiPackage size={15} />
+                        </span>
+                      )}
+                      <div className="min-w-0">
+                        <h3 className={`${heading} break-words`}>{item.productName}</h3>
+                        <p className="text-[11px] text-slate-500">
+                          SKU {item.sku}
+                          {item.itemReferenceId && `, Ref ${item.itemReferenceId}`}
+                        </p>
+                        {(item.categoryName || item.brandName) && (
+                          <p className="text-[11px] text-slate-400">
+                            {[item.categoryName, item.brandName].filter(Boolean).join(" / ")}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    {rows([
+                      { label: "Qty", value: item.quantity },
+                      { label: "Price", value: item.price },
+                      { label: "Total", value: item.total },
+                      { label: "Tracking", value: item.courier_tracking_id || "—" },
+                      { label: "Status", value: statusPill(item.delivery_status || item.status) },
+                      {
+                        label: "Invoice",
+                        value:
+                          item.invoiceNumber && orderDetails.id && onViewInvoice ? (
+                            <button
+                              type="button"
+                              onClick={() => onViewInvoice(orderDetails.id, item.lineId)}
+                              className="inline-flex items-center gap-1 font-medium text-[#2D6FE8] hover:underline"
+                            >
+                              <FiFileText size={12} />
+                              {item.invoiceNumber}
+                            </button>
+                          ) : item.legacyInvoiceNumber ? (
+                            `${item.legacyInvoiceNumber} (Legacy)`
+                          ) : (
+                            "—"
+                          ),
+                      },
+                    ])}
+                  </section>
+                ))}
+                {uiItems.length === 0 && <div className={card}>{empty("No products in this order.")}</div>}
+              </div>
+
+              <aside className="min-w-0 [&_.grid]:!grid-cols-1">
+                {panel("Order summary", rows(amountRows))}
+                <RefundBlock refund={refund} />
+              </aside>
+            </div>
+          )}
+
+          {activeTab === "details" && (
+            <>
+              <div className="grid items-start gap-4 md:grid-cols-2">
+                {panel(isRetail ? "Customer" : "Distributor", rows(infoRows))}
+                {panel(
+                  "Shipping address",
+                  addr ? (
+                    <>
+                      <p className="flex gap-2 whitespace-pre-wrap break-words px-4 pt-3 text-xs leading-5 text-slate-900">
+                        <FiMapPin size={13} className="mt-0.5 shrink-0 text-slate-400" />
+                        {addr.full_address || "No address provided"}
+                      </p>
+                      {rows([
+                        { label: "Line 1", value: addr.address_line_1 || "N/A" },
+                        { label: "Line 2", value: addr.address_line_2 || "N/A" },
+                        { label: "City", value: addr.city || "N/A" },
+                        { label: "State", value: addr.state || "N/A" },
+                        { label: "Country", value: addr.country || "N/A" },
+                        { label: "Pincode", value: addr.postal_code || addr.pincode || "N/A" },
+                      ])}
+                    </>
+                  ) : (
+                    empty("No address provided.")
+                  ),
+                )}
+              </div>
+
+              {panel(
+                "Order timeline",
+                <div className="p-4">
+                  {returnWindows.map((w, i) => (
+                    <p key={i} className="mb-3 flex items-center gap-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                      <FiClock size={13} className="shrink-0" />
+                      Return window for {w.itemNames.length > 1 ? `${w.itemNames.length} items` : w.itemNames[0]} ends {formatTimelineDateTime(w.timestamp)}
+                    </p>
+                  ))}
+
+                  {timelineEvents.length === 0 ? (
+                    empty("No timeline events yet.")
+                  ) : (
+                    <ol className="ml-1 border-l border-slate-200">
+                      {timelineEvents.map((event) => (
+                        <li key={`${event.key}-${event.sortAt}`} className="relative pb-4 pl-4 last:pb-0">
+                          <span
+                            className={`absolute -left-[5px] top-1 h-2.5 w-2.5 rounded-full ${event.category === "cancel"
+                              ? "bg-red-500"
+                              : event.category === "return"
+                                ? "bg-amber-500"
+                                : event.category === "buyback"
+                                  ? "bg-violet-500"
+                                  : "bg-[#2D6FE8]"
+                              }`}
+                          />
+                          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                            <p className="text-xs font-semibold text-slate-900">{event.title}</p>
+                            <time className="text-[11px] text-slate-500">{formatTimelineDateTime(event.timestamp)}</time>
+                          </div>
+                          <p className="text-[11px] text-slate-500">
+                            {event.description}
+                            {!["order_placed", "order_confirmed"].includes(event.key) &&
+                              ` (${event.itemNames.length > 1 ? `${event.itemNames.length} items` : event.itemNames[0]})`}
+                          </p>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+
+                  {lastRefreshedAt && (
+                    <p className="mt-3 text-right text-[11px] text-slate-400">
+                      Last synced {lastRefreshedAt.toLocaleTimeString("en-IN")}, auto refresh every 30 sec
+                    </p>
+                  )}
+                </div>,
+                <button
+                  type="button"
+                  onClick={() => orderId && fetchOrderDetails(orderId, true)}
+                  disabled={refreshing || !orderId}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#2D6FE8] disabled:opacity-60"
+                >
+                  {refreshing ? <FiLoader size={12} className="animate-spin" /> : <FiRefreshCw size={12} />}
+                  Refresh
+                </button>,
+              )}
+            </>
+          )}
+
+          {activeTab === "tracking" && (
+            <>
+              {indiaPostItems.map((item) => (
+                <React.Fragment key={item.id}>
+                  {panel(
+                    `${item.productName} (India Post)`,
+                    rows([
+                      { label: "AWB", value: item.indiaPost!.awb },
+                      { label: "Status", value: indiaPostStatus(item.indiaPost!) },
+                      { label: "Latest event", value: item.indiaPost!.latest_event || "No carrier scan yet" },
+                      { label: "Event at", value: item.indiaPost!.latest_event_at || "—" },
+                    ]),
+                  )}
+                </React.Fragment>
+              ))}
+
+              {trackingInfo &&
+                panel(
+                  "Shipment",
+                  <>
+                    {rows([
+                      { label: "Courier", value: trackingInfo.courier_company || "N/A" },
+                      { label: "Tracking number", value: trackingInfo.courier_tracking_id || "N/A" },
+                      { label: "Status", value: trackingInfo.status ? statusPill(String(trackingInfo.status)) : "N/A" },
+                      {
+                        label: "Expected delivery",
+                        value: trackingInfo.courier_delivery_date
+                          ? formatDate(trackingInfo.courier_delivery_date)
+                          : "N/A",
+                      },
+                    ])}
+                    {trackingInfo.delivery_notes && (() => {
+                      const notes = parseDeliveryNotes(trackingInfo.delivery_notes);
+                      return (
+                        <div className="border-t border-slate-200">
+                          <p className="px-4 pt-3 text-xs font-semibold text-slate-900">Delivery notes</p>
+                          {notes.kind === "legacy" ? (
+                            rows(notes.rows)
+                          ) : (
+                            <p className="whitespace-pre-wrap break-words px-4 py-2 text-xs leading-5 text-slate-600">
+                              {notes.text}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })()}
+                  </>,
+                )}
+
+              {!trackingInfo && indiaPostItems.length === 0 && (
+                <div className={card}>
+                  {empty(
+                    uiItems.some((item) => item.courier_tracking_id)
+                      ? "Tracking numbers for each item are listed in the Items tab."
+                      : "No tracking details yet. They appear after dispatch.",
+                  )}
+                </div>
+              )}
+            </>
+          )}
+
+          {activeTab === "payment" && (
+            <>
+              <div className="grid items-start gap-4 md:grid-cols-2">
+                {panel(
+                  "Transaction",
+                  rows([
+                    { label: "Gateway", value: payment_gateway || "N/A" },
+                    { label: "Transaction ID", value: gateway_transaction_id || "N/A" },
+                    { label: "Amount paid", value: inr(amount_paid) },
+                    { label: "Payment status", value: formatStatus(payStatus) },
+                  ]),
+                )}
+                {panel("Amount breakdown", rows(amountRows))}
+              </div>
+              <RefundBlock refund={refund} />
+            </>
+          )}
         </div>
       </div>
     </GlobalModal>
   );
 };
+
 
 // =====================================================
 // SHARED MODAL PIECES
@@ -1899,30 +1744,22 @@ const ModalShell: React.FC<{
   subtitle?: React.ReactNode;
   children: React.ReactNode;
   footer?: React.ReactNode;
-}> = ({ onClose, maxWidth = "max-w-3xl", eyebrow, title, subtitle, children, footer }) => (
+}> = ({ onClose, maxWidth = "max-w-2xl", title, subtitle, children, footer }) => (
   <GlobalModal isOpen onClose={onClose} closeOnOverlayClick={false}>
-    <div className={`w-full ${maxWidth} overflow-hidden rounded-2xl border border-[#DCE6F2] bg-white shadow-2xl`}>
-      <div className="h-1 w-full bg-gradient-to-r from-[#2D6FE8] via-[#5A95F6] to-[#8BB7FF]" />
-      <div className="sticky top-0 z-10 border-b border-[#2D6FE8]/10 bg-white/95 px-6 py-3 backdrop-blur-sm">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <div className="mb-1 flex items-center gap-2">
-              <div className="h-1.5 w-1.5 rounded-full bg-[#2D6FE8]" />
-              <span className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#2D6FE8]">
-                {eyebrow}
-              </span>
-            </div>
-            <h2 className="flex items-center gap-2 text-xl font-bold text-[#111827]">{title}</h2>
-            {subtitle && <p className="mt-1 text-sm text-[#6B7280]">{subtitle}</p>}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#2D6FE8]/15 bg-[#F4F8FD] text-[#2D6FE8] transition hover:border-[#2D6FE8]/30 hover:bg-[#EAF3FF]"
-          >
-            <FiX size={19} />
-          </button>
+    <div className={`w-full ${maxWidth} overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-2xl`}>
+      <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 py-3">
+        <div className="min-w-0">
+          <h2 className="flex items-center gap-2 text-[15px] font-semibold text-slate-900">{title}</h2>
+          {subtitle && <p className="mt-0.5 break-words text-xs text-slate-500">{subtitle}</p>}
         </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+        >
+          <FiX size={17} />
+        </button>
       </div>
       {children}
       {footer}
@@ -1931,15 +1768,15 @@ const ModalShell: React.FC<{
 );
 
 const ErrorBanner: React.FC<{ message: string }> = ({ message }) => (
-  <div className="rounded-xl border border-[#C23B32]/20 bg-[#EEF5FF] p-4 text-sm text-[#C23B32]">
+  <div className="rounded-md border border-[#C23B32]/20 bg-[#EEF5FF] p-4 text-xs text-[#C23B32]">
     <FiAlertCircle className="mr-2 inline" size={16} />
     {message}
   </div>
 );
 
 const inputClass =
-  "h-12 w-full rounded-xl border border-[#D6E2F0] bg-[#F4F8FD] px-4 text-sm text-[#111827] outline-none transition-all placeholder:text-[#9CA3AF] focus:border-[#2D6FE8] focus:bg-white focus:ring-2 focus:ring-[#2D6FE8]/15";
-const labelClass = "mb-2 block text-xs font-bold uppercase tracking-wide text-[#111827]";
+  "h-9 w-full rounded-md border border-[#D6E2F0] bg-[#F4F8FD] px-4 text-xs text-[#111827] outline-none transition-all placeholder:text-[#9CA3AF] focus:border-[#2D6FE8] focus:bg-white focus:ring-2 focus:ring-[#2D6FE8]/15";
+const labelClass = "mb-2 block text-xs font-semibold uppercase tracking-wide text-[#111827]";
 
 const normalizeItemStatus = (item: OrderItem) =>
   String(item.delivery_status || item.status || "pending")
@@ -2018,28 +1855,28 @@ const DispatchChoicePopup: React.FC<DispatchChoicePopupProps> = ({
       }
       subtitle={`${order.id} • ${order.customer}`}
       footer={
-        <div className="sticky bottom-0 flex justify-end border-t border-[#2D6FE8]/10 bg-[#FAFBFF]/95 px-6 py-3 backdrop-blur-sm">
+        <div className="sticky bottom-0 flex justify-end border-t border-[#2D6FE8]/10 bg-[#FAFBFF]/95 px-6 py-2 backdrop-blur-sm">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-[#2D6FE8]/20 bg-white px-5 py-2.5 text-sm font-semibold text-[#111827] transition hover:border-[#2D6FE8]/30 hover:bg-[#F4F8FD] hover:text-[#2D6FE8]"
+            className="rounded-md border border-[#2D6FE8]/20 bg-white px-5 py-2.5 text-xs font-semibold text-[#111827] transition hover:border-[#2D6FE8]/30 hover:bg-[#F4F8FD] hover:text-[#2D6FE8]"
           >
             Cancel
           </button>
         </div>
       }
     >
-      <div className="space-y-4 p-5 sm:p-6">
-        <div className="rounded-xl border border-[#2D6FE8]/15 bg-[#F4F8FD] p-4">
-          <p className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">Item</p>
-          <p className="mt-1 break-words text-sm font-semibold text-[#111827]">{item.productName}</p>
+      <div className="space-y-4 p-4 sm:p-4">
+        <div className="rounded-md border border-[#2D6FE8]/15 bg-[#F4F8FD] p-4">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">Item</p>
+          <p className="mt-1 break-words text-xs font-semibold text-[#111827]">{item.productName}</p>
           <p className="mt-0.5 text-[11px] text-[#4B5563]">
             SKU: {item.sku} • Qty: {item.quantity}
           </p>
           <p className="mt-1 text-[11px] font-semibold text-[#2D6FE8]">Item Ref: {item.itemReferenceId}</p>
         </div>
 
-        <p className="text-sm font-medium text-[#111827]">How would you like to dispatch this item?</p>
+        <p className="text-xs font-medium text-[#111827]">How would you like to dispatch this item?</p>
 
         <div className="grid grid-cols-1 gap-3">
           {/* Automated India Post dispatch is temporarily disabled.
@@ -2047,13 +1884,13 @@ const DispatchChoicePopup: React.FC<DispatchChoicePopupProps> = ({
           <button
             type="button"
             onClick={onChooseManual}
-            className="group flex items-start gap-3 rounded-xl border border-[#D6E2F0] bg-white p-4 text-left transition hover:border-[#2D6FE8] hover:bg-[#F4F8FD]"
+            className="group flex items-start gap-3 rounded-md border border-[#D6E2F0] bg-white p-4 text-left transition hover:border-[#2D6FE8] hover:bg-[#F4F8FD]"
           >
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#EAF3FF] text-[#2D6FE8]">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-[#EAF3FF] text-[#2D6FE8]">
               <FiPackage size={20} />
             </div>
             <div>
-              <p className="text-sm font-bold text-[#111827]">Manual Dispatch</p>
+              <p className="text-xs font-semibold text-[#111827]">Manual Dispatch</p>
               <p className="mt-0.5 text-[11px] leading-4 text-[#4B5563]">
                 Enter your own courier details — tracking number, courier name, expected delivery, and notes.
               </p>
@@ -2234,7 +2071,7 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
     } catch (err: any) {
       setError(
         err?.message ||
-          "Something went wrong. Please try again."
+        "Something went wrong. Please try again."
       );
     } finally {
       setLoading(false);
@@ -2275,16 +2112,16 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
       <div className="max-h-[calc(95vh-180px)] overflow-y-auto">
         <form
           onSubmit={handleSubmit}
-          className="space-y-6 p-5 sm:p-7"
+          className="space-y-4 p-4 sm:p-4"
         >
           {error && <ErrorBanner message={error} />}
 
           {isRedispatch && (
-            <div className="rounded-xl border border-[#FACC15]/40 bg-[#FFF7D6] p-3">
+            <div className="rounded-md border border-[#FACC15]/40 bg-[#FFF7D6] p-3">
               <p className="text-xs font-semibold text-[#A16207]">
                 Previous Tracking Number
               </p>
-              <p className="mt-1 text-sm font-bold text-[#92400E]">
+              <p className="mt-1 text-xs font-semibold text-[#92400E]">
                 {oldTracking || "N/A"}
               </p>
               <p className="mt-1 text-xs text-[#A16207]">
@@ -2295,10 +2132,10 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
           )}
 
           {isTrackingEdit && (
-            <div className="rounded-xl border border-[#2D6FE8]/20 bg-[#EAF3FF] p-3">
+            <div className="rounded-md border border-[#2D6FE8]/20 bg-[#EAF3FF] p-3">
               <div className="flex items-center gap-2">
                 <FiEdit size={15} className="text-[#2D6FE8]" />
-                <p className="text-xs font-bold text-[#2D6FE8]">
+                <p className="text-xs font-semibold text-[#2D6FE8]">
                   Edit Existing Tracking Details
                 </p>
               </div>
@@ -2310,14 +2147,14 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
           )}
 
           {/* Tracking Details */}
-          <div className="space-y-5">
+          <div className="space-y-3">
             <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EAF3FF] text-[#2D6FE8]">
+              <div className="flex h-9 w-9 items-center justify-center rounded-md bg-[#EAF3FF] text-[#2D6FE8]">
                 <FiTruck size={20} />
               </div>
 
               <div>
-                <h3 className="text-lg font-bold text-[#111827]">
+                <h3 className="text-sm font-semibold text-[#111827]">
                   Tracking Details
                 </h3>
                 <p className="text-xs text-[#6B7280]">
@@ -2366,11 +2203,10 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
                       setOtherCourierName("");
                       setError(null);
                     }}
-                    className={`${inputClass} appearance-none pr-10 ${
-                      courierName
-                        ? "text-[#111827]"
-                        : "text-[#9CA3AF]"
-                    }`}
+                    className={`${inputClass} appearance-none pr-10 ${courierName
+                      ? "text-[#111827]"
+                      : "text-[#9CA3AF]"
+                      }`}
                     required
                     disabled={loading}
                   >
@@ -2437,7 +2273,7 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Add any additional notes..."
                 rows={3}
-                className="w-full resize-none rounded-xl border border-[#D6E2F0] bg-[#F4F8FD] px-4 py-3 text-sm text-[#111827] outline-none transition-all placeholder:text-[#9CA3AF] focus:border-[#2D6FE8] focus:bg-white focus:ring-2 focus:ring-[#2D6FE8]/15"
+                className="w-full resize-none rounded-md border border-[#D6E2F0] bg-[#F4F8FD] px-4 py-2 text-xs text-[#111827] outline-none transition-all placeholder:text-[#9CA3AF] focus:border-[#2D6FE8] focus:bg-white focus:ring-2 focus:ring-[#2D6FE8]/15"
                 disabled={loading}
               />
             </div>
@@ -2449,7 +2285,7 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
               type="button"
               onClick={onClose}
               disabled={loading}
-              className="flex-1 rounded-xl border border-[#2D6FE8]/20 bg-white px-4 py-3 text-sm font-semibold text-[#111827] transition hover:border-[#2D6FE8]/30 hover:bg-[#F4F8FD] hover:text-[#2D6FE8] disabled:cursor-not-allowed disabled:opacity-60"
+              className="flex-1 rounded-md border border-[#2D6FE8]/20 bg-white px-4 py-2 text-xs font-semibold text-[#111827] transition hover:border-[#2D6FE8]/30 hover:bg-[#F4F8FD] hover:text-[#2D6FE8] disabled:cursor-not-allowed disabled:opacity-60"
             >
               Cancel
             </button>
@@ -2457,7 +2293,7 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
             <button
               type="submit"
               disabled={loading || itemsToDispatch.length === 0}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] px-4 py-3 text-sm font-bold text-white shadow-[0_8px_18px_-8px_rgba(45,111,232,0.6)] transition hover:-translate-y-0.5 hover:shadow-[0_12px_22px_-8px_rgba(45,111,232,0.7)] disabled:cursor-not-allowed disabled:opacity-60"
+              className="flex flex-1 items-center justify-center gap-2 rounded-md bg-[#2D6FE8]   px-4 py-2 text-xs font-semibold text-white shadow-[0_8px_18px_-8px_rgba(45,111,232,0.6)] transition hover:brightness-95 hover:shadow-[0_12px_22px_-8px_rgba(45,111,232,0.7)] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {loading ? (
                 <FiLoader
@@ -2534,14 +2370,14 @@ const UndeliveredPopup: React.FC<UndeliveredPopupProps> = ({
       }
       subtitle={`${order.id} • ${order.customer}`}
     >
-      <div className="max-h-[calc(95vh-180px)] space-y-5 overflow-y-auto p-5 sm:p-6">
+      <div className="max-h-[calc(95vh-180px)] space-y-3 overflow-y-auto p-4 sm:p-4">
         {error && <ErrorBanner message={error} />}
 
-        <p className="text-sm text-[#111827]">
+        <p className="text-xs text-[#111827]">
           Are you sure you want to mark this item as <strong>undelivered</strong>?
         </p>
 
-        <div className="flex items-center gap-3 rounded-xl border border-[#2D6FE8]/15 bg-[#F4F8FD] p-3">
+        <div className="flex items-center gap-3 rounded-md border border-[#2D6FE8]/15 bg-[#F4F8FD] p-3">
           {item.image ? (
             <img
               src={item.image}
@@ -2554,7 +2390,7 @@ const UndeliveredPopup: React.FC<UndeliveredPopupProps> = ({
             </div>
           )}
           <div className="min-w-0">
-            <span className="block break-words text-sm font-semibold text-[#111827]">
+            <span className="block break-words text-xs font-semibold text-[#111827]">
               {item.productName}
             </span>
             <span className="block text-xs text-[#6B7280]">
@@ -2568,7 +2404,7 @@ const UndeliveredPopup: React.FC<UndeliveredPopupProps> = ({
             type="button"
             onClick={handleClose}
             disabled={loading}
-            className="flex-1 rounded-xl border border-[#2D6FE8]/20 bg-white px-4 py-3 text-sm font-semibold text-[#111827] transition hover:bg-[#F4F8FD] disabled:opacity-60"
+            className="flex-1 rounded-md border border-[#2D6FE8]/20 bg-white px-4 py-2 text-xs font-semibold text-[#111827] transition hover:bg-[#F4F8FD] disabled:opacity-60"
           >
             Cancel
           </button>
@@ -2576,7 +2412,7 @@ const UndeliveredPopup: React.FC<UndeliveredPopupProps> = ({
             type="button"
             onClick={handleSubmit}
             disabled={loading}
-            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#C23B32] px-4 py-3 text-sm font-bold text-white transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-70"
+            className="flex flex-1 items-center justify-center gap-2 rounded-md bg-[#C23B32] px-4 py-2 text-xs font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-70"
           >
             {loading ? <FiLoader size={17} className="animate-spin" /> : <FiRotateCcw size={17} />}
             {loading ? "Saving..." : "Yes, Undelivered"}
@@ -2704,19 +2540,19 @@ const ItemsActionPopup: React.FC<ItemsActionPopupProps> = ({
       subtitle={`${order.id} • ${order.customer}`}
     >
       <div className="max-h-[calc(95vh-180px)] overflow-y-auto">
-        <form onSubmit={handleSubmit} className="space-y-5 p-5 sm:p-6">
+        <form onSubmit={handleSubmit} className="space-y-3 p-4 sm:p-4">
           {error && <ErrorBanner message={error} />}
 
-          <div className="relative overflow-hidden rounded-2xl border border-[#2D6FE8]/15 bg-[#F4F8FD] p-5">
+          <div className="relative overflow-hidden rounded-lg border border-[#2D6FE8]/15 bg-[#F4F8FD] p-4">
             <div className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full border border-[#2D6FE8]/20" />
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">Order Total</span>
-                <p className="mt-1 text-lg font-bold text-[#111827]">{order.total}</p>
+                <span className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">Order Total</span>
+                <p className="mt-1 text-sm font-semibold text-[#111827]">{order.total}</p>
               </div>
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">Items</span>
-                <p className="mt-1 text-lg font-bold text-[#2D6FE8]">
+                <span className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">Items</span>
+                <p className="mt-1 text-sm font-semibold text-[#2D6FE8]">
                   {items.length}{" "}
                   <span className="text-xs font-semibold text-[#6B7280]">
                     {isFullOrder ? "(All)" : "(Selected)"}
@@ -2724,16 +2560,16 @@ const ItemsActionPopup: React.FC<ItemsActionPopupProps> = ({
                 </p>
               </div>
               <div className="col-span-2">
-                <span className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">Shipping Address</span>
-                <p className="mt-1 text-sm font-semibold leading-6 text-[#111827]">
+                <span className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">Shipping Address</span>
+                <p className="mt-1 text-xs font-semibold leading-6 text-[#111827]">
                   {order.shippingAddress || "N/A"}
                 </p>
               </div>
             </div>
           </div>
 
-          <div className="rounded-2xl border border-[#2D6FE8]/15 bg-[#EAF3FF] p-5">
-            <h4 className="mb-3 flex items-center gap-2 text-sm font-bold text-[#111827]">
+          <div className="rounded-lg border border-[#2D6FE8]/15 bg-[#EAF3FF] p-4">
+            <h4 className="mb-3 flex items-center gap-2 text-xs font-semibold text-[#111827]">
               <FiPackage className="text-[#2D6FE8]" />
               {isFullOrder ? cfg.listTitle.all : cfg.listTitle.selected}
             </h4>
@@ -2741,7 +2577,7 @@ const ItemsActionPopup: React.FC<ItemsActionPopupProps> = ({
               {items.map((item) => (
                 <div
                   key={item.id}
-                  className="flex items-center justify-between gap-4 rounded-xl border border-[#2D6FE8]/10 bg-white p-3"
+                  className="flex items-center justify-between gap-4 rounded-md border border-[#2D6FE8]/10 bg-white p-3"
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     {item.image ? (
@@ -2756,7 +2592,7 @@ const ItemsActionPopup: React.FC<ItemsActionPopupProps> = ({
                       </div>
                     )}
                     <div className="min-w-0">
-                      <span className="block break-words text-sm leading-5 text-[#111827]">{item.productName}</span>
+                      <span className="block break-words text-xs leading-5 text-[#111827]">{item.productName}</span>
                       {item.categoryName && (
                         <span className="mt-0.5 block truncate text-[10px] text-[#4B5563]" title={item.categoryName}>
                           Category: {item.categoryName}
@@ -2784,7 +2620,7 @@ const ItemsActionPopup: React.FC<ItemsActionPopupProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 rounded-xl border border-[#2D6FE8]/20 bg-white px-4 py-3 text-sm font-semibold text-[#111827] transition hover:border-[#2D6FE8]/30 hover:bg-[#F4F8FD] hover:text-[#2D6FE8]"
+              className="flex-1 rounded-md border border-[#2D6FE8]/20 bg-white px-4 py-2 text-xs font-semibold text-[#111827] transition hover:border-[#2D6FE8]/30 hover:bg-[#F4F8FD] hover:text-[#2D6FE8]"
               disabled={loading}
             >
               Cancel
@@ -2792,7 +2628,7 @@ const ItemsActionPopup: React.FC<ItemsActionPopupProps> = ({
             <button
               type="submit"
               disabled={loading || items.length === 0}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] px-4 py-3 text-sm font-bold text-white shadow-[0_8px_18px_-8px_rgba(45,111,232,0.6)] transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-70"
+              className="flex flex-1 items-center justify-center gap-2 rounded-md bg-[#2D6FE8]   px-4 py-2 text-xs font-semibold text-white shadow-[0_8px_18px_-8px_rgba(45,111,232,0.6)] transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-70"
             >
               {loading ? <FiLoader size={17} className="animate-spin" /> : <cfg.Icon size={17} />}
               {loading
@@ -2837,7 +2673,7 @@ const DeliverPopup: React.FC<DeliverPopupProps> = ({ onDeliver, ...rest }) => (
 // =====================================================
 // ORDERS TABLE — ORDER-WISE VIEW (items nested inside each order)
 // ALL filtering / search / pagination happens on the SERVER:
-//   GET /admin/all-orders?filter=status:confirmed,account_type:customer,
+//   GET /admin/all-orders?filter=status:confirmed|dispatched,account_type:customer,
 //       category:Mobile,brand:Apple,from:2026-05-01,to:2026-05-30
 //       &search=...&page=1&per_page=20
 // =====================================================
@@ -2858,7 +2694,7 @@ interface OrdersTableProps {
 type CancelReturnState = "allowed" | "not_allowed" | "partial" | "closed";
 
 interface FilterState {
-  status: string; // "" = all
+  status: string[]; // [] = all (multi select with checkboxes)
   accountType: string; // "" | "retail" | "distributor"
   category: string; // category title, "" = all
   brand: string; // brand title, "" = all
@@ -2868,7 +2704,7 @@ interface FilterState {
 }
 
 const EMPTY_FILTERS: FilterState = {
-  status: "",
+  status: [],
   accountType: "",
   category: "",
   brand: "",
@@ -2992,7 +2828,8 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
         ? { from: filters.from || undefined, to: filters.to || undefined }
         : getPresetRange(filters.dateRange);
     return {
-      status: filters.status || undefined,
+      // multiple statuses are joined with "|" (e.g. confirmed|dispatched)
+      status: filters.status.length ? filters.status.join("|") : undefined,
       account_type: filters.accountType
         ? toApiAccountType(filters.accountType)
         : undefined,
@@ -3191,11 +3028,11 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
       const normalizedStats = normalizeStats(body);
       setTotalItems(
         normalizedStats?.total_items ??
-          rows.reduce(
-            (count: number, order: any) =>
-              count + (Array.isArray(order?.items) ? order.items.length : 0),
-            0,
-          ),
+        rows.reduce(
+          (count: number, order: any) =>
+            count + (Array.isArray(order?.items) ? order.items.length : 0),
+          0,
+        ),
       );
       onStatsChangeRef.current?.(normalizedStats);
     } catch (err: any) {
@@ -3569,12 +3406,15 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
           setCurrentPage(1);
         },
       });
-    if (filters.status)
+    // one chip per selected status (multi select) — click a chip to remove only that status
+    filters.status.forEach((s) =>
       list.push({
-        key: "status",
-        label: `Status: ${formatStatus(filters.status)}`,
-        onRemove: () => setFilter({ status: "" }),
-      });
+        key: `status-${s}`,
+        label: `Status: ${formatStatus(s)}`,
+        onRemove: () =>
+          setFilter({ status: filters.status.filter((v) => v !== s) }),
+      }),
+    );
     if (filters.accountType)
       list.push({
         key: "accountType",
@@ -3910,9 +3750,9 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
   const handleDispatch = async (trackingDetails: any) => {
     const orderReference = String(
       selectedOrderForDispatch?.orderReference ||
-        selectedOrderForDispatch?.id ||
-        trackingDetails?.orderId ||
-        "",
+      selectedOrderForDispatch?.id ||
+      trackingDetails?.orderId ||
+      "",
     ).trim();
 
     if (!orderReference) {
@@ -3971,8 +3811,8 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
         if (updateBody?.success === false || updateResult?.success === false) {
           throw new Error(
             updateBody?.message ||
-              updateResult?.message ||
-              "Courier tracking update failed.",
+            updateResult?.message ||
+            "Courier tracking update failed.",
           );
         }
       }
@@ -4833,7 +4673,14 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
             {/* filters */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
               <FilterField label="Status">
-                <CustomSelect value={filters.status} onChange={(v) => setFilter({ status: v })} options={statusOptions} />
+                {/* MULTI SELECT — checkbox list, dropdown stays open while selecting */}
+                <CustomSelect
+                  multiple
+                  value={filters.status}
+                  onChange={(v) => setFilter({ status: v })}
+                  options={statusOptions}
+                  placeholder="All Status"
+                />
               </FilterField>
               <FilterField label="Account Type">
                 <CustomSelect value={filters.accountType} onChange={(v) => setFilter({ accountType: v })} options={accountTypeOptions} />
@@ -5077,11 +4924,7 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
           <div className="rounded-2xl border border-[#DCE6F2] bg-white px-5 py-3 shadow-sm">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
               <div className="flex flex-wrap items-center gap-3">
-                <p className="text-xs text-[#6B7280]">
-                  Showing <span className="font-bold text-[#111827]">{from}</span> to{" "}
-                  <span className="font-bold text-[#111827]">{to}</span> of{" "}
-                  <span className="font-bold text-[#111827]">{totalOrders.toLocaleString("en-IN")}</span> orders
-                </p>
+
                 <CustomSelect
                   className="w-[120px]"
                   value={String(perPage)}
@@ -5491,7 +5334,7 @@ const Orders: React.FC = () => {
           <StatCard
             title="Net Collections"
             value={formatMoney(stats?.net_collections ?? 0)}
-            subtitle="Paid amount less completed refunds"
+            subtitle="Total amount received through orders."
             icon={null}
             accent="bg-gradient-to-r from-[#60A5FA] to-[#2563EB]"
           />

@@ -2880,455 +2880,286 @@ const CreditNotes: React.FC = () => {
         animate="visible"
         variants={containerVariants}
         lang="en"
-        className="min-h-screen bg-white p-4 font-poppins sm:p-6"
+        className="min-h-screen min-w-0 bg-[#F4F8FD] p-4 font-poppins sm:p-6"
       >
-        <div className="mx-auto max-w-[1500px]">
-          {/* PAGE HEADER */}
-          <motion.div
-            variants={itemVariants}
-            className="mb-7 flex flex-col justify-between gap-5 lg:flex-row lg:items-center"
-          >
-            <div className="flex min-w-0 items-center gap-4">
-              <div className="min-w-0">
-                <div className="mb-1.5 flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#2D6FE8]" />
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#FACC15]" />
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#4F8FF7]" />
-                  <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#2D6FE8]">
-                    {"Finance & Returns"}
-                  </span>
-                </div>
-                <h1 className="text-[22px] font-semibold tracking-tight text-[#111827] sm:text-[24px]">
-                  {"Credit Notes"}
-                </h1>
-                <p className="mt-0.5 text-sm text-[#111827]">
-                  {
-                    "Manage issued credit notes and download customer credit records."
-                  }
-                </p>
+        <div className="mx-auto max-w-[1600px] space-y-5">
+          {/* HEADER */}
+          <motion.div variants={itemVariants} className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+            <div>
+              <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-[#2D6FE8]">
+                <span>Reports</span>
+                <FiChevronRight size={13} />
+                <span>Credit Notes</span>
               </div>
+              <h1 className="text-2xl font-bold tracking-tight text-[#111827] sm:text-[28px]">Credit Notes</h1>
+              <p className="mt-1 text-sm text-[#6B7280]">Buyer GSTIN, item values, GST and refund details.</p>
             </div>
-            <div className="flex flex-wrap items-center gap-2 self-start">
-              {canDownloadCreditNotes && (
-                <button
-                  type="button"
-                  onClick={() => void handleDownloadReport("xlsx")}
-                  disabled={
-                    loading ||
-                    exportingCsv ||
-                    exportingExcel ||
-                    !matchingNotes.length
-                  }
-                  className="flex h-11 items-center gap-2 rounded-xl bg-[#16724E] px-4 text-sm font-semibold text-white shadow-sm hover:bg-[#10583D] disabled:opacity-50"
-                >
-                  <FiDownload
-                    size={16}
-                    className={exportingExcel ? "animate-pulse" : ""}
-                  />
-                  {exportingExcel ? "Preparing Excel..." : "Download Excel"}
-                </button>
-              )}
-              {canDownloadCreditNotes && (
-                <button
-                  type="button"
-                  onClick={() => void handleDownloadReport("csv")}
-                  disabled={
-                    loading ||
-                    exportingCsv ||
-                    exportingExcel ||
-                    !matchingNotes.length
-                  }
-                  className="flex h-11 items-center justify-center gap-2 rounded-xl border border-[#DCE6F2] bg-white px-4 text-sm font-semibold text-[#2D6FE8] shadow-sm transition hover:border-[#2D6FE8] hover:bg-[#EAF3FF] disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <FiDownload
-                    size={16}
-                    className={exportingCsv ? "animate-pulse" : ""}
-                  />
-                  {exportingCsv
-                    ? "Preparing CSV..."
-                    : activeGstFilter
-                      ? "Download CSV"
-                      : "Download CSV ZIP"}
-                </button>
-              )}
+            <div className="flex flex-wrap gap-2.5">
               <button
                 type="button"
                 onClick={handleRefresh}
                 disabled={loading || exportingCsv || exportingExcel}
-                className="flex h-11 items-center justify-center gap-2 self-start rounded-xl border border-[#DCE6F2] bg-white px-4 text-sm font-semibold text-[#2D6FE8] shadow-sm transition hover:border-[#2D6FE8] hover:bg-[#EAF3FF] disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex h-11 items-center gap-2 rounded-lg border border-[#DCE6F2] bg-white px-5 text-sm font-semibold text-[#334155] shadow-sm hover:bg-[#EAF3FF] disabled:opacity-50"
               >
-                <FiRefreshCw
-                  size={16}
-                  className={loading ? "animate-spin" : ""}
-                />
-                <span className="hidden sm:inline"> {"Refresh"} </span>
+                <FiRefreshCw size={16} className={loading ? "animate-spin" : ""} /> Refresh
               </button>
+              {canDownloadCreditNotes && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void handleDownloadReport("csv")}
+                    disabled={loading || exportingCsv || exportingExcel || !matchingNotes.length}
+                    className="flex h-11 items-center gap-2 rounded-lg border border-[#DCE6F2] bg-white px-5 text-sm font-semibold text-[#334155] shadow-sm hover:bg-[#EAF3FF] disabled:opacity-50"
+                  >
+                    <FiFileText size={16} />
+                    {exportingCsv ? "Preparing CSV..." : activeGstFilter ? "Export CSV" : "Export CSV ZIP"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleDownloadReport("xlsx")}
+                    disabled={loading || exportingCsv || exportingExcel || !matchingNotes.length}
+                    className="flex h-11 items-center gap-2 rounded-lg bg-[#2D6FE8] px-5 text-sm font-semibold text-white shadow-sm hover:bg-[#1E5BD0] disabled:opacity-50"
+                  >
+                    <FiDownload size={16} />
+                    {exportingExcel ? "Preparing Excel..." : "Export Excel"}
+                  </button>
+                </>
+              )}
             </div>
           </motion.div>
 
-
-          <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {/* STAT CARDS */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {[
-              ["Matching items", totalRecords.toLocaleString("en-IN")],
-              ["Item Invoice Value", formatAmount(totals.invoice)],
-              ["Item GST Amount", formatAmount(totals.gst)],
-              [
-                "Completed item refunds (allocated)",
-                formatAmount(totals.refunded),
-              ],
-            ].map(([label, value]) => (
-              <div
-                key={label}
-                className="min-w-0 rounded-xl border border-[#DCE6F2] bg-white p-4"
-              >
-                <p className="text-xs text-slate-500">{label}</p>
-                <p className="mt-2 break-words text-lg font-bold tabular-nums text-[#173B63]">
-                  {value}
-                </p>
+              { label: "Item Invoice Value", value: formatAmount(totals.invoice), note: "Total matching invoice value", Icon: FiFileText, tone: "bg-[#DCEBFF] text-[#173B63]", card: "border-[#BBDCFB] bg-[#EAF3FF]" },
+              { label: "Total GST", value: formatAmount(totals.gst), note: "CGST + SGST + IGST", Icon: FiCreditCard, tone: "bg-violet-100 text-violet-700", card: "border-[#DCE6F2] bg-white" },
+              { label: "Matching Items", value: totalRecords.toLocaleString("en-IN"), note: `${distinctNotes(matchingNotes).length} credit notes`, Icon: FiPackage, tone: "bg-emerald-100 text-emerald-700", card: "border-[#DCE6F2] bg-white" },
+              { label: "Completed Refunds", value: formatAmount(totals.refunded), note: "Allocated item refunds", Icon: FiTag, tone: "bg-orange-100 text-orange-700", card: "border-[#DCE6F2] bg-white" },
+            ].map(({ label, value, note, Icon, tone, card }) => (
+              <div key={label} className={`min-w-0 rounded-xl border p-5 shadow-sm ${card}`}>
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-sm font-semibold text-[#475569]">{label}</p>
+                  <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg ${tone}`}>
+                    <Icon size={20} />
+                  </span>
+                </div>
+                <p className="mt-2 break-words text-2xl font-bold tabular-nums text-[#111827]">{value}</p>
+                <p className="mt-1 text-sm text-[#6B7280]">{note}</p>
               </div>
             ))}
           </div>
+
           {totals.flagged > 0 && (
-            <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-              {totals.flagged}{" "}
-              {"matching credit note(s) require refund reconciliation."}{" "}
+            <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              {totals.flagged} matching credit note(s) require refund reconciliation.
             </p>
           )}
           {missingItemCount > 0 && (
-            <div
-              role="alert"
-              className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
-            >
-              <p className="font-semibold">
-                {missingItemCount} {"item rows missing from API response"}
-              </p>
-              <p className="mt-1 text-xs">
-                {
-                  "Check the credit notes API helper: return the entire data array, not the credit note count or one row per note."
-                }
-              </p>
-            </div>
+            <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              {missingItemCount} item rows missing from API response.
+            </p>
           )}
 
-          
-          {/* FILTER PANEL — date, GST registration and reason filters together */}
+          {/* FILTERS */}
           <form
             onSubmit={(event) => {
               event.preventDefault();
               applyDateRange();
             }}
-            className="mb-5 rounded-2xl border border-[#DCE6F2] bg-white p-4 shadow-sm sm:p-5"
+            className="grid grid-cols-1 items-end gap-4 rounded-xl border border-[#DCE6F2] bg-white p-5 shadow-sm sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))_auto]"
           >
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EAF3FF] text-[#2D6FE8]">
-                  <FiCalendar size={17} />
-                </span>
-                <div>
-                  <h3 className="text-sm font-bold text-[#173B63]">Custom Date Range</h3>
-                  <p className="mt-0.5 text-[11px] text-slate-500">Filter credit notes by issue date, GST type and reason</p>
-                </div>
-              </div>
-              <span className="rounded-full border border-[#DCE6F2] bg-[#F4F8FD] px-3 py-1.5 text-[11px] font-semibold text-[#53657A]" aria-live="polite">
-                {dateRange.from && dateRange.to ? `Applied: ${formatDate(dateRange.from)} – ${formatDate(dateRange.to)}` : "All available dates"}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(200px,1.3fr)_minmax(200px,1.3fr)_minmax(180px,1fr)_minmax(135px,0.75fr)_auto] xl:items-end">
-              <label className="flex min-w-0 flex-col gap-1.5">
-                <span className="text-xs font-semibold text-slate-600">From Date</span>
-                <input type="date" required value={draftDateRange.from} max={draftDateRange.to || undefined}
-                  onChange={(event) => setDraftDateRange((old) => ({ ...old, from: event.target.value }))}
-                  className="h-10 w-full rounded-xl border border-[#DCE6F2] bg-[#F8FAFD] px-3 text-sm text-slate-800 outline-none transition focus:border-[#2D6FE8] focus:bg-white focus:ring-2 focus:ring-blue-100" />
-              </label>
-              <label className="flex min-w-0 flex-col gap-1.5">
-                <span className="text-xs font-semibold text-slate-600">To Date</span>
-                <input type="date" required value={draftDateRange.to} min={draftDateRange.from || undefined}
-                  onChange={(event) => setDraftDateRange((old) => ({ ...old, to: event.target.value }))}
-                  className="h-10 w-full rounded-xl border border-[#DCE6F2] bg-[#F8FAFD] px-3 text-sm text-slate-800 outline-none transition focus:border-[#2D6FE8] focus:bg-white focus:ring-2 focus:ring-blue-100" />
-              </label>
-              <label className="flex min-w-0 flex-col gap-1.5">
-                <span className="text-xs font-semibold text-slate-600">GST Registration</span>
-                <select value={gstFilter} onChange={(event) => setGstFilter(event.target.value as CreditGstFilter)} aria-label="Filter by GST registration"
-                  className="h-10 w-full rounded-xl border border-[#DCE6F2] bg-[#F8FAFD] px-3 text-sm font-semibold text-[#173B63] outline-none transition focus:border-[#2D6FE8] focus:bg-white focus:ring-2 focus:ring-blue-100">
-                  <option value="">All GST Types</option>
-                  <option value="Registered">Registered</option>
-                  <option value="URP">URP (Unregistered)</option>
-                </select>
-              </label>
-              <label className="flex min-w-0 flex-col gap-1.5">
-                <span className="text-xs font-semibold text-slate-600">Credit Note Type</span>
-                <select
-                  value={reasonFilter}
-                  onChange={(event) => setReasonFilter(event.target.value as CreditNoteReasonFilter)}
-                  aria-label="Filter by credit note type"
-                  className="h-10 w-full rounded-xl border border-[#DCE6F2] bg-[#F8FAFD] px-3 text-sm font-semibold text-[#173B63] outline-none transition focus:border-[#2D6FE8] focus:bg-white focus:ring-2 focus:ring-blue-100"
-                >
-                  <option value="all">All</option>
-                  <option value="return">Returns</option>
-                  <option value="other">Other</option>
-                </select>
-              </label>
-              <div className="flex items-end gap-2 sm:col-span-2 xl:col-span-1">
-                <button type="submit" disabled={loading || exportingCsv || exportingExcel}
-                  className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-[#2D6FE8] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-50">
-                  <FiSearch size={15} /> Apply Filter
-                </button>
-                <button type="button" onClick={resetDateRange} disabled={exportingCsv || exportingExcel} title="Reset date range" aria-label="Reset date range"
-                  className="inline-flex h-10 w-11 shrink-0 items-center justify-center rounded-xl border border-[#DCE6F2] bg-white text-slate-600 transition hover:border-[#2D6FE8]/40 hover:bg-[#F4F8FD] hover:text-[#2D6FE8] disabled:opacity-50">
-                  <FiRefreshCw size={15} />
-                </button>
-              </div>
+            {(() => {
+              const field = "h-11 w-full min-w-0 rounded-lg border border-[#DCE6F2] bg-white px-3 text-sm text-[#111827] outline-none focus:border-[#2D6FE8] focus:ring-2 focus:ring-blue-100";
+              const label = "flex min-w-0 flex-col gap-1.5 text-sm font-semibold text-[#475569]";
+              return (
+                <>
+                  <label className={label}>
+                    Search
+                    <span className="relative">
+                      <FiSearch size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
+                      <input
+                        type="text"
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        placeholder="Search credit note, buyer, GSTIN..."
+                        className={`${field} pl-10 font-normal`}
+                      />
+                    </span>
+                  </label>
+                  <label className={label}>
+                    Register / GSTIN
+                    <select value={gstFilter} onChange={(e) => setGstFilter(e.target.value as CreditGstFilter)} className={`${field} font-normal`}>
+                      <option value="">All Types</option>
+                      <option value="Registered">Registered</option>
+                      <option value="URP">URP (Unregistered)</option>
+                    </select>
+                  </label>
+                  <label className={label}>
+                    Reason
+                    <select value={reasonFilter} onChange={(e) => setReasonFilter(e.target.value as CreditNoteReasonFilter)} className={`${field} font-normal`}>
+                      <option value="all">All</option>
+                      <option value="return">Returns</option>
+                      <option value="other">Other</option>
+                    </select>
+                  </label>
+                  <label className={label}>
+                    From Date
+                    <input type="date" value={draftDateRange.from} max={draftDateRange.to || undefined}
+                      onChange={(e) => setDraftDateRange((old) => ({ ...old, from: e.target.value }))} className={`${field} font-normal`} />
+                  </label>
+                  <label className={label}>
+                    To Date
+                    <input type="date" value={draftDateRange.to} min={draftDateRange.from || undefined}
+                      onChange={(e) => setDraftDateRange((old) => ({ ...old, to: e.target.value }))} className={`${field} font-normal`} />
+                  </label>
+                </>
+              );
+            })()}
+            <div className="flex gap-2.5">
+              <button type="submit" disabled={loading || !draftDateRange.from || !draftDateRange.to}
+                className="flex h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#2D6FE8] px-5 text-sm font-semibold text-white disabled:opacity-50">
+                <FiSearch size={15} /> Apply Filter
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch("");
+                  setGstFilter("");
+                  setReasonFilter("all");
+                  resetDateRange();
+                }}
+                className="flex h-11 items-center gap-2 rounded-lg border border-[#DCE6F2] bg-white px-4 text-sm font-semibold text-[#64748B] hover:bg-[#F4F8FD]"
+              >
+                <FiRefreshCw size={15} /> Reset
+              </button>
             </div>
           </form>
 
-          {/* MAIN CARD */}
-          <motion.div
-            variants={itemVariants}
-            className="overflow-hidden rounded-[22px] border border-[#DCE6F2] bg-white shadow-sm"
-          >
-            {/* TOOLBAR */}
-            <div className="flex flex-col items-start gap-4 border-b border-[#DCE6F2] bg-white p-4 sm:p-5">
-              {/* SEARCH — left aligned */}
-              <div className="relative w-full sm:w-[380px]">
-                <FiSearch
-                  size={17}
-                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#2D6FE8]"
-                />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search credit note, order ref, invoice, buyer..."
-                  aria-label="Search credit notes"
-                  className="h-11 w-full rounded-xl border border-[#DCE6F2] bg-[#F4F8FD] pl-10 pr-10 text-sm text-[#111827] outline-none transition placeholder:text-[#6B7280] focus:border-[#2D6FE8] focus:bg-white focus:ring-2 focus:ring-[#2D6FE8]/10"
-                />
-                {search && (
-                  <button
-                    type="button"
-                    onClick={() => setSearch("")}
-                    aria-label="Clear search"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6B7280] transition hover:text-[#2D6FE8]"
-                  >
-                    <FiX size={16} />
-                  </button>
-                )}
+          {/* RECORDS */}
+          <motion.div variants={itemVariants} className="min-w-0 overflow-hidden rounded-xl border border-[#DCE6F2] bg-white shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE6F2] p-5">
+              <div>
+                <h2 className="text-lg font-bold text-[#111827]">Credit Note Records</h2>
+                <p className="mt-1 text-sm text-[#6B7280]">
+                  {dateRange.from && dateRange.to
+                    ? `Issued ${formatDate(dateRange.from)} to ${formatDate(dateRange.to)}`
+                    : "Item-wise credit note details for all dates."}
+                </p>
               </div>
+              <span className="rounded-full bg-[#EAF3FF] px-4 py-2 text-sm font-semibold text-[#1E40AF]">
+                {totalRecords} Item Rows
+              </span>
             </div>
 
-           
-           
-            <p className="px-4 py-2 text-[10px] font-medium text-[#6B7280] sm:hidden">
-              {"Swipe horizontally to view all table columns"}
-            </p>
-            <div className="block w-full overflow-x-auto overscroll-x-contain">
-              <table className="w-full min-w-[1550px] border-collapse">
+            {/* Plain horizontal scroll, nothing fixed. key resets scroll on page change. */}
+            <div key={activePage} tabIndex={0} aria-label="Credit note table"
+              className="w-full overflow-x-auto overscroll-x-contain">
+              <table className="w-full min-w-max border-separate border-spacing-0">
                 <thead>
-                  <tr className="bg-[#4F8FF7]">
-                    {[
-                      ["S.No.", "left"],
-                      ["Credit Note", "left"],
-                      ["Order Ref", "left"],
-                      ["Buyer", "left"],
-                      ["Invoice", "left"],
-                      ["Product", "left"],
-                      ["Issued", "left"],
-                      ["Reason", "left"],
-                      ["Item Invoice", "right"],
-                      ["Refund Amount", "right"],
-                      ["Actions", "center"],
-                    ].map(([label, align]) => (
+                  <tr>
+                    {["S.No", "Credit Note", "Order Ref", "Buyer", "Register / GSTIN", "Invoice", "Product", "Issued", "Reason", "Item Invoice", "Refund Amount", "Actions"].map((h) => (
                       <th
-                        key={label}
-                        className={`px-5 py-4 ${align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left"} text-[10px] font-bold uppercase tracking-[0.12em] text-white`}
+                        key={h}
+                        className={`whitespace-nowrap border-b border-[#DCE6F2] bg-[#F8FAFD] px-3 py-3 text-xs font-bold uppercase tracking-wide text-[#64748B] ${
+                          h === "Item Invoice" || h === "Refund Amount" ? "text-right" : h === "Actions" ? "text-center" : "text-left"
+                        }`}
                       >
-                        {label}
+                        {h}
                       </th>
                     ))}
                   </tr>
                 </thead>
-                <tbody>
-                  {initialCreditNotesLoading ||
-                  (loading && creditNotes.length === 0) ? (
+                <tbody className="text-xs text-[#334155] [&_td]:border-b [&_td]:border-[#E8EEF6] [&_td]:px-3 [&_td]:py-3">
+                  {filteredCreditNotes.length === 0 ? (
                     <tr>
-                      <td colSpan={11} className="px-5 py-16 text-center">
-                        <div className="flex flex-col items-center">
-                          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EAF3FF] text-[#2D6FE8]">
-                            <FiRefreshCw size={22} className="animate-spin" />
-                          </div>
-                          <p className="mt-4 text-sm font-bold text-[#111827]">
-                            {"Loading credit notes..."}
-                          </p>
-                        </div>
-                      </td>
-                    </tr>
-                  ) : filteredCreditNotes.length === 0 ? (
-                    <tr>
-                      <td colSpan={11} className="px-5 py-16 text-center">
-                        <div className="flex flex-col items-center">
-                          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EAF3FF] text-[#2D6FE8]">
-                            <FiFileText size={24} />
-                          </div>
-                          <p className="mt-4 text-sm font-bold text-[#111827]">
-                            {"No credit notes found"}
-                          </p>
-                          <p className="mt-1 text-xs text-[#6B7280]">
-                            {"Try changing your search or filter."}
-                          </p>
-                        </div>
+                      <td colSpan={12} className="text-center">
+                        <p className="py-12 text-sm font-semibold text-[#64748B]">
+                          {loading ? "Loading credit notes..." : "No credit notes found. Try changing your search or filters."}
+                        </p>
                       </td>
                     </tr>
                   ) : (
                     filteredCreditNotes.map((note: any, index: number) => {
                       const accountType = getCreditNoteAccountType(note);
+                      const gst = gstRegistration(note.buyer_gstin);
                       return (
-                        <motion.tr
-                          key={creditItemKey(note)}
-                          initial={{ opacity: 0, y: 5 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{ delay: index * 0.025 }}
-                          className="border-b border-[#DCE6F2] bg-white transition hover:bg-[#F8FBFF]"
-                        >
-                          <td className="px-5 py-4">
-                            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F4F8FD] text-xs font-bold text-[#2D6FE8]">
-                              {startEntry + index}
+                        <tr key={creditItemKey(note)} className="group">
+                          <td className="bg-white font-semibold group-hover:bg-[#F8FBFF]">
+                            {startEntry + index}
+                          </td>
+                          <td className="whitespace-nowrap bg-white font-bold text-[#111827] group-hover:bg-[#F8FBFF]">
+                            {note.credit_note_number}
+                          </td>
+                          <td className="whitespace-nowrap">
+                            <p className="font-semibold">{note.order?.order_reference || note.order_id || "—"}</p>
+                            {note.order?.status && (
+                              <span className={`mt-1 inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold ${getOrderStatusClass(note.order.status)}`}>
+                                {capitalize(note.order.status)}
+                              </span>
+                            )}
+                          </td>
+                          <td>
+                            <p className="max-w-[180px] truncate font-semibold text-[#111827]" title={note.buyer_name}>{note.buyer_name || "Unknown"}</p>
+                            <span className={`mt-1 inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold ${getAccountTypeClass(accountType)}`}>
+                              {getAccountTypeLabel(accountType)}
                             </span>
                           </td>
-                          <td className="px-5 py-4">
-                            <div className="flex items-center gap-3">
-                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#2D6FE8] text-white">
-                                <FiFileText size={16} />
-                              </div>
-                              <div className="min-w-0">
-                                <p className="text-sm font-bold text-[#111827]">
-                                  {note.credit_note_number}
-                                </p>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="px-5 py-4">
-                            <div className="flex items-center gap-2">
-                              <FiPackage size={13} className="text-[#2D6FE8]" />
-                              <div className="min-w-0">
-                                <p className="break-all text-xs font-semibold text-[#111827]">
-                                  {note.order?.order_reference ||
-                                    note.original_invoice_number ||
-                                    "—"}
-                                </p>
-                                {note.order?.status && (
-                                  <span
-                                    className={`mt-1 inline-flex rounded-full border px-2 py-0.5 text-[9px] font-bold ${getOrderStatusClass(note.order.status)}`}
-                                  >
-                                    {capitalize(note.order.status)}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </td>
-                          <td className="px-5 py-4">
-                            <div className="flex items-center gap-2.5">
-                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#EAF3FF] text-[10px] font-bold text-[#2D6FE8]">
-                                {getBuyerInitials(note.buyer_name)}
-                              </div>
-                              <div className="min-w-0">
-                                <p className="max-w-[190px] truncate text-xs font-semibold text-[#111827]">
-                                  {note.buyer_name}
-                                </p>
-                               
-                                <span
-                                  className={`mt-1.5 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-bold ${getAccountTypeClass(accountType)}`}
-                                >
-                                  <FiBriefcase size={9} />
-                                  {getAccountTypeLabel(accountType)}
-                                </span>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="px-5 py-4">
-                            <p className="text-xs font-semibold text-[#6B7280]">
-                              {note.original_invoice_number}
-                            </p>
-                            <p className="mt-1 text-[10px] text-slate-500">
-                              {formatDate(note.invoice_date)}
-                            </p>
-                          </td>
-                          <td className="px-5 py-4">
-                            <p className="text-xs font-semibold text-[#111827]">
-                              {itemOf(note).product_name || "—"}
-                            </p>
-                           
-                          
-                          </td>
-                          <td className="px-5 py-4">
-                            <div className="flex items-center gap-2">
-                              <FiCalendar
-                                size={14}
-                                className="text-[#2D6FE8]"
-                              />
-                              <div>
-                                <p className="text-xs font-semibold text-[#6B7280]">
-                                  {formatDate(note.issued_at)}
-                                </p>
-                                <p className="mt-1 text-[10px] text-[#6B7280]">
-                                  {formatDateTime(note.issued_at)
-                                    .split(", ")
-                                    .pop()}
-                                </p>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="px-5 py-4">
+                          <td className="whitespace-nowrap">
                             <span
-                              className={`inline-flex rounded-full border px-3 py-1.5 text-[9px] font-bold ${getReasonClass(note.reason)}`}
+                              className={`inline-flex rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${
+                                gst === "Registered" ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                : gst === "URP" ? "border-amber-200 bg-amber-50 text-amber-700"
+                                : "border-slate-200 bg-slate-50 text-slate-500"
+                              }`}
                             >
+                              {gst === "URP" ? "Unregistered" : gst || "Not provided"}
+                            </span>
+                            <p className="mt-1.5 font-mono text-[11px] font-semibold">{note.buyer_gstin || "—"}</p>
+                          </td>
+                          <td className="whitespace-nowrap">
+                            <p className="font-semibold">{note.original_invoice_number || "—"}</p>
+                            <p className="mt-1 text-[11px] text-slate-500">{formatDate(note.invoice_date)}</p>
+                          </td>
+                          <td>
+                            <p className="w-max max-w-[200px] font-semibold text-[#111827]">{itemOf(note).product_name || "—"}</p>
+                          </td>
+                          <td className="whitespace-nowrap">
+                            <p className="font-semibold">{formatDate(note.issued_at)}</p>
+                            <p className="mt-1 text-[11px] text-slate-500">{formatDateTime(note.issued_at).split(", ").pop()}</p>
+                          </td>
+                          <td>
+                            <span className={`inline-flex rounded-full border px-3 py-1 text-[10px] font-bold ${getReasonClass(note.reason)}`}>
                               {capitalize(note.reason)}
                             </span>
                           </td>
-                          <td className="px-5 py-4 text-right">
-                            <p className="text-sm font-bold text-[#2D6FE8]">
-                              {formatAmount(itemInvoiceValue(note))}
-                            </p>
-                            <p className="mt-1 text-[10px] text-[#6B7280]">
-                              GST {formatAmount(itemTax(note))}
-                            </p>
+                          <td className="whitespace-nowrap text-right">
+                            <p className="text-sm font-bold text-[#2D6FE8]">{formatAmount(itemInvoiceValue(note))}</p>
+                            <p className="mt-1 text-[11px] text-slate-500">GST {formatAmount(itemTax(note))}</p>
                           </td>
-                          <td className="px-5 py-4 text-right">
-                            <p className="whitespace-nowrap text-sm font-bold text-[#15803D]">
-                              {formatAmount(itemRefundAmount(note))}
-                            </p>
-                         
+                          <td className="whitespace-nowrap text-right text-sm font-bold text-[#15803D]">
+                            {formatAmount(itemRefundAmount(note))}
                           </td>
-                          <td className="px-5 py-4">
+                          <td className="bg-white group-hover:bg-[#F8FBFF]">
                             <div className="flex items-center justify-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => handleView(note)}
-                                title={"View credit note"}
-                                className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#DCE6F2] bg-[#F4F8FD] text-[#2D6FE8] transition hover:border-[#2D6FE8] hover:bg-[#2D6FE8] hover:text-white"
-                              >
+                              <button type="button" onClick={() => handleView(note)} title="View credit note" aria-label="View credit note"
+                                className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#DCE6F2] bg-[#F4F8FD] text-[#2D6FE8] hover:bg-[#2D6FE8] hover:text-white">
                                 <FiEye size={15} />
                               </button>
                               {canDownloadCreditNotes && (
-                                <button
-                                  type="button"
-                                  onClick={() => generateCreditNotePdf(note, "item")}
-                                  title={"Download item credit note PDF"}
-                                  aria-label="Download item credit note PDF"
-                                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#2D6FE8]/20 bg-[#EAF3FF] text-[#2D6FE8] transition hover:bg-[#2D6FE8] hover:text-white"
-                                >
+                                <button type="button" onClick={() => generateCreditNotePdf(note, "item")} title="Download item PDF" aria-label="Download item PDF"
+                                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#2D6FE8]/20 bg-[#EAF3FF] text-[#2D6FE8] hover:bg-[#2D6FE8] hover:text-white">
                                   <FiDownload size={15} />
                                 </button>
                               )}
                               {canDownloadCreditNotes && getOrderCreditRows(note, creditNotes).length > 1 && (
-                                <button type="button" onClick={() => generateCreditNotePdf(note, "order")}
-                                  title="Download whole order credit notes PDF" aria-label="Download whole order credit notes PDF"
-                                  className="flex h-9 items-center justify-center gap-1 rounded-xl border border-[#2D6FE8]/20 bg-[#EAF3FF] px-2 text-[10px] font-bold text-[#2D6FE8] transition hover:bg-[#2D6FE8] hover:text-white">
+                                <button type="button" onClick={() => generateCreditNotePdf(note, "order")} title="Download whole order PDF"
+                                  className="flex h-9 items-center gap-1 rounded-lg border border-[#2D6FE8]/20 bg-[#EAF3FF] px-2 text-[10px] font-bold text-[#2D6FE8] hover:bg-[#2D6FE8] hover:text-white">
                                   <FiDownload size={13} /> All
                                 </button>
                               )}
                             </div>
                           </td>
-                        </motion.tr>
+                        </tr>
                       );
                     })
                   )}
@@ -3337,53 +3168,26 @@ const CreditNotes: React.FC = () => {
             </div>
 
             {/* PAGINATION */}
-            {!pageLoading && totalRecords > 0 && (
-              <div className="border-t border-[#DCE6F2] bg-[#F8FBFF] px-4 py-4 sm:px-5">
-                <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
-                  <p className="text-xs text-[#6B7280]">
-                    {"Showing"}{" "}
-                    <span className="font-bold text-[#111827]">
-                      {startEntry}
-                    </span>{" "}
-                    {"to"}{" "}
-                    <span className="font-bold text-[#111827]">
-                      {Math.max(startEntry, endEntry)}
-                    </span>{" "}
-                    {"of"}{" "}
-                    <span className="font-bold text-[#111827]">
-                      {totalRecords}
-                    </span>{" "}
-                    {"item rows"}
-                  </p>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => goToPage(currentPage - 1)}
-                      disabled={currentPage === 1 || loading}
-                      className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#DCE6F2] bg-white text-[#2D6FE8] transition hover:bg-[#EAF3FF] disabled:cursor-not-allowed disabled:opacity-30"
-                    >
-                      <FiChevronLeft size={17} />
+            {totalRecords > 0 && (
+              <div className="flex flex-col items-center justify-between gap-3 border-t border-[#DCE6F2] bg-[#F8FBFF] px-5 py-4 sm:flex-row">
+                <p className="text-xs text-[#6B7280]">
+                  Showing <b>{startEntry}</b> to <b>{endEntry}</b> of <b>{totalRecords}</b> item rows
+                </p>
+                <div className="flex items-center gap-1.5">
+                  <button type="button" aria-label="Previous page" onClick={() => goToPage(activePage - 1)} disabled={activePage === 1 || loading}
+                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#DCE6F2] bg-white text-[#2D6FE8] disabled:opacity-30">
+                    <FiChevronLeft size={17} />
+                  </button>
+                  {visiblePages.map((page) => (
+                    <button key={page} type="button" onClick={() => goToPage(page)} disabled={loading}
+                      className={`h-9 min-w-9 rounded-lg px-3 text-xs font-bold ${activePage === page ? "bg-[#2D6FE8] text-white" : "text-[#6B7280] hover:bg-[#EAF3FF]"}`}>
+                      {page}
                     </button>
-                    {visiblePages.map((page) => (
-                      <button
-                        key={page}
-                        type="button"
-                        onClick={() => goToPage(page)}
-                        disabled={loading}
-                        className={`flex h-9 min-w-9 items-center justify-center rounded-lg px-3 text-xs font-bold transition ${currentPage === page ? "bg-[#2D6FE8] text-white shadow-md shadow-[#2D6FE8]/15" : "text-[#6B7280] hover:bg-[#EAF3FF] hover:text-[#2D6FE8]"} disabled:cursor-not-allowed disabled:opacity-50`}
-                      >
-                        {page}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => goToPage(currentPage + 1)}
-                      disabled={currentPage === lastPage || loading}
-                      className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#DCE6F2] bg-white text-[#2D6FE8] transition hover:bg-[#EAF3FF] disabled:cursor-not-allowed disabled:opacity-30"
-                    >
-                      <FiChevronRight size={17} />
-                    </button>
-                  </div>
+                  ))}
+                  <button type="button" aria-label="Next page" onClick={() => goToPage(activePage + 1)} disabled={activePage === lastPage || loading}
+                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#DCE6F2] bg-white text-[#2D6FE8] disabled:opacity-30">
+                    <FiChevronRight size={17} />
+                  </button>
                 </div>
               </div>
             )}

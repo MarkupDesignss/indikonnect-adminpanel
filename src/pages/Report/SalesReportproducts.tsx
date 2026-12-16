@@ -1717,7 +1717,7 @@ const SalesReportproducts = () => {
 
       {/* ================= SUMMARY CARDS ================= */}
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-3">
         <CompactSummaryCard
           title="Total Orders"
           value={summary.orders}
@@ -1746,25 +1746,6 @@ const SalesReportproducts = () => {
           isMoney
         />
 
-        <CompactSummaryCard
-          title="Gross Total"
-          value={summary.grossTotal}
-          subtitle="Total gross revenue from orders"
-          icon={IndianRupee}
-          color="#2D6FE8"
-          bg="#EAF3FF"
-          isMoney
-        />
-
-        <CompactSummaryCard
-          title="Total Tax"
-          value={summary.tax}
-          subtitle="Total GST charged on orders"
-          icon={Percent}
-          color="#C2410C"
-          bg="#FFEDD5"
-          isMoney
-        />
       </div>
 
       {/* ================= SEARCH AND FILTERS ================= */}

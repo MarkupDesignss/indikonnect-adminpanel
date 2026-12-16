@@ -124,6 +124,15 @@ const getTotalTax = (item: StatewiseReportItem) =>
     numberValue(item.cgst) + numberValue(item.sgst) + numberValue(item.igst),
   );
 
+const getRegistrationType = (item: StatewiseReportItem) => {
+  const value = String(
+    (item as StatewiseReportItem & { registration_type?: string }).registration_type ?? "",
+  ).trim();
+  if (!value) return "—";
+  if (value.toLowerCase() === "urp") return "URP";
+  return value.charAt(0).toUpperCase() + value.slice(1);
+};
+
 /* ================= SUMMARY CALCULATION ================= */
 const summarizeStatewise = (items: StatewiseReportItem[]): StatewiseSummary => {
   const sum = (selector: (item: StatewiseReportItem) => number) =>
@@ -178,6 +187,7 @@ const getBackendSummary = (
 /* ================= EXCEL / CSV HEADERS ================= */
 const STATEWISE_HEADERS = [
   "Customer State",
+  "Registration / GSTIN",
   "Tax Percentage",
   "Product Head",
   "Total Quantity",
@@ -191,7 +201,7 @@ const STATEWISE_HEADERS = [
   "Total Tax",
 ];
 
-const STATEWISE_WIDTHS = [24, 17, 30, 17, 21, 21, 25, 23, 18, 18, 18, 20];
+const STATEWISE_WIDTHS = [24, 20, 17, 30, 17, 21, 21, 25, 23, 18, 18, 18, 20];
 const STATEWISE_MONEY_HEADERS = [
   "Sum List Price",
   "Taxable Value",
@@ -210,6 +220,7 @@ const buildStatewiseExportRows = (
 ): ExportRow[] =>
   items.map((item) => [
     item.customer_state || "",
+    getRegistrationType(item),
     numberValue(item.tax_percentage),
     item.product_head || "",
     numberValue(item.total_quantity),
@@ -225,6 +236,7 @@ const buildStatewiseExportRows = (
 
 const buildGrandTotalExportRow = (summary: StatewiseSummary): ExportRow => [
   "GRAND TOTAL",
+  "",
   "",
   "",
   summary.quantity,
@@ -382,6 +394,7 @@ const StatewiseReport = () => {
   const [exporting, setExporting] = useState(false);
   const [exportingCsv, setExportingCsv] = useState(false);
   const [search, setSearch] = useState("");
+  const [registrationType, setRegistrationType] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
@@ -473,6 +486,7 @@ const StatewiseReport = () => {
     if (controlsDisabled) return;
     setFromDate("");
     setToDate("");
+    setRegistrationType("all");
     setLoading(true);
     setCurrentPage(1);
     setAppliedRange({});
@@ -493,7 +507,15 @@ const StatewiseReport = () => {
   const filteredReports = useMemo(() => {
     const query = search.trim().toLowerCase();
     return reports.filter((item) => {
+      const rowRegistrationType = String(
+        (item as StatewiseReportItem & { registration_type?: string }).registration_type ?? "",
+      ).trim().toLowerCase();
+      const matchesRegistrationType =
+        registrationType === "all" ||
+        (registrationType === "urp" && rowRegistrationType === "urp") ||
+        (registrationType === "registered" && rowRegistrationType !== "urp" && rowRegistrationType !== "");
       const searchable = [
+        rowRegistrationType,
         item.customer_state,
         item.tax_percentage,
         item.product_head,
@@ -502,14 +524,14 @@ const StatewiseReport = () => {
         item.sum_list_price,
         item.sum_shipping_charges,
       ];
-      return (
+      const matchesSearch =
         !query ||
         searchable.some((value) =>
           String(value ?? "").toLowerCase().includes(query),
-        )
-      );
+        );
+      return matchesRegistrationType && matchesSearch;
     });
-  }, [reports, search]);
+  }, [reports, search, registrationType]);
 
   /* ================= PAGINATION ================= */
   const totalRecords = filteredReports.length;
@@ -534,11 +556,11 @@ const StatewiseReport = () => {
     const calculated = summarizeStatewise(filteredReports);
     // Keep backend grand totals when all returned rows are visible.
     // Recalculate locally when the user searches for specific rows.
-    if (!search.trim() && grandTotal) {
+    if (!search.trim() && registrationType === "all" && grandTotal) {
       return getBackendSummary(grandTotal, filteredReports.length, filteredReports);
     }
     return calculated;
-  }, [filteredReports, grandTotal, search]);
+  }, [filteredReports, grandTotal, search, registrationType]);
 
   const pageSummary = useMemo(
     () => summarizeStatewise(pageReports),
@@ -684,12 +706,12 @@ const StatewiseReport = () => {
           cell.fill = fill(index % 2 === 0 ? "FFFFFFFF" : "FFF2F6FA");
           cell.alignment = {
             vertical: "middle",
-            horizontal: columnIndex === 1 || columnIndex >= 3 ? "right" : "left",
+            horizontal: columnIndex === 2 || columnIndex >= 4 ? "right" : "left",
             wrapText: true,
             indent: 1,
           };
           cell.border = gridBorder;
-          if (columnIndex === 1) {
+          if (columnIndex === 2) {
             cell.numFmt = '0.##"%"';
           } else if (heading === "Total Quantity") {
             cell.numFmt = "#,##0.##";
@@ -944,7 +966,30 @@ const StatewiseReport = () => {
             </div>
           </div>
 
-          <div className="w-full sm:w-40">
+          <div className="w-full sm:w-44">
+            <label
+              htmlFor="statewise-registration-type"
+              className="mb-1.5 block text-xs font-semibold text-slate-600"
+            >
+              Registration / GSTIN
+            </label>
+            <select
+              id="statewise-registration-type"
+              value={registrationType}
+              onChange={(event) => {
+                setRegistrationType(event.target.value);
+                setCurrentPage(1);
+              }}
+              disabled={controlsDisabled}
+              className="h-10 w-full rounded-lg border border-[#DCE6F2] bg-white px-3 text-sm text-slate-700 outline-none focus:border-[#2D6FE8] focus:ring-2 focus:ring-blue-100 disabled:opacity-60"
+            >
+              <option value="all">All Types</option>
+              <option value="urp">URP</option>
+              <option value="registered">Registered</option>
+            </select>
+          </div>
+
+          <div className="w-full sm:w-44">
             <label
               htmlFor="statewise-from-date"
               className="mb-1.5 block text-xs font-semibold text-slate-600"
@@ -1010,7 +1055,7 @@ const StatewiseReport = () => {
           <button
             type="button"
             onClick={resetDateRange}
-            disabled={controlsDisabled || (!fromDate && !toDate && !hasCustomRange)}
+            disabled={controlsDisabled || (!fromDate && !toDate && !hasCustomRange && registrationType === "all")}
             className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[#DCE6F2] bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <RefreshCw size={15} />
@@ -1086,6 +1131,7 @@ const StatewiseReport = () => {
                     {[
                       "S.No",
                       "Customer State",
+                      "Registration / GSTIN",
                       "Tax %",
                       "Product Head",
                       "Quantity",
@@ -1125,6 +1171,17 @@ const StatewiseReport = () => {
                         <p className="break-words text-xs font-bold text-gray-900">
                           {valueOrDash(item.customer_state)}
                         </p>
+                      </td>
+                      <td className="px-3 py-3 align-top">
+                        <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                          getRegistrationType(item) === "URP"
+                            ? "bg-amber-50 text-amber-700"
+                            : getRegistrationType(item) === "—"
+                              ? "bg-gray-100 text-gray-500"
+                              : "bg-emerald-50 text-emerald-700"
+                        }`}>
+                          {getRegistrationType(item)}
+                        </span>
                       </td>
                       <td className="px-3 py-3 align-top">
                         <span className="text-xs font-semibold text-[#1E40AF]">
@@ -1201,6 +1258,9 @@ const StatewiseReport = () => {
                           </p>
                           <p className="mt-1 break-words text-sm font-bold text-gray-900">
                             {valueOrDash(item.customer_state)}
+                          </p>
+                          <p className="mt-1 text-xs font-medium text-gray-600">
+                            Registration Type: <span className="font-bold text-gray-800">{getRegistrationType(item)}</span>
                           </p>
                           <p className="mt-1 break-words text-xs font-medium text-gray-500">
                             Product Head: {valueOrDash(item.product_head)}
