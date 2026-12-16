@@ -849,12 +849,9 @@ export const openInvoicePdfInNewTab = async (
         for (const key of taxKeys) {
           const amount = taxTotal(kind, key);
           if (amount) {
-            const rates = lines.filter((l) => (l[kind][key] ?? 0) !== 0).map((l) => {
-              const base = kind === "productTax" ? l.productBase : l.shippingBase;
-              return rateFrom(base, l[kind][key] ?? 0);
-            });
-            const rateLabel = rates.length && rates[0] !== null && rates.every((r) => r === rates[0]) ? ` (${rates[0]}%)` : "";
-            summary.push([`${label} ${key.toUpperCase()}${rateLabel}${kind === "shipTax" && lines.some((l) => l.shipTax.inferred) ? "*" : ""}`, signed(amount)]);
+            // Keep the invoice summary labels clean: show the tax component,
+            // but do not append the calculated percentage beside it.
+            summary.push([`${label} ${key.toUpperCase()}${kind === "shipTax" && lines.some((l) => l.shipTax.inferred) ? "*" : ""}`, signed(amount)]);
           }
         }
       } else summary.push([`${label} GST`, signed(gst)]);
