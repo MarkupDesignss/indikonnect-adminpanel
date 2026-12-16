@@ -610,6 +610,7 @@ const matchesCreditNoteFilters = (
   note: any,
   query: string,
   reasonFilter: CreditNoteReasonFilter,
+  gstFilter: CreditGstFilter = "",
 ): boolean => {
   const order = note?.order;
   const refund = note?.refund;
@@ -658,7 +659,10 @@ const matchesCreditNoteFilters = (
     reasonFilter === "all" ||
     (reasonFilter === "return" && reason === "return") ||
     (reasonFilter === "other" && reason !== "return");
-  return matchesSearch && matchesReason;
+  const matchesGst =
+    !gstFilter || gstRegistration(note?.buyer_gstin) === gstFilter;
+
+  return matchesSearch && matchesReason && matchesGst;
 };
 
 // Do not replace settled refund or issued credit note amounts with estimates.
@@ -2063,6 +2067,7 @@ const CreditNotes: React.FC = () => {
   };
   const [reasonFilter, setReasonFilter] =
     useState<CreditNoteReasonFilter>("all");
+  const [gstFilter, setGstFilter] = useState<CreditGstFilter>("");
   const [currentPage, setCurrentPage] = useState(1);
   const [rules, setRules] = useState<FieldRule[]>([]);
   const nextRuleId = useRef(1);
@@ -2168,10 +2173,10 @@ const CreditNotes: React.FC = () => {
     return creditNotes.filter(
       (note) =>
         matchesCreditDateRange(note.issued_at, dateRange) &&
-        matchesCreditNoteFilters(note, query, reasonFilter) &&
+        matchesCreditNoteFilters(note, query, reasonFilter, gstFilter) &&
         matchesRules(note, rules),
     );
-  }, [creditNotes, search, reasonFilter, rules, dateRange]);
+  }, [creditNotes, search, reasonFilter, gstFilter, rules, dateRange]);
   const totalRecords = matchingNotes.length;
   const missingItemCount = useMemo(
     () => countMissingCreditItems(creditNotes),
@@ -2184,7 +2189,7 @@ const CreditNotes: React.FC = () => {
   const lastPage = Math.max(1, Math.ceil(totalRecords / ITEMS_PER_PAGE));
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, reasonFilter, rules, dateRange]);
+  }, [search, reasonFilter, gstFilter, rules, dateRange]);
   const activePage = Math.min(currentPage, lastPage);
   const filteredCreditNotes = matchingNotes.slice(
     (activePage - 1) * ITEMS_PER_PAGE,
@@ -2223,16 +2228,8 @@ const CreditNotes: React.FC = () => {
   const updateRule = (id: number, patch: Partial<FieldRule>) =>
     setRules((old) => old.map((r) => (r.id === id ? { ...r, ...patch } : r)));
 
-  const activeGstFilter: CreditGstFilter = useMemo(() => {
-    const rule = rules.find(
-      (r) =>
-        r.field === "gstType" &&
-        r.op === "eq" &&
-        ["urp", "registered"].includes(r.value.trim().toLowerCase()),
-    );
-    if (!rule) return "";
-    return rule.value.trim().toLowerCase() === "urp" ? "URP" : "Registered";
-  }, [rules]);
+  // The directory GST dropdown is also used by CSV/Excel export grouping.
+  const activeGstFilter = gstFilter;
 
   // CSV EXPORT — uses the exact same matching dataset as the directory.
   const handleDownloadReport = async (format: "csv" | "xlsx") => {
@@ -3014,79 +3011,75 @@ const CreditNotes: React.FC = () => {
           )}
 
           
-          {/* CUSTOM DATE RANGE — applies to issued_at across all loaded pages */}
+          {/* FILTER PANEL — date, GST registration and reason filters together */}
           <form
             onSubmit={(event) => {
               event.preventDefault();
               applyDateRange();
             }}
-            className="mb-5 rounded-xl border border-[#DCE6F2] bg-white p-4"
+            className="mb-5 rounded-2xl border border-[#DCE6F2] bg-white p-4 shadow-sm sm:p-5"
           >
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-sm font-semibold text-[#173B63]">
-                <FiCalendar className="text-[#2D6FE8]" size={17} />
-                Custom Date Range
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EAF3FF] text-[#2D6FE8]">
+                  <FiCalendar size={17} />
+                </span>
+                <div>
+                  <h3 className="text-sm font-bold text-[#173B63]">Custom Date Range</h3>
+                  <p className="mt-0.5 text-[11px] text-slate-500">Filter credit notes by issue date, GST type and reason</p>
+                </div>
               </div>
-              <p className="text-xs text-slate-500" aria-live="polite">
-                {dateRange.from && dateRange.to
-                  ? `Applied: ${formatDate(dateRange.from)} – ${formatDate(dateRange.to)}`
-                  : "All available dates"}
-              </p>
+              <span className="rounded-full border border-[#DCE6F2] bg-[#F4F8FD] px-3 py-1.5 text-[11px] font-semibold text-[#53657A]" aria-live="polite">
+                {dateRange.from && dateRange.to ? `Applied: ${formatDate(dateRange.from)} – ${formatDate(dateRange.to)}` : "All available dates"}
+              </span>
             </div>
-            <div className="flex flex-wrap items-end gap-3">
-              <label className="flex min-w-[150px] flex-1 flex-col gap-1.5 sm:max-w-[230px]">
-                <span className="text-xs font-semibold text-slate-600">
-                  From Date
-                </span>
-                <input
-                  type="date"
-                  required
-                  value={draftDateRange.from}
-                  max={draftDateRange.to || undefined}
-                  onChange={(event) =>
-                    setDraftDateRange((old) => ({
-                      ...old,
-                      from: event.target.value,
-                    }))
-                  }
-                  className="h-10 w-full rounded-lg border border-[#DCE6F2] bg-white px-3 text-sm text-slate-800 outline-none focus:border-[#2D6FE8] focus:ring-2 focus:ring-blue-100"
-                />
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(200px,1.3fr)_minmax(200px,1.3fr)_minmax(180px,1fr)_minmax(135px,0.75fr)_auto] xl:items-end">
+              <label className="flex min-w-0 flex-col gap-1.5">
+                <span className="text-xs font-semibold text-slate-600">From Date</span>
+                <input type="date" required value={draftDateRange.from} max={draftDateRange.to || undefined}
+                  onChange={(event) => setDraftDateRange((old) => ({ ...old, from: event.target.value }))}
+                  className="h-10 w-full rounded-xl border border-[#DCE6F2] bg-[#F8FAFD] px-3 text-sm text-slate-800 outline-none transition focus:border-[#2D6FE8] focus:bg-white focus:ring-2 focus:ring-blue-100" />
               </label>
-              <label className="flex min-w-[150px] flex-1 flex-col gap-1.5 sm:max-w-[230px]">
-                <span className="text-xs font-semibold text-slate-600">
-                  To Date
-                </span>
-                <input
-                  type="date"
-                  required
-                  value={draftDateRange.to}
-                  min={draftDateRange.from || undefined}
-                  onChange={(event) =>
-                    setDraftDateRange((old) => ({
-                      ...old,
-                      to: event.target.value,
-                    }))
-                  }
-                  className="h-10 w-full rounded-lg border border-[#DCE6F2] bg-white px-3 text-sm text-slate-800 outline-none focus:border-[#2D6FE8] focus:ring-2 focus:ring-blue-100"
-                />
+              <label className="flex min-w-0 flex-col gap-1.5">
+                <span className="text-xs font-semibold text-slate-600">To Date</span>
+                <input type="date" required value={draftDateRange.to} min={draftDateRange.from || undefined}
+                  onChange={(event) => setDraftDateRange((old) => ({ ...old, to: event.target.value }))}
+                  className="h-10 w-full rounded-xl border border-[#DCE6F2] bg-[#F8FAFD] px-3 text-sm text-slate-800 outline-none transition focus:border-[#2D6FE8] focus:bg-white focus:ring-2 focus:ring-blue-100" />
               </label>
-              <button
-                type="submit"
-                disabled={loading || exportingCsv || exportingExcel}
-                className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#2D6FE8] px-4 text-sm font-semibold text-white hover:bg-[#1E40AF] disabled:opacity-50"
-              >
-                <FiSearch size={15} /> Apply Filter
-              </button>
-              <button
-                type="button"
-                onClick={resetDateRange}
-                disabled={exportingCsv || exportingExcel}
-                className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#DCE6F2] bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-[#F4F8FD] disabled:opacity-50"
-              >
-                <FiRefreshCw size={15} /> Reset
-              </button>
+              <label className="flex min-w-0 flex-col gap-1.5">
+                <span className="text-xs font-semibold text-slate-600">GST Registration</span>
+                <select value={gstFilter} onChange={(event) => setGstFilter(event.target.value as CreditGstFilter)} aria-label="Filter by GST registration"
+                  className="h-10 w-full rounded-xl border border-[#DCE6F2] bg-[#F8FAFD] px-3 text-sm font-semibold text-[#173B63] outline-none transition focus:border-[#2D6FE8] focus:bg-white focus:ring-2 focus:ring-blue-100">
+                  <option value="">All GST Types</option>
+                  <option value="Registered">Registered</option>
+                  <option value="URP">URP (Unregistered)</option>
+                </select>
+              </label>
+              <label className="flex min-w-0 flex-col gap-1.5">
+                <span className="text-xs font-semibold text-slate-600">Credit Note Type</span>
+                <select
+                  value={reasonFilter}
+                  onChange={(event) => setReasonFilter(event.target.value as CreditNoteReasonFilter)}
+                  aria-label="Filter by credit note type"
+                  className="h-10 w-full rounded-xl border border-[#DCE6F2] bg-[#F8FAFD] px-3 text-sm font-semibold text-[#173B63] outline-none transition focus:border-[#2D6FE8] focus:bg-white focus:ring-2 focus:ring-blue-100"
+                >
+                  <option value="all">All</option>
+                  <option value="return">Returns</option>
+                  <option value="other">Other</option>
+                </select>
+              </label>
+              <div className="flex items-end gap-2 sm:col-span-2 xl:col-span-1">
+                <button type="submit" disabled={loading || exportingCsv || exportingExcel}
+                  className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-[#2D6FE8] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-50">
+                  <FiSearch size={15} /> Apply Filter
+                </button>
+                <button type="button" onClick={resetDateRange} disabled={exportingCsv || exportingExcel} title="Reset date range" aria-label="Reset date range"
+                  className="inline-flex h-10 w-11 shrink-0 items-center justify-center rounded-xl border border-[#DCE6F2] bg-white text-slate-600 transition hover:border-[#2D6FE8]/40 hover:bg-[#F4F8FD] hover:text-[#2D6FE8] disabled:opacity-50">
+                  <FiRefreshCw size={15} />
+                </button>
+              </div>
             </div>
-          
           </form>
 
           {/* MAIN CARD */}
@@ -3095,63 +3088,31 @@ const CreditNotes: React.FC = () => {
             className="overflow-hidden rounded-[22px] border border-[#DCE6F2] bg-white shadow-sm"
           >
             {/* TOOLBAR */}
-            <div className="flex flex-col gap-4 border-b border-[#DCE6F2] bg-white p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
-              <div>
-                <h2 className="text-base font-semibold text-[#111827]">
-                  {"Credit Note Directory"}
-                </h2>
-                <p className="mt-1 text-xs text-[#6B7280]">
-                  {totalRecords.toLocaleString("en-IN")} /{" "}
-                  {creditNotes.length.toLocaleString("en-IN")} {"item rows"}{" "}
-                  {"matching"}
-                  {" · "}
-                  {loadedNoteCount.toLocaleString("en-IN")} {"Credit Notes"}{" "}
-                  {"loaded"}
-                </p>
-              </div>
-              <div className="flex flex-col gap-3 sm:flex-row">
-                {/* SEARCH */}
-                <div className="relative w-full sm:w-[380px]">
-                  <FiSearch
-                    size={17}
-                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#2D6FE8]"
-                  />
-                  <input
-                    type="text"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder={
-                      "Search credit note, order ref (ORD...), invoice, buyer..."
-                    }
-                    className="h-11 w-full rounded-xl border border-[#DCE6F2] bg-[#F4F8FD] pl-10 pr-10 text-sm text-[#111827] outline-none transition placeholder:text-[#6B7280] focus:border-[#2D6FE8] focus:bg-white focus:ring-2 focus:ring-[#2D6FE8]/10"
-                  />
-                  {search && (
-                    <button
-                      type="button"
-                      onClick={() => setSearch("")}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6B7280] transition hover:text-[#2D6FE8]"
-                    >
-                      <FiX size={16} />
-                    </button>
-                  )}
-                </div>
-                {/* FILTER */}
-                <div className="flex gap-2">
-                  {[
-                    { key: "all" as const, label: "All" },
-                    { key: "return" as const, label: "Returns" },
-                    { key: "other" as const, label: "Other" },
-                  ].map((filter) => (
-                    <button
-                      key={filter.key}
-                      type="button"
-                      onClick={() => setReasonFilter(filter.key)}
-                      className={`rounded-xl px-4 py-2.5 text-xs font-bold transition ${reasonFilter === filter.key ? "bg-gradient-to-r from-[#4F8FF7] to-[#2D6FE8] text-white shadow-sm" : "border border-[#DCE6F2] bg-[#F4F8FD] text-[#6B7280] hover:border-[#2D6FE8]/40 hover:bg-[#EAF3FF] hover:text-[#2D6FE8]"}`}
-                    >
-                      {filter.label}
-                    </button>
-                  ))}
-                </div>
+            <div className="flex flex-col items-start gap-4 border-b border-[#DCE6F2] bg-white p-4 sm:p-5">
+              {/* SEARCH — left aligned */}
+              <div className="relative w-full sm:w-[380px]">
+                <FiSearch
+                  size={17}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#2D6FE8]"
+                />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search credit note, order ref, invoice, buyer..."
+                  aria-label="Search credit notes"
+                  className="h-11 w-full rounded-xl border border-[#DCE6F2] bg-[#F4F8FD] pl-10 pr-10 text-sm text-[#111827] outline-none transition placeholder:text-[#6B7280] focus:border-[#2D6FE8] focus:bg-white focus:ring-2 focus:ring-[#2D6FE8]/10"
+                />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch("")}
+                    aria-label="Clear search"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6B7280] transition hover:text-[#2D6FE8]"
+                  >
+                    <FiX size={16} />
+                  </button>
+                )}
               </div>
             </div>
 
