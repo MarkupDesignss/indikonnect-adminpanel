@@ -1972,6 +1972,17 @@ const itemHasTrackingNumber = (item: OrderItem) =>
     ),
   );
 
+/**
+ * Can the tracking details of this item be edited?
+ * - shipped    : always (even when no tracking ID is stored yet)
+ * - dispatched : only when a real tracking ID already exists
+ */
+const canEditTrackingForItem = (item: OrderItem) => {
+  const status = normalizeItemStatus(item);
+  if (status === "shipped") return true;
+  return status === "dispatched" && itemHasTrackingNumber(item);
+};
+
 // =====================================================
 // DISPATCH CHOICE POPUP
 // =====================================================
@@ -2089,14 +2100,13 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
 
   // Eligible actions:
   // - confirmed: first dispatch
-  // - dispatched + a real tracking ID: edit tracking details
+  // - dispatched / shipped + a real tracking ID: edit tracking details
   // - undelivered or delivered: re-dispatch; the current tracking ID may be reused
   const itemsToDispatch = sourceItems.filter((dispatchItem) => {
     const status = normalizeItemStatus(dispatchItem);
     const isNewDispatch = canBeDispatched(dispatchItem);
     const isRedispatchable = ["undelivered", "delivered"].includes(status);
-    const isExistingTrackingEdit =
-      status === "dispatched" && itemHasTrackingNumber(dispatchItem);
+    const isExistingTrackingEdit = canEditTrackingForItem(dispatchItem);
 
     return isNewDispatch || isRedispatchable || isExistingTrackingEdit;
   });
@@ -2105,10 +2115,8 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
     ["undelivered", "delivered"].includes(normalizeItemStatus(dispatchItem)),
   );
 
-  const isTrackingEdit = itemsToDispatch.some(
-    (dispatchItem) =>
-      normalizeItemStatus(dispatchItem) === "dispatched" &&
-      itemHasTrackingNumber(dispatchItem),
+  const isTrackingEdit = itemsToDispatch.some((dispatchItem) =>
+    canEditTrackingForItem(dispatchItem),
   );
 
   const oldTracking = getUsableTrackingNumber(
@@ -2120,7 +2128,13 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
   useEffect(() => {
     if (!isOpen) return;
 
-    const eligibleStatuses = ["confirmed", "dispatched", "undelivered", "delivered"];
+    const eligibleStatuses = [
+      "confirmed",
+      "dispatched",
+      "shipped",
+      "undelivered",
+      "delivered",
+    ];
     const firstItem = (isFullOrder ? order?.items || [] : selectedItems).find((item) =>
       eligibleStatuses.includes(normalizeItemStatus(item)),
     );
@@ -3888,9 +3902,10 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
 
   /**
    * Save manual courier details. First dispatch uses /orders/dispatch;
-   * tracking edits and re-dispatches use /orders/update-courier-details
-   * once per order line. Re-dispatch accepts either the same or a new
-   * tracking number and sends that value as `new_tracking_id`.
+   * tracking edits (dispatched or shipped) and re-dispatches use
+   * /orders/update-courier-details once per order line. Re-dispatch accepts
+   * either the same or a new tracking number and sends that value as
+   * `new_tracking_id`.
    */
   const handleDispatch = async (trackingDetails: any) => {
     const orderReference = String(
@@ -4115,11 +4130,6 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
         </span>
       );
     }
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-[#D6E2F0] bg-[#F3F4F6] px-2 py-0.5 text-[10px] font-bold text-[#6B7280]">
-        <FiX size={10} /> Cancel/Return: Not Allowed
-      </span>
-    );
   };
 
   const toggleMenu = (menuId: string, trigger: HTMLButtonElement, estimatedHeight: number) => {
@@ -4238,8 +4248,9 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
     const isUndeliverable = (status === "shipped" || status === "delivered") && canMarkUndelivered;
     const canRedispatchItem =
       (status === "undelivered" || status === "delivered") && canDispatch;
-    const canEditTracking =
-      status === "dispatched" && itemHasTrackingNumber(item) && canDispatch;
+    // Edit Tracking: SHIPPED -> always (tracking ID optional, can be added);
+    // DISPATCHED -> only when a real tracking ID already exists.
+    const canEditTracking = canEditTrackingForItem(item) && canDispatch;
     const isMarking = markingUndelivered.has(`${group.id}-${Number(item.lineId ?? item.id)}`);
     const hasInvoice = Boolean(item.invoiceNumber);
     const itemMenuId = `item:${group.id}:${item.id}`;
@@ -4318,7 +4329,7 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
           </button>
         )}
 
-        {/* Edit is available only while the item is dispatched and has a real tracking ID. */}
+        {/* Edit is available while the item is dispatched or shipped and has a real tracking ID. */}
         {canEditTracking && (
           <button
             type="button"
