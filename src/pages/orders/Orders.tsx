@@ -52,7 +52,15 @@ import GlobalModal from "@/components/common/GlobalModal";
 import { categoryApi } from "../../api/endpoints/category";
 import brandsApi from "../../api/endpoints/brands";
 import logoApi from "../../api/endpoints/logoApi";
-import { moneyPaise, formatMoney, normalizeName, refundStatus, toNum, getRefundSummary, getLegacyInvoiceNumber } from "./orderMoney";
+import {
+  moneyPaise,
+  formatMoney,
+  normalizeName,
+  refundStatus,
+  toNum,
+  getRefundSummary,
+  getLegacyInvoiceNumber,
+} from "./orderMoney";
 import { usePermissions } from "../../pages/permissions/usePermissions";
 import PermissionLoadingState from "@/components/common/PermissionLoadingState";
 
@@ -75,7 +83,9 @@ const DEFAULT_LOGO_URL =
 
 const formatStatus = (status: string) => {
   if (!status) return "N/A";
-  return status.replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
+  return status
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (char) => char.toUpperCase());
 };
 
 const getStatusBadge = (status: string) => {
@@ -169,7 +179,9 @@ const toYMD = (d: Date) =>
 /** "2026-11-30 19:43:12" (Safari-safe) -> Date */
 const parseApiDate = (value?: string | null): Date | null => {
   if (!value) return null;
-  const normalized = value.includes("T") ? value : value.trim().replace(" ", "T");
+  const normalized = value.includes("T")
+    ? value
+    : value.trim().replace(" ", "T");
   const parsed = new Date(normalized);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 };
@@ -186,9 +198,7 @@ const formatYMDLabel = (ymd?: string) => {
 };
 
 /** Preset -> { from, to } as YYYY-MM-DD strings (undefined = no bound) */
-const getPresetRange = (
-  key: DateRangeKey,
-): { from?: string; to?: string } => {
+const getPresetRange = (key: DateRangeKey): { from?: string; to?: string } => {
   if (key === "all" || key === "custom") return {};
   const now = new Date();
   const start = new Date(now);
@@ -326,27 +336,85 @@ const StatCardSkeleton: React.FC = () => (
    ===================================================== */
 
 const ClipboardIcon = () => (
-  <svg width="34" height="34" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <path d="M16 4H18C19.1046 4 20 4.89543 20 6V20C20 21.1046 19.1046 22 18 22H6C4.89543 22 4 21.1046 4 20V6C4 4.89543 4.89543 4 6 4H8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-    <path d="M15 2H9C8.44772 2 8 2.44772 8 3V5C8 5.55228 8.44772 6 9 6H15C15.5523 6 16 5.55228 16 5V3C16 2.44772 15.5523 2 15 2Z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-    <path d="M8 13H16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-    <path d="M8 17H12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+  <svg
+    width="34"
+    height="34"
+    viewBox="0 0 24 24"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+  >
+    <path
+      d="M16 4H18C19.1046 4 20 4.89543 20 6V20C20 21.1046 19.1046 22 18 22H6C4.89543 22 4 21.1046 4 20V6C4 4.89543 4.89543 4 6 4H8"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+    />
+    <path
+      d="M15 2H9C8.44772 2 8 2.44772 8 3V5C8 5.55228 8.44772 6 9 6H15C15.5523 6 16 5.55228 16 5V3C16 2.44772 15.5523 2 15 2Z"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+    />
+    <path
+      d="M8 13H16"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+    />
+    <path
+      d="M8 17H12"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+    />
   </svg>
 );
 
 const CheckCircleIcon = () => (
-  <svg width="34" height="34" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <svg
+    width="34"
+    height="34"
+    viewBox="0 0 24 24"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+  >
     <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="1.8" />
-    <path d="M9 12L11.5 14.5L16 9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    <path
+      d="M9 12L11.5 14.5L16 9"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+    />
   </svg>
 );
 
 const DollarIcon = () => (
-  <svg width="34" height="34" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <svg
+    width="34"
+    height="34"
+    viewBox="0 0 24 24"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+  >
     <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="1.8" />
-    <path d="M8 8H16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-    <path d="M8 12H16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-    <path d="M8 16H16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    <path
+      d="M8 8H16"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+    />
+    <path
+      d="M8 12H16"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+    />
+    <path
+      d="M8 16H16"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+    />
   </svg>
 );
 
@@ -497,6 +565,9 @@ export interface Order {
   orderReference?: string;
   totalPayable?: number;
   shippingAddressFull?: string;
+  shippingCity?: string;
+  shippingState?: string;
+  shippingPincode?: string;
   courierCompany?: string;
   courierTrackingNumber?: string;
   courierDeliveryDate?: string;
@@ -573,7 +644,6 @@ interface CustomSelectOption {
   label: string;
 }
 
-
 type CustomSelectProps = {
   options: CustomSelectOption[];
   placeholder?: string;
@@ -581,12 +651,18 @@ type CustomSelectProps = {
   className?: string;
   size?: "sm" | "md";
 } & (
-    | { multiple?: false; value: string; onChange: (value: string) => void }
-    | { multiple: true; value: string[]; onChange: (value: string[]) => void }
-  );
+  | { multiple?: false; value: string; onChange: (value: string) => void }
+  | { multiple: true; value: string[]; onChange: (value: string[]) => void }
+);
 
 const CustomSelect: React.FC<CustomSelectProps> = (props) => {
-  const { options, placeholder = "Select", icon, className = "", size = "sm" } = props;
+  const {
+    options,
+    placeholder = "Select",
+    icon,
+    className = "",
+    size = "sm",
+  } = props;
 
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{
@@ -604,7 +680,8 @@ const CustomSelect: React.FC<CustomSelectProps> = (props) => {
   const triggerLabel =
     selectedValues.length > 1
       ? `${selectedValues.length} selected`
-      : options.find((o) => o.value === (selectedValues[0] ?? ""))?.label ?? placeholder;
+      : (options.find((o) => o.value === (selectedValues[0] ?? ""))?.label ??
+        placeholder);
 
   const handleSelect = (optionValue: string) => {
     if (props.multiple) {
@@ -644,13 +721,21 @@ const CustomSelect: React.FC<CustomSelectProps> = (props) => {
 
     const maxHeight = Math.max(
       120,
-      Math.min(desiredHeight, (placement === "below" ? spaceBelow : spaceAbove) - gap),
+      Math.min(
+        desiredHeight,
+        (placement === "below" ? spaceBelow : spaceAbove) - gap,
+      ),
     );
 
     const width = Math.max(rect.width, 180);
-    const left = Math.max(pad, Math.min(rect.left, window.innerWidth - width - pad));
+    const left = Math.max(
+      pad,
+      Math.min(rect.left, window.innerWidth - width - pad),
+    );
     const top =
-      placement === "below" ? rect.bottom + gap : Math.max(pad, rect.top - maxHeight - gap);
+      placement === "below"
+        ? rect.bottom + gap
+        : Math.max(pad, rect.top - maxHeight - gap);
 
     setPos({ top, left, width, maxHeight, placement });
   }, [options.length]);
@@ -670,7 +755,11 @@ const CustomSelect: React.FC<CustomSelectProps> = (props) => {
     computePosition();
 
     const onScrollOrResize = (e: Event) => {
-      if (panelRef.current && e.target instanceof Node && panelRef.current.contains(e.target)) {
+      if (
+        panelRef.current &&
+        e.target instanceof Node &&
+        panelRef.current.contains(e.target)
+      ) {
         return;
       }
       if (!triggerRef.current?.isConnected) {
@@ -684,7 +773,8 @@ const CustomSelect: React.FC<CustomSelectProps> = (props) => {
       const target = e.target as Node | null;
       if (
         target &&
-        (triggerRef.current?.contains(target) || panelRef.current?.contains(target))
+        (triggerRef.current?.contains(target) ||
+          panelRef.current?.contains(target))
       ) {
         return;
       }
@@ -712,7 +802,9 @@ const CustomSelect: React.FC<CustomSelectProps> = (props) => {
   }, [open, computePosition]);
 
   const triggerSize =
-    size === "md" ? "px-4 pr-10 text-sm" : `${icon ? "pl-8" : "pl-3"} pr-8 text-xs`;
+    size === "md"
+      ? "px-4 pr-10 text-sm"
+      : `${icon ? "pl-8" : "pl-3"} pr-8 text-xs`;
 
   return (
     <div className={`relative ${className}`}>
@@ -728,18 +820,20 @@ const CustomSelect: React.FC<CustomSelectProps> = (props) => {
         onClick={toggle}
         aria-haspopup="listbox"
         aria-expanded={open}
-        className={`flex h-11 w-full cursor-pointer items-center rounded-xl border bg-[#F4F8FD] text-left text-[#111827] outline-none transition-all ${triggerSize} ${open
-          ? "border-[#2D6FE8] bg-white ring-2 ring-[#2D6FE8]/15"
-          : "border-[#D6E2F0] hover:border-[#2D6FE8]/40"
-          }`}
+        className={`flex h-11 w-full cursor-pointer items-center rounded-xl border bg-[#F4F8FD] text-left text-[#111827] outline-none transition-all ${triggerSize} ${
+          open
+            ? "border-[#2D6FE8] bg-white ring-2 ring-[#2D6FE8]/15"
+            : "border-[#D6E2F0] hover:border-[#2D6FE8]/40"
+        }`}
       >
         <span className="block truncate">{triggerLabel}</span>
       </button>
 
       <FiChevronDown
         size={size === "md" ? 16 : 14}
-        className={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-[#9CA3AF] transition-transform duration-200 ${size === "md" ? "right-3" : "right-2.5"
-          } ${open ? "rotate-180 text-[#2D6FE8]" : ""}`}
+        className={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-[#9CA3AF] transition-transform duration-200 ${
+          size === "md" ? "right-3" : "right-2.5"
+        } ${open ? "rotate-180 text-[#2D6FE8]" : ""}`}
       />
 
       {open &&
@@ -757,7 +851,8 @@ const CustomSelect: React.FC<CustomSelectProps> = (props) => {
               width: pos.width,
               maxHeight: pos.maxHeight,
               zIndex: 2147483000,
-              transformOrigin: pos.placement === "above" ? "bottom left" : "top left",
+              transformOrigin:
+                pos.placement === "above" ? "bottom left" : "top left",
             }}
             className="custom-select-portal overflow-y-auto rounded-xl border border-[#DCE6F2] bg-white py-1 shadow-[0_18px_40px_-12px_rgba(30,58,138,0.35)]"
           >
@@ -773,24 +868,29 @@ const CustomSelect: React.FC<CustomSelectProps> = (props) => {
                   role="option"
                   aria-selected={isActive}
                   onClick={() => handleSelect(opt.value)}
-                  className={`flex w-full items-center gap-2.5 px-3.5 py-2 text-left transition ${size === "md" ? "text-sm" : "text-xs"
-                    } ${isActive
+                  className={`flex w-full items-center gap-2.5 px-3.5 py-2 text-left transition ${
+                    size === "md" ? "text-sm" : "text-xs"
+                  } ${
+                    isActive
                       ? "bg-[#EAF3FF] font-semibold text-[#2D6FE8]"
                       : "text-[#111827] hover:bg-[#F4F8FD] hover:text-[#2D6FE8]"
-                    }`}
+                  }`}
                 >
                   {props.multiple && (
                     <span
-                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${isActive
-                        ? "border-[#2D6FE8] bg-[#2D6FE8] text-white"
-                        : "border-[#C3D3E8] bg-white"
-                        }`}
+                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                        isActive
+                          ? "border-[#2D6FE8] bg-[#2D6FE8] text-white"
+                          : "border-[#C3D3E8] bg-white"
+                      }`}
                     >
                       {isActive && <FiCheck size={11} strokeWidth={3} />}
                     </span>
                   )}
                   <span className="flex-1 truncate">{opt.label}</span>
-                  {!props.multiple && isActive && <FiCheck size={13} className="shrink-0" />}
+                  {!props.multiple && isActive && (
+                    <FiCheck size={13} className="shrink-0" />
+                  )}
                 </button>
               );
             })}
@@ -828,9 +928,9 @@ const normalizeOrderDetailsPayload = (raw: any) => {
 type ParsedDeliveryNotes =
   | { kind: "text"; text: string }
   | {
-    kind: "legacy";
-    rows: { label: string; value: string; wide?: boolean }[];
-  };
+      kind: "legacy";
+      rows: { label: string; value: string; wide?: boolean }[];
+    };
 
 const parseDeliveryNotes = (raw: unknown): ParsedDeliveryNotes => {
   const text = String(raw ?? "").trim();
@@ -872,7 +972,9 @@ const parseDeliveryNotes = (raw: unknown): ParsedDeliveryNotes => {
     ];
 
     const rows = candidates
-      .filter((c) => c.value !== null && c.value !== undefined && c.value !== "")
+      .filter(
+        (c) => c.value !== null && c.value !== undefined && c.value !== "",
+      )
       .map((c) => ({ label: c.label, value: String(c.value), wide: c.wide }));
 
     return rows.length > 0 ? { kind: "legacy", rows } : { kind: "text", text };
@@ -882,9 +984,9 @@ const parseDeliveryNotes = (raw: unknown): ParsedDeliveryNotes => {
 };
 
 /** Refund boxes shown in the "Items" and "Payment" tabs */
-const RefundBlock: React.FC<{ refund: ReturnType<typeof getRefundSummary> }> = ({
-  refund,
-}) => {
+const RefundBlock: React.FC<{
+  refund: ReturnType<typeof getRefundSummary>;
+}> = ({ refund }) => {
   if (!refund.hasRefund) return null;
   return (
     <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -922,20 +1024,90 @@ type TimelineEventDefinition = {
 };
 
 const TIMELINE_EVENTS: TimelineEventDefinition[] = [
-  { key: "order_placed", title: "Order Placed", description: "The order was successfully placed.", category: "order" },
-  { key: "order_confirmed", title: "Order Confirmed", description: "The order was confirmed successfully.", category: "order" },
-  { key: "dispatched_at", title: "Dispatched", description: "The order was handed over for dispatch.", category: "shipping" },
-  { key: "shipped_at", title: "Shipped", description: "The shipment was marked as shipped.", category: "shipping" },
-  { key: "delivered_at", title: "Delivered", description: "The order was marked as delivered.", category: "shipping" },
-  { key: "cancelled_at", title: "Order Cancelled", description: "The order cancellation was recorded.", category: "cancel" },
-  { key: "return_requested_at", title: "Return Requested", description: "A return request was submitted.", category: "return" },
-  { key: "return_approved_at", title: "Return Approved", description: "The return request was approved.", category: "return" },
-  { key: "return_rejected_at", title: "Return Rejected", description: "The return request was rejected.", category: "return" },
-  { key: "return_completed_at", title: "Return Completed", description: "The return process was completed.", category: "return" },
-  { key: "buyback_requested_at", title: "Buyback Requested", description: "A buyback request was submitted.", category: "buyback" },
-  { key: "buyback_approved_at", title: "Buyback Approved", description: "The buyback request was approved.", category: "buyback" },
-  { key: "buyback_rejected_at", title: "Buyback Rejected", description: "The buyback request was rejected.", category: "buyback" },
-  { key: "buyback_refunded_at", title: "Buyback Refund Processed", description: "The buyback refund was processed.", category: "buyback" },
+  {
+    key: "order_placed",
+    title: "Order Placed",
+    description: "The order was successfully placed.",
+    category: "order",
+  },
+  {
+    key: "order_confirmed",
+    title: "Order Confirmed",
+    description: "The order was confirmed successfully.",
+    category: "order",
+  },
+  {
+    key: "dispatched_at",
+    title: "Dispatched",
+    description: "The order was handed over for dispatch.",
+    category: "shipping",
+  },
+  {
+    key: "shipped_at",
+    title: "Shipped",
+    description: "The shipment was marked as shipped.",
+    category: "shipping",
+  },
+  {
+    key: "delivered_at",
+    title: "Delivered",
+    description: "The order was marked as delivered.",
+    category: "shipping",
+  },
+  {
+    key: "cancelled_at",
+    title: "Order Cancelled",
+    description: "The order cancellation was recorded.",
+    category: "cancel",
+  },
+  {
+    key: "return_requested_at",
+    title: "Return Requested",
+    description: "A return request was submitted.",
+    category: "return",
+  },
+  {
+    key: "return_approved_at",
+    title: "Return Approved",
+    description: "The return request was approved.",
+    category: "return",
+  },
+  {
+    key: "return_rejected_at",
+    title: "Return Rejected",
+    description: "The return request was rejected.",
+    category: "return",
+  },
+  {
+    key: "return_completed_at",
+    title: "Return Completed",
+    description: "The return process was completed.",
+    category: "return",
+  },
+  {
+    key: "buyback_requested_at",
+    title: "Buyback Requested",
+    description: "A buyback request was submitted.",
+    category: "buyback",
+  },
+  {
+    key: "buyback_approved_at",
+    title: "Buyback Approved",
+    description: "The buyback request was approved.",
+    category: "buyback",
+  },
+  {
+    key: "buyback_rejected_at",
+    title: "Buyback Rejected",
+    description: "The buyback request was rejected.",
+    category: "buyback",
+  },
+  {
+    key: "buyback_refunded_at",
+    title: "Buyback Refund Processed",
+    description: "The buyback refund was processed.",
+    category: "buyback",
+  },
 ];
 
 const formatTimelineDateTime = (value: string) => {
@@ -951,7 +1123,6 @@ const formatTimelineDateTime = (value: string) => {
     hour12: true,
   });
 };
-
 
 const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
   isOpen,
@@ -984,9 +1155,8 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
 
         const numericId =
           Number.isSafeInteger(initialId) &&
-            initialId > 0 &&
-            (String(initial.order_reference) === id ||
-              String(initialId) === id)
+          initialId > 0 &&
+          (String(initial.order_reference) === id || String(initialId) === id)
             ? String(initialId)
             : id;
 
@@ -1006,35 +1176,39 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
 
           const mergedItems = Array.isArray(data.items)
             ? data.items.map((item: any) => {
-              const old = originalItems.find(
-                (x: any) => Number(x.line_id ?? x.id) === Number(item.line_id ?? item.id),
-              );
+                const old = originalItems.find(
+                  (x: any) =>
+                    Number(x.line_id ?? x.id) ===
+                    Number(item.line_id ?? item.id),
+                );
 
-              if (!old) return item;
+                if (!old) return item;
 
-              return {
-                ...item,
-                // Keep list values when the details API does not send them
-                item_reference_id:
-                  item.item_reference_id || old.item_reference_id,
-                category_name: item.category_name || old.category_name,
-                brand_name: item.brand_name || old.brand_name,
-                primary_image:
-                  item.primary_image || old.primary_image || old.product_image,
-                courier_tracking_id:
-                  item.courier_tracking_id ??
-                  (item.indiapost
-                    ? undefined
-                    : itemTrackingNumber(initial, {
-                      ...old,
-                      indiapost: null,
-                    })),
-                shipping_details:
-                  item.shipping_details ?? old.shipping_details,
-                invoice:
-                  item.invoice === undefined ? old.invoice : item.invoice,
-              };
-            })
+                return {
+                  ...item,
+                  // Keep list values when the details API does not send them
+                  item_reference_id:
+                    item.item_reference_id || old.item_reference_id,
+                  category_name: item.category_name || old.category_name,
+                  brand_name: item.brand_name || old.brand_name,
+                  primary_image:
+                    item.primary_image ||
+                    old.primary_image ||
+                    old.product_image,
+                  courier_tracking_id:
+                    item.courier_tracking_id ??
+                    (item.indiapost
+                      ? undefined
+                      : itemTrackingNumber(initial, {
+                          ...old,
+                          indiapost: null,
+                        })),
+                  shipping_details:
+                    item.shipping_details ?? old.shipping_details,
+                  invoice:
+                    item.invoice === undefined ? old.invoice : item.invoice,
+                };
+              })
             : data.items;
 
           setOrderDetails({
@@ -1054,8 +1228,8 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
         if (!silent) {
           setError(
             err?.response?.data?.message ||
-            err?.message ||
-            "An error occurred while fetching order details",
+              err?.message ||
+              "An error occurred while fetching order details",
           );
         }
       } finally {
@@ -1096,8 +1270,7 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
 
   if (!isOpen) return null;
 
-  const inr = (v: unknown) =>
-    `₹${Number(v || 0).toLocaleString("en-IN")}`;
+  const inr = (v: unknown) => `₹${Number(v || 0).toLocaleString("en-IN")}`;
 
   const formatDate = (dateStr: string) => {
     const date = parseApiDate(dateStr);
@@ -1169,13 +1342,13 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
     rawTimelineItems.length > 0
       ? rawTimelineItems
       : [
-        {
-          timeline: orderDetails?.timeline || {},
-          order_date,
-          confirmed_date: orderDetails?.confirmed_date,
-          product_name: "Order",
-        },
-      ];
+          {
+            timeline: orderDetails?.timeline || {},
+            order_date,
+            confirmed_date: orderDetails?.confirmed_date,
+            product_name: "Order",
+          },
+        ];
 
   const timelineEventMap = new Map<
     string,
@@ -1195,10 +1368,7 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
     const itemTimeline = item?.timeline || {};
 
     const itemName = String(
-      item?.product_name ||
-      item?.name ||
-      item?.item_reference_id ||
-      "Order",
+      item?.product_name || item?.name || item?.item_reference_id || "Order",
     );
 
     const eventValues: Record<string, any> = {
@@ -1262,10 +1432,7 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
     const existingWindow = returnWindowMap.get(key);
 
     const itemName = String(
-      item?.product_name ||
-      item?.name ||
-      item?.item_reference_id ||
-      "Order",
+      item?.product_name || item?.name || item?.item_reference_id || "Order",
     );
 
     if (existingWindow) {
@@ -1295,7 +1462,8 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
   const uiItems: OrderItem[] = (items || []).map((item: any) => ({
     id: String(item.line_id || ""),
     lineId: item.line_id,
-    orderReference: item.order_reference || orderDetails?.order_reference || "N/A",
+    orderReference:
+      item.order_reference || orderDetails?.order_reference || "N/A",
     itemReferenceId: item.item_reference_id || "",
     productName: item.product_name || "N/A",
     categoryName: item.category_name || undefined,
@@ -1343,27 +1511,27 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
     label: string;
     icon: React.ReactNode;
   }[] = [
-      {
-        key: "items",
-        label: `Items (${items?.length || 0})`,
-        icon: <FiPackage size={15} />,
-      },
-      {
-        key: "details",
-        label: isRetail ? "Customer Details" : "Distributor Details",
-        icon: <FiUser size={15} />,
-      },
-      {
-        key: "tracking",
-        label: "Tracking",
-        icon: <FiTruck size={15} />,
-      },
-      {
-        key: "payment",
-        label: "Payment",
-        icon: <FiCreditCard size={15} />,
-      },
-    ];
+    {
+      key: "items",
+      label: `Items (${items?.length || 0})`,
+      icon: <FiPackage size={15} />,
+    },
+    {
+      key: "details",
+      label: isRetail ? "Customer Details" : "Distributor Details",
+      icon: <FiUser size={15} />,
+    },
+    {
+      key: "tracking",
+      label: "Tracking",
+      icon: <FiTruck size={15} />,
+    },
+    {
+      key: "payment",
+      label: "Payment",
+      icon: <FiCreditCard size={15} />,
+    },
+  ];
 
   const infoRows: { label: string; value: React.ReactNode }[] = [
     { label: "Name", value: user?.name || "N/A" },
@@ -1397,7 +1565,10 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
   const rows = (list: { label: string; value: React.ReactNode }[]) => (
     <dl className="divide-y divide-slate-100 px-4">
       {list.map((row) => (
-        <div key={row.label} className="flex items-start justify-between gap-4 py-2 text-xs">
+        <div
+          key={row.label}
+          className="flex items-start justify-between gap-4 py-2 text-xs"
+        >
           <dt className="shrink-0 text-slate-500">{row.label}</dt>
           <dd className="min-w-0 break-words text-right font-medium text-slate-900">
             {row.value}
@@ -1407,7 +1578,11 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
     </dl>
   );
 
-  const panel = (title: string, body: React.ReactNode, action?: React.ReactNode) => (
+  const panel = (
+    title: string,
+    body: React.ReactNode,
+    action?: React.ReactNode,
+  ) => (
     <section className={card}>
       <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-2.5">
         <h3 className={heading}>{title}</h3>
@@ -1471,7 +1646,10 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
           {summary.map((s) => (
             <div key={s.label} className="min-w-0 bg-slate-50 px-3 py-2">
               <p className="text-[11px] text-slate-500">{s.label}</p>
-              <p title={String(s.value)} className="truncate text-[13px] font-semibold text-slate-900">
+              <p
+                title={String(s.value)}
+                className="truncate text-[13px] font-semibold text-slate-900"
+              >
                 {s.value}
               </p>
             </div>
@@ -1485,10 +1663,11 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
               key={tab.key}
               type="button"
               onClick={() => setActiveTab(tab.key)}
-              className={`-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 py-2.5 text-xs font-medium ${activeTab === tab.key
-                ? "border-[#2D6FE8] text-[#2D6FE8]"
-                : "border-transparent text-slate-500 hover:text-slate-900"
-                }`}
+              className={`-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 py-2.5 text-xs font-medium ${
+                activeTab === tab.key
+                  ? "border-[#2D6FE8] text-[#2D6FE8]"
+                  : "border-transparent text-slate-500 hover:text-slate-900"
+              }`}
             >
               {tab.icon}
               {tab.label}
@@ -1505,21 +1684,30 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
                   <section key={item.id} className={card}>
                     <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-2.5">
                       {item.image ? (
-                        <img src={item.image} alt={item.productName} className="h-9 w-9 shrink-0 rounded-md border border-slate-200 object-cover" />
+                        <img
+                          src={item.image}
+                          alt={item.productName}
+                          className="h-9 w-9 shrink-0 rounded-md border border-slate-200 object-cover"
+                        />
                       ) : (
                         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-400">
                           <FiPackage size={15} />
                         </span>
                       )}
                       <div className="min-w-0">
-                        <h3 className={`${heading} break-words`}>{item.productName}</h3>
+                        <h3 className={`${heading} break-words`}>
+                          {item.productName}
+                        </h3>
                         <p className="text-[11px] text-slate-500">
                           SKU {item.sku}
-                          {item.itemReferenceId && `, Ref ${item.itemReferenceId}`}
+                          {item.itemReferenceId &&
+                            `, Ref ${item.itemReferenceId}`}
                         </p>
                         {(item.categoryName || item.brandName) && (
                           <p className="text-[11px] text-slate-400">
-                            {[item.categoryName, item.brandName].filter(Boolean).join(" / ")}
+                            {[item.categoryName, item.brandName]
+                              .filter(Boolean)
+                              .join(" / ")}
                           </p>
                         )}
                       </div>
@@ -1528,15 +1716,25 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
                       { label: "Qty", value: item.quantity },
                       { label: "Price", value: item.price },
                       { label: "Total", value: item.total },
-                      { label: "Tracking", value: item.courier_tracking_id || "—" },
-                      { label: "Status", value: statusPill(item.delivery_status || item.status) },
+                      {
+                        label: "Tracking",
+                        value: item.courier_tracking_id || "—",
+                      },
+                      {
+                        label: "Status",
+                        value: statusPill(item.delivery_status || item.status),
+                      },
                       {
                         label: "Invoice",
                         value:
-                          item.invoiceNumber && orderDetails.id && onViewInvoice ? (
+                          item.invoiceNumber &&
+                          orderDetails.id &&
+                          onViewInvoice ? (
                             <button
                               type="button"
-                              onClick={() => onViewInvoice(orderDetails.id, item.lineId)}
+                              onClick={() =>
+                                onViewInvoice(orderDetails.id, item.lineId)
+                              }
                               className="inline-flex items-center gap-1 font-medium text-[#2D6FE8] hover:underline"
                             >
                               <FiFileText size={12} />
@@ -1551,7 +1749,11 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
                     ])}
                   </section>
                 ))}
-                {uiItems.length === 0 && <div className={card}>{empty("No products in this order.")}</div>}
+                {uiItems.length === 0 && (
+                  <div className={card}>
+                    {empty("No products in this order.")}
+                  </div>
+                )}
               </div>
 
               <aside className="min-w-0 [&_.grid]:!grid-cols-1">
@@ -1570,16 +1772,28 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
                   addr ? (
                     <>
                       <p className="flex gap-2 whitespace-pre-wrap break-words px-4 pt-3 text-xs leading-5 text-slate-900">
-                        <FiMapPin size={13} className="mt-0.5 shrink-0 text-slate-400" />
+                        <FiMapPin
+                          size={13}
+                          className="mt-0.5 shrink-0 text-slate-400"
+                        />
                         {addr.full_address || "No address provided"}
                       </p>
                       {rows([
-                        { label: "Line 1", value: addr.address_line_1 || "N/A" },
-                        { label: "Line 2", value: addr.address_line_2 || "N/A" },
+                        {
+                          label: "Line 1",
+                          value: addr.address_line_1 || "N/A",
+                        },
+                        {
+                          label: "Line 2",
+                          value: addr.address_line_2 || "N/A",
+                        },
                         { label: "City", value: addr.city || "N/A" },
                         { label: "State", value: addr.state || "N/A" },
                         { label: "Country", value: addr.country || "N/A" },
-                        { label: "Pincode", value: addr.postal_code || addr.pincode || "N/A" },
+                        {
+                          label: "Pincode",
+                          value: addr.postal_code || addr.pincode || "N/A",
+                        },
                       ])}
                     </>
                   ) : (
@@ -1592,9 +1806,16 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
                 "Order timeline",
                 <div className="p-4">
                   {returnWindows.map((w, i) => (
-                    <p key={i} className="mb-3 flex items-center gap-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                    <p
+                      key={i}
+                      className="mb-3 flex items-center gap-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800"
+                    >
                       <FiClock size={13} className="shrink-0" />
-                      Return window for {w.itemNames.length > 1 ? `${w.itemNames.length} items` : w.itemNames[0]} ends {formatTimelineDateTime(w.timestamp)}
+                      Return window for{" "}
+                      {w.itemNames.length > 1
+                        ? `${w.itemNames.length} items`
+                        : w.itemNames[0]}{" "}
+                      ends {formatTimelineDateTime(w.timestamp)}
                     </p>
                   ))}
 
@@ -1603,24 +1824,34 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
                   ) : (
                     <ol className="ml-1 border-l border-slate-200">
                       {timelineEvents.map((event) => (
-                        <li key={`${event.key}-${event.sortAt}`} className="relative pb-4 pl-4 last:pb-0">
+                        <li
+                          key={`${event.key}-${event.sortAt}`}
+                          className="relative pb-4 pl-4 last:pb-0"
+                        >
                           <span
-                            className={`absolute -left-[5px] top-1 h-2.5 w-2.5 rounded-full ${event.category === "cancel"
-                              ? "bg-red-500"
-                              : event.category === "return"
-                                ? "bg-amber-500"
-                                : event.category === "buyback"
-                                  ? "bg-violet-500"
-                                  : "bg-[#2D6FE8]"
-                              }`}
+                            className={`absolute -left-[5px] top-1 h-2.5 w-2.5 rounded-full ${
+                              event.category === "cancel"
+                                ? "bg-red-500"
+                                : event.category === "return"
+                                  ? "bg-amber-500"
+                                  : event.category === "buyback"
+                                    ? "bg-violet-500"
+                                    : "bg-[#2D6FE8]"
+                            }`}
                           />
                           <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                            <p className="text-xs font-semibold text-slate-900">{event.title}</p>
-                            <time className="text-[11px] text-slate-500">{formatTimelineDateTime(event.timestamp)}</time>
+                            <p className="text-xs font-semibold text-slate-900">
+                              {event.title}
+                            </p>
+                            <time className="text-[11px] text-slate-500">
+                              {formatTimelineDateTime(event.timestamp)}
+                            </time>
                           </div>
                           <p className="text-[11px] text-slate-500">
                             {event.description}
-                            {!["order_placed", "order_confirmed"].includes(event.key) &&
+                            {!["order_placed", "order_confirmed"].includes(
+                              event.key,
+                            ) &&
                               ` (${event.itemNames.length > 1 ? `${event.itemNames.length} items` : event.itemNames[0]})`}
                           </p>
                         </li>
@@ -1630,7 +1861,8 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
 
                   {lastRefreshedAt && (
                     <p className="mt-3 text-right text-[11px] text-slate-400">
-                      Last synced {lastRefreshedAt.toLocaleTimeString("en-IN")}, auto refresh every 30 sec
+                      Last synced {lastRefreshedAt.toLocaleTimeString("en-IN")},
+                      auto refresh every 30 sec
                     </p>
                   )}
                 </div>,
@@ -1640,7 +1872,11 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
                   disabled={refreshing || !orderId}
                   className="inline-flex items-center gap-1.5 text-xs font-medium text-[#2D6FE8] disabled:opacity-60"
                 >
-                  {refreshing ? <FiLoader size={12} className="animate-spin" /> : <FiRefreshCw size={12} />}
+                  {refreshing ? (
+                    <FiLoader size={12} className="animate-spin" />
+                  ) : (
+                    <FiRefreshCw size={12} />
+                  )}
                   Refresh
                 </button>,
               )}
@@ -1655,9 +1891,19 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
                     `${item.productName} (India Post)`,
                     rows([
                       { label: "AWB", value: item.indiaPost!.awb },
-                      { label: "Status", value: indiaPostStatus(item.indiaPost!) },
-                      { label: "Latest event", value: item.indiaPost!.latest_event || "No carrier scan yet" },
-                      { label: "Event at", value: item.indiaPost!.latest_event_at || "—" },
+                      {
+                        label: "Status",
+                        value: indiaPostStatus(item.indiaPost!),
+                      },
+                      {
+                        label: "Latest event",
+                        value:
+                          item.indiaPost!.latest_event || "No carrier scan yet",
+                      },
+                      {
+                        label: "Event at",
+                        value: item.indiaPost!.latest_event_at || "—",
+                      },
                     ]),
                   )}
                 </React.Fragment>
@@ -1668,9 +1914,20 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
                   "Shipment",
                   <>
                     {rows([
-                      { label: "Courier", value: trackingInfo.courier_company || "N/A" },
-                      { label: "Tracking number", value: trackingInfo.courier_tracking_id || "N/A" },
-                      { label: "Status", value: trackingInfo.status ? statusPill(String(trackingInfo.status)) : "N/A" },
+                      {
+                        label: "Courier",
+                        value: trackingInfo.courier_company || "N/A",
+                      },
+                      {
+                        label: "Tracking number",
+                        value: trackingInfo.courier_tracking_id || "N/A",
+                      },
+                      {
+                        label: "Status",
+                        value: trackingInfo.status
+                          ? statusPill(String(trackingInfo.status))
+                          : "N/A",
+                      },
                       {
                         label: "Expected delivery",
                         value: trackingInfo.courier_delivery_date
@@ -1678,21 +1935,26 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
                           : "N/A",
                       },
                     ])}
-                    {trackingInfo.delivery_notes && (() => {
-                      const notes = parseDeliveryNotes(trackingInfo.delivery_notes);
-                      return (
-                        <div className="border-t border-slate-200">
-                          <p className="px-4 pt-3 text-xs font-semibold text-slate-900">Delivery notes</p>
-                          {notes.kind === "legacy" ? (
-                            rows(notes.rows)
-                          ) : (
-                            <p className="whitespace-pre-wrap break-words px-4 py-2 text-xs leading-5 text-slate-600">
-                              {notes.text}
+                    {trackingInfo.delivery_notes &&
+                      (() => {
+                        const notes = parseDeliveryNotes(
+                          trackingInfo.delivery_notes,
+                        );
+                        return (
+                          <div className="border-t border-slate-200">
+                            <p className="px-4 pt-3 text-xs font-semibold text-slate-900">
+                              Delivery notes
                             </p>
-                          )}
-                        </div>
-                      );
-                    })()}
+                            {notes.kind === "legacy" ? (
+                              rows(notes.rows)
+                            ) : (
+                              <p className="whitespace-pre-wrap break-words px-4 py-2 text-xs leading-5 text-slate-600">
+                                {notes.text}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })()}
                   </>,
                 )}
 
@@ -1715,7 +1977,10 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
                   "Transaction",
                   rows([
                     { label: "Gateway", value: payment_gateway || "N/A" },
-                    { label: "Transaction ID", value: gateway_transaction_id || "N/A" },
+                    {
+                      label: "Transaction ID",
+                      value: gateway_transaction_id || "N/A",
+                    },
                     { label: "Amount paid", value: inr(amount_paid) },
                     { label: "Payment status", value: formatStatus(payStatus) },
                   ]),
@@ -1731,7 +1996,6 @@ const ViewOrderPopup: React.FC<ViewOrderPopupProps> = ({
   );
 };
 
-
 // =====================================================
 // SHARED MODAL PIECES
 // =====================================================
@@ -1744,13 +2008,28 @@ const ModalShell: React.FC<{
   subtitle?: React.ReactNode;
   children: React.ReactNode;
   footer?: React.ReactNode;
-}> = ({ onClose, maxWidth = "max-w-2xl", title, subtitle, children, footer }) => (
+}> = ({
+  onClose,
+  maxWidth = "max-w-2xl",
+  title,
+  subtitle,
+  children,
+  footer,
+}) => (
   <GlobalModal isOpen onClose={onClose} closeOnOverlayClick={false}>
-    <div className={`w-full ${maxWidth} overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-2xl`}>
+    <div
+      className={`w-full ${maxWidth} overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-2xl`}
+    >
       <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 py-3">
         <div className="min-w-0">
-          <h2 className="flex items-center gap-2 text-[15px] font-semibold text-slate-900">{title}</h2>
-          {subtitle && <p className="mt-0.5 break-words text-xs text-slate-500">{subtitle}</p>}
+          <h2 className="flex items-center gap-2 text-[15px] font-semibold text-slate-900">
+            {title}
+          </h2>
+          {subtitle && (
+            <p className="mt-0.5 break-words text-xs text-slate-500">
+              {subtitle}
+            </p>
+          )}
         </div>
         <button
           type="button"
@@ -1776,7 +2055,8 @@ const ErrorBanner: React.FC<{ message: string }> = ({ message }) => (
 
 const inputClass =
   "h-9 w-full rounded-md border border-[#D6E2F0] bg-[#F4F8FD] px-4 text-xs text-[#111827] outline-none transition-all placeholder:text-[#9CA3AF] focus:border-[#2D6FE8] focus:bg-white focus:ring-2 focus:ring-[#2D6FE8]/15";
-const labelClass = "mb-2 block text-xs font-semibold uppercase tracking-wide text-[#111827]";
+const labelClass =
+  "mb-2 block text-xs font-semibold uppercase tracking-wide text-[#111827]";
 
 const normalizeItemStatus = (item: OrderItem) =>
   String(item.delivery_status || item.status || "pending")
@@ -1793,7 +2073,9 @@ const getUsableTrackingNumber = (...values: unknown[]): string => {
     if (typeof value !== "string") continue;
     const tracking = value.trim();
     if (!tracking) continue;
-    if (["n/a", "na", "null", "undefined", "-"].includes(tracking.toLowerCase())) {
+    if (
+      ["n/a", "na", "null", "undefined", "-"].includes(tracking.toLowerCase())
+    ) {
       continue;
     }
     return tracking;
@@ -1868,15 +2150,23 @@ const DispatchChoicePopup: React.FC<DispatchChoicePopupProps> = ({
     >
       <div className="space-y-4 p-4 sm:p-4">
         <div className="rounded-md border border-[#2D6FE8]/15 bg-[#F4F8FD] p-4">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">Item</p>
-          <p className="mt-1 break-words text-xs font-semibold text-[#111827]">{item.productName}</p>
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">
+            Item
+          </p>
+          <p className="mt-1 break-words text-xs font-semibold text-[#111827]">
+            {item.productName}
+          </p>
           <p className="mt-0.5 text-[11px] text-[#4B5563]">
             SKU: {item.sku} • Qty: {item.quantity}
           </p>
-          <p className="mt-1 text-[11px] font-semibold text-[#2D6FE8]">Item Ref: {item.itemReferenceId}</p>
+          <p className="mt-1 text-[11px] font-semibold text-[#2D6FE8]">
+            Item Ref: {item.itemReferenceId}
+          </p>
         </div>
 
-        <p className="text-xs font-medium text-[#111827]">How would you like to dispatch this item?</p>
+        <p className="text-xs font-medium text-[#111827]">
+          How would you like to dispatch this item?
+        </p>
 
         <div className="grid grid-cols-1 gap-3">
           {/* Automated India Post dispatch is temporarily disabled.
@@ -1890,9 +2180,12 @@ const DispatchChoicePopup: React.FC<DispatchChoicePopupProps> = ({
               <FiPackage size={20} />
             </div>
             <div>
-              <p className="text-xs font-semibold text-[#111827]">Manual Dispatch</p>
+              <p className="text-xs font-semibold text-[#111827]">
+                Manual Dispatch
+              </p>
               <p className="mt-0.5 text-[11px] leading-4 text-[#4B5563]">
-                Enter your own courier details — tracking number, courier name, expected delivery, and notes.
+                Enter your own courier details — tracking number, courier name,
+                expected delivery, and notes.
               </p>
             </div>
           </button>
@@ -1931,9 +2224,7 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   // Items selected for dispatch or tracking update
-  const sourceItems = isFullOrder
-    ? order?.items || []
-    : selectedItems;
+  const sourceItems = isFullOrder ? order?.items || [] : selectedItems;
 
   // Eligible actions:
   // - confirmed: first dispatch
@@ -1972,8 +2263,8 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
       "undelivered",
       "delivered",
     ];
-    const firstItem = (isFullOrder ? order?.items || [] : selectedItems).find((item) =>
-      eligibleStatuses.includes(normalizeItemStatus(item)),
+    const firstItem = (isFullOrder ? order?.items || [] : selectedItems).find(
+      (item) => eligibleStatuses.includes(normalizeItemStatus(item)),
     );
 
     const existingCourier = firstItem?.shipping_details?.courier_company || "";
@@ -2002,9 +2293,7 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
   if (!isOpen || !order) return null;
 
   const finalCourierName =
-    courierName === "Other"
-      ? otherCourierName.trim()
-      : courierName;
+    courierName === "Other" ? otherCourierName.trim() : courierName;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -2046,8 +2335,7 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
         items: itemsToDispatch,
 
         itemIds: itemsToDispatch.map(
-          (dispatchItem) =>
-            dispatchItem.lineId ?? dispatchItem.id
+          (dispatchItem) => dispatchItem.lineId ?? dispatchItem.id,
         ),
 
         oldTrackingNumber: oldTracking,
@@ -2069,10 +2357,7 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
 
       onClose();
     } catch (err: any) {
-      setError(
-        err?.message ||
-        "Something went wrong. Please try again."
-      );
+      setError(err?.message || "Something went wrong. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -2110,10 +2395,7 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
       subtitle={`${order.id} • ${order.customer}`}
     >
       <div className="max-h-[calc(95vh-180px)] overflow-y-auto">
-        <form
-          onSubmit={handleSubmit}
-          className="space-y-4 p-4 sm:p-4"
-        >
+        <form onSubmit={handleSubmit} className="space-y-4 p-4 sm:p-4">
           {error && <ErrorBanner message={error} />}
 
           {isRedispatch && (
@@ -2140,8 +2422,8 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
                 </p>
               </div>
               <p className="mt-1 text-xs text-[#4B5563]">
-                You can update the tracking number, courier name and
-                notes. The existing tracking number can also remain unchanged.
+                You can update the tracking number, courier name and notes. The
+                existing tracking number can also remain unchanged.
               </p>
             </div>
           )}
@@ -2167,8 +2449,7 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div>
                 <label className={labelClass}>
-                  Tracking Number{" "}
-                  <span className="text-[#C23B32]">*</span>
+                  Tracking Number <span className="text-[#C23B32]">*</span>
                 </label>
 
                 <input
@@ -2186,12 +2467,8 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
               </div>
 
               <div>
-                <label
-                  htmlFor="dispatch-courier-name"
-                  className={labelClass}
-                >
-                  Courier Name{" "}
-                  <span className="text-[#C23B32]">*</span>
+                <label htmlFor="dispatch-courier-name" className={labelClass}>
+                  Courier Name <span className="text-[#C23B32]">*</span>
                 </label>
 
                 <div className="relative">
@@ -2203,10 +2480,9 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
                       setOtherCourierName("");
                       setError(null);
                     }}
-                    className={`${inputClass} appearance-none pr-10 ${courierName
-                      ? "text-[#111827]"
-                      : "text-[#9CA3AF]"
-                      }`}
+                    className={`${inputClass} appearance-none pr-10 ${
+                      courierName ? "text-[#111827]" : "text-[#9CA3AF]"
+                    }`}
                     required
                     disabled={loading}
                   >
@@ -2214,17 +2490,11 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
                       Select courier
                     </option>
 
-                    <option value="India Post">
-                      India Post
-                    </option>
+                    <option value="India Post">India Post</option>
 
-                    <option value="BVC">
-                      BVC
-                    </option>
+                    <option value="BVC">BVC</option>
 
-                    <option value="Other">
-                      Other
-                    </option>
+                    <option value="Other">Other</option>
                   </select>
 
                   <FiChevronDown
@@ -2264,9 +2534,7 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
 
             {/* Notes */}
             <div>
-              <label className={labelClass}>
-                Notes (Optional)
-              </label>
+              <label className={labelClass}>Notes (Optional)</label>
 
               <textarea
                 value={notes}
@@ -2296,10 +2564,7 @@ const DispatchPopup: React.FC<DispatchPopupProps> = ({
               className="flex flex-1 items-center justify-center gap-2 rounded-md bg-[#2D6FE8]   px-4 py-2 text-xs font-semibold text-white shadow-[0_8px_18px_-8px_rgba(45,111,232,0.6)] transition hover:brightness-95 hover:shadow-[0_12px_22px_-8px_rgba(45,111,232,0.7)] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {loading ? (
-                <FiLoader
-                  size={17}
-                  className="animate-spin"
-                />
+                <FiLoader size={17} className="animate-spin" />
               ) : (
                 <FiTruck size={17} />
               )}
@@ -2374,7 +2639,8 @@ const UndeliveredPopup: React.FC<UndeliveredPopupProps> = ({
         {error && <ErrorBanner message={error} />}
 
         <p className="text-xs text-[#111827]">
-          Are you sure you want to mark this item as <strong>undelivered</strong>?
+          Are you sure you want to mark this item as{" "}
+          <strong>undelivered</strong>?
         </p>
 
         <div className="flex items-center gap-3 rounded-md border border-[#2D6FE8]/15 bg-[#F4F8FD] p-3">
@@ -2414,7 +2680,11 @@ const UndeliveredPopup: React.FC<UndeliveredPopupProps> = ({
             disabled={loading}
             className="flex flex-1 items-center justify-center gap-2 rounded-md bg-[#C23B32] px-4 py-2 text-xs font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-70"
           >
-            {loading ? <FiLoader size={17} className="animate-spin" /> : <FiRotateCcw size={17} />}
+            {loading ? (
+              <FiLoader size={17} className="animate-spin" />
+            ) : (
+              <FiRotateCcw size={17} />
+            )}
             {loading ? "Saving..." : "Yes, Undelivered"}
           </button>
         </div>
@@ -2443,14 +2713,20 @@ const ACTION_CONFIG = {
     verb: "Ship",
     past: "shipped",
     Icon: FiSend,
-    listTitle: { all: "All Items in Order", selected: "Selected Items to Ship" },
+    listTitle: {
+      all: "All Items in Order",
+      selected: "Selected Items to Ship",
+    },
   },
   deliver: {
     eyebrow: "Delivery",
     verb: "Deliver",
     past: "delivered",
     Icon: FiCheckCircle,
-    listTitle: { all: "All Items in Order", selected: "Selected Items to Deliver" },
+    listTitle: {
+      all: "All Items in Order",
+      selected: "Selected Items to Deliver",
+    },
   },
 } as const;
 
@@ -2510,7 +2786,8 @@ const ItemsActionPopup: React.FC<ItemsActionPopupProps> = ({
         });
         onClose();
       } else {
-        const msg = response.data.message || `Failed to ${cfg.verb.toLowerCase()} order`;
+        const msg =
+          response.data.message || `Failed to ${cfg.verb.toLowerCase()} order`;
         setError(msg);
         toast.error(msg);
       }
@@ -2534,7 +2811,9 @@ const ItemsActionPopup: React.FC<ItemsActionPopupProps> = ({
       title={
         <>
           <cfg.Icon className="text-[#2D6FE8]" />
-          {isFullOrder ? `${cfg.verb} Entire Order` : `${cfg.verb} ${items.length} Items`}
+          {isFullOrder
+            ? `${cfg.verb} Entire Order`
+            : `${cfg.verb} ${items.length} Items`}
         </>
       }
       subtitle={`${order.id} • ${order.customer}`}
@@ -2547,11 +2826,17 @@ const ItemsActionPopup: React.FC<ItemsActionPopupProps> = ({
             <div className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full border border-[#2D6FE8]/20" />
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <span className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">Order Total</span>
-                <p className="mt-1 text-sm font-semibold text-[#111827]">{order.total}</p>
+                <span className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">
+                  Order Total
+                </span>
+                <p className="mt-1 text-sm font-semibold text-[#111827]">
+                  {order.total}
+                </p>
               </div>
               <div>
-                <span className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">Items</span>
+                <span className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">
+                  Items
+                </span>
                 <p className="mt-1 text-sm font-semibold text-[#2D6FE8]">
                   {items.length}{" "}
                   <span className="text-xs font-semibold text-[#6B7280]">
@@ -2560,7 +2845,9 @@ const ItemsActionPopup: React.FC<ItemsActionPopupProps> = ({
                 </p>
               </div>
               <div className="col-span-2">
-                <span className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">Shipping Address</span>
+                <span className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">
+                  Shipping Address
+                </span>
                 <p className="mt-1 text-xs font-semibold leading-6 text-[#111827]">
                   {order.shippingAddress || "N/A"}
                 </p>
@@ -2592,14 +2879,22 @@ const ItemsActionPopup: React.FC<ItemsActionPopupProps> = ({
                       </div>
                     )}
                     <div className="min-w-0">
-                      <span className="block break-words text-xs leading-5 text-[#111827]">{item.productName}</span>
+                      <span className="block break-words text-xs leading-5 text-[#111827]">
+                        {item.productName}
+                      </span>
                       {item.categoryName && (
-                        <span className="mt-0.5 block truncate text-[10px] text-[#4B5563]" title={item.categoryName}>
+                        <span
+                          className="mt-0.5 block truncate text-[10px] text-[#4B5563]"
+                          title={item.categoryName}
+                        >
                           Category: {item.categoryName}
                         </span>
                       )}
                       {item.brandName && (
-                        <span className="block truncate text-[10px] text-[#4B5563]" title={item.brandName}>
+                        <span
+                          className="block truncate text-[10px] text-[#4B5563]"
+                          title={item.brandName}
+                        >
                           Brand: {item.brandName}
                         </span>
                       )}
@@ -2630,7 +2925,11 @@ const ItemsActionPopup: React.FC<ItemsActionPopupProps> = ({
               disabled={loading || items.length === 0}
               className="flex flex-1 items-center justify-center gap-2 rounded-md bg-[#2D6FE8]   px-4 py-2 text-xs font-semibold text-white shadow-[0_8px_18px_-8px_rgba(45,111,232,0.6)] transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-70"
             >
-              {loading ? <FiLoader size={17} className="animate-spin" /> : <cfg.Icon size={17} />}
+              {loading ? (
+                <FiLoader size={17} className="animate-spin" />
+              ) : (
+                <cfg.Icon size={17} />
+              )}
               {loading
                 ? "Processing..."
                 : isFullOrder
@@ -2779,7 +3078,7 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
   );
   const canDeliver = useMemo(
     () => isSuperAdmin || hasPermission("order.delivered"),
-    [isSuperAdmin, hasPermission]
+    [isSuperAdmin, hasPermission],
   );
 
   // A user who can manage delivery can choose either delivery outcome.
@@ -2852,7 +3151,9 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
   const orderRequestIdRef = useRef(0);
 
   const [availableStatuses, setAvailableStatuses] = useState<string[]>([]);
-  const [categories, setCategories] = useState<{ id: number; title: string }[]>([]);
+  const [categories, setCategories] = useState<{ id: number; title: string }[]>(
+    [],
+  );
   const [brands, setBrands] = useState<{ id: number; title: string }[]>([]);
 
   /* ---------------- popup state ---------------- */
@@ -2861,14 +3162,26 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
   const [showDispatchPopup, setShowDispatchPopup] = useState(false);
   const [showShipPopup, setShowShipPopup] = useState(false);
   const [showDeliverPopup, setShowDeliverPopup] = useState(false);
-  const [selectedOrderForView, setSelectedOrderForView] = useState<string | null>(null);
-  const [selectedOrderDataForView, setSelectedOrderDataForView] = useState<any>(null);
-  const [selectedOrderForDispatch, setSelectedOrderForDispatch] = useState<Order | null>(null);
-  const [selectedOrderForShip, setSelectedOrderForShip] = useState<Order | null>(null);
-  const [selectedOrderForDeliver, setSelectedOrderForDeliver] = useState<Order | null>(null);
-  const [selectedItemsForDispatch, setSelectedItemsForDispatch] = useState<OrderItem[]>([]);
-  const [selectedItemsForShip, setSelectedItemsForShip] = useState<OrderItem[]>([]);
-  const [selectedItemsForDeliver, setSelectedItemsForDeliver] = useState<OrderItem[]>([]);
+  const [selectedOrderForView, setSelectedOrderForView] = useState<
+    string | null
+  >(null);
+  const [selectedOrderDataForView, setSelectedOrderDataForView] =
+    useState<any>(null);
+  const [selectedOrderForDispatch, setSelectedOrderForDispatch] =
+    useState<Order | null>(null);
+  const [selectedOrderForShip, setSelectedOrderForShip] =
+    useState<Order | null>(null);
+  const [selectedOrderForDeliver, setSelectedOrderForDeliver] =
+    useState<Order | null>(null);
+  const [selectedItemsForDispatch, setSelectedItemsForDispatch] = useState<
+    OrderItem[]
+  >([]);
+  const [selectedItemsForShip, setSelectedItemsForShip] = useState<OrderItem[]>(
+    [],
+  );
+  const [selectedItemsForDeliver, setSelectedItemsForDeliver] = useState<
+    OrderItem[]
+  >([]);
 
   const [showDispatchChoicePopup, setShowDispatchChoicePopup] = useState(false);
   const [selectedOrderForDispatchChoice, setSelectedOrderForDispatchChoice] =
@@ -2876,8 +3189,12 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
   const [selectedItemForDispatchChoice, setSelectedItemForDispatchChoice] =
     useState<OrderItem | null>(null);
 
-  const [togglingCancelReturn, setTogglingCancelReturn] = useState<Set<string>>(new Set());
-  const [markingUndelivered, setMarkingUndelivered] = useState<Set<string>>(new Set());
+  const [togglingCancelReturn, setTogglingCancelReturn] = useState<Set<string>>(
+    new Set(),
+  );
+  const [markingUndelivered, setMarkingUndelivered] = useState<Set<string>>(
+    new Set(),
+  );
   const [undeliveredTarget, setUndeliveredTarget] = useState<{
     order: Order;
     item: OrderItem;
@@ -2912,7 +3229,9 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
       const spaceAbove = rect.top - viewportPadding;
 
       const placement: "above" | "below" =
-        spaceBelow >= menuHeight || spaceBelow >= spaceAbove ? "below" : "above";
+        spaceBelow >= menuHeight || spaceBelow >= spaceAbove
+          ? "below"
+          : "above";
 
       const rawTop =
         placement === "above" ? rect.top - menuHeight - 8 : rect.bottom + 8;
@@ -2923,7 +3242,10 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
       );
       const left = Math.max(
         viewportPadding,
-        Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - viewportPadding),
+        Math.min(
+          rect.right - menuWidth,
+          window.innerWidth - menuWidth - viewportPadding,
+        ),
       );
 
       return { top, left, placement };
@@ -2941,7 +3263,8 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
     (async () => {
       try {
         const response = await orderApi.getOrderStatuses();
-        if (!cancelled && response.data.success) setAvailableStatuses(response.data.data || []);
+        if (!cancelled && response.data.success)
+          setAvailableStatuses(response.data.data || []);
       } catch (err) {
         console.error("Failed to fetch order statuses:", err);
       }
@@ -2951,7 +3274,10 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
         const response = await categoryApi.getLookup();
         if (!cancelled && response.data.success) {
           setCategories(
-            (response.data.data || []).map((c: any) => ({ id: c.id, title: c.title })),
+            (response.data.data || []).map((c: any) => ({
+              id: c.id,
+              title: c.title,
+            })),
           );
         }
       } catch (err) {
@@ -2963,14 +3289,19 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
         const response = await brandsApi.getLookup();
         if (!cancelled && response.data.success) {
           setBrands(
-            (response.data.data || []).map((b: any) => ({ id: b.id, title: b.title })),
+            (response.data.data || []).map((b: any) => ({
+              id: b.id,
+              title: b.title,
+            })),
           );
         }
       } catch (err) {
         console.error("Failed to fetch brands:", err);
       }
     })();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // DEBOUNCE: raw `search` -> `debouncedSearch`
@@ -3028,19 +3359,19 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
       const normalizedStats = normalizeStats(body);
       setTotalItems(
         normalizedStats?.total_items ??
-        rows.reduce(
-          (count: number, order: any) =>
-            count + (Array.isArray(order?.items) ? order.items.length : 0),
-          0,
-        ),
+          rows.reduce(
+            (count: number, order: any) =>
+              count + (Array.isArray(order?.items) ? order.items.length : 0),
+            0,
+          ),
       );
       onStatsChangeRef.current?.(normalizedStats);
     } catch (err: any) {
       if (requestId !== orderRequestIdRef.current) return;
       setError(
         err?.response?.data?.message ||
-        err?.message ||
-        "An error occurred while fetching orders",
+          err?.message ||
+          "An error occurred while fetching orders",
       );
       console.error(err);
     } finally {
@@ -3089,7 +3420,8 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
           perPage: 100,
         });
         const body: any = res.data;
-        if (body?.success === false) throw new Error(body?.message || "Export failed");
+        if (body?.success === false)
+          throw new Error(body?.message || "Export failed");
         const rows = extractOrders(body);
         all.push(...rows);
         last = normalizePagination(body, rows.length, page, 100).last_page;
@@ -3097,7 +3429,9 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
       } while (page <= last && page <= 200);
 
       if (all.length === 0) {
-        toast.error("No orders match the current filters to export.", { id: toastId });
+        toast.error("No orders match the current filters to export.", {
+          id: toastId,
+        });
         return;
       }
 
@@ -3112,15 +3446,21 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-+|-+$/g, "");
       const { downloadOrdersCsv } = await import("./csvUtils");
-      downloadOrdersCsv(all.map(convertToOrderGroup), `orders-${slug || "filtered"}`);
+      downloadOrdersCsv(
+        all.map(convertToOrderGroup),
+        `orders-${slug || "filtered"}`,
+      );
       toast.success(
         `Exported ${exportedItemsCount.toLocaleString("en-IN")} items from ${all.length.toLocaleString("en-IN")} orders`,
         { id: toastId },
       );
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || err?.message || "CSV export failed", {
-        id: toastId,
-      });
+      toast.error(
+        err?.response?.data?.message || err?.message || "CSV export failed",
+        {
+          id: toastId,
+        },
+      );
     } finally {
       setExporting(false);
     }
@@ -3133,7 +3473,9 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       const target = event.target as Element | null;
-      if (!target?.closest(".action-menu-container, .orders-action-menu-portal")) {
+      if (
+        !target?.closest(".action-menu-container, .orders-action-menu-portal")
+      ) {
         setOpenMenuId(null);
       }
     };
@@ -3175,12 +3517,14 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
       apiOrder.items?.map((item: any) => ({
         id: String(item.line_id || item.id || ""),
         lineId: item.line_id || item.id,
-        orderReference: item.order_reference || apiOrder.order_reference || "N/A",
+        orderReference:
+          item.order_reference || apiOrder.order_reference || "N/A",
         itemReferenceId: item.item_reference_id || "N/A",
         productName: item.product_name || "N/A",
         categoryName:
           item.category_name ||
-          categories.find((c) => String(c.id) === String(item.category_id))?.title ||
+          categories.find((c) => String(c.id) === String(item.category_id))
+            ?.title ||
           undefined,
         brandName:
           item.brand_name ||
@@ -3227,10 +3571,10 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
       orderReference: apiOrder.order_reference,
       date: orderDate
         ? orderDate.toLocaleDateString("en-IN", {
-          month: "short",
-          day: "numeric",
-          year: "numeric",
-        })
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+          })
         : "N/A",
       orderDateRaw: apiOrder.order_date ?? null,
       customer: apiOrder.user?.name || "N/A",
@@ -3254,11 +3598,22 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
       userPhone: apiOrder.user?.phone || "N/A",
       shippingAddress: apiOrder.shipping_address?.full_address || "N/A",
       shippingAddressFull: apiOrder.shipping_address?.full_address || "N/A",
+      shippingCity: String(apiOrder.shipping_address?.city ?? "").trim(),
+      shippingState: String(apiOrder.shipping_address?.state ?? "").trim(),
+      shippingPincode: String(
+        apiOrder.shipping_address?.postal_code ?? "",
+      ).trim(),
       trackingNumber: apiOrder.courier_tracking_id || "N/A",
       paymentGateway: apiOrder.payment_gateway || undefined,
       gatewayTransactionId: apiOrder.gateway_transaction_id || undefined,
-      courierCompany: apiOrder.shipping_details?.courier_company || apiOrder.courier_company || undefined,
-      courierTrackingNumber: apiOrder.courier_tracking_id || apiOrder.shipping_details?.courier_tracking_id || undefined,
+      courierCompany:
+        apiOrder.shipping_details?.courier_company ||
+        apiOrder.courier_company ||
+        undefined,
+      courierTrackingNumber:
+        apiOrder.courier_tracking_id ||
+        apiOrder.shipping_details?.courier_tracking_id ||
+        undefined,
       indiaPost: null,
       courierDeliveryDate: apiOrder.courier_delivery_date || undefined,
       shippingDetails: apiOrder.shipping_details || undefined,
@@ -3297,7 +3652,11 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
   useEffect(() => {
     if (!initialSearchOrderReference && !initialSearchOrderId) return;
     if (loading) return;
-    if (initialSearchOrderReference && debouncedSearch !== initialSearchOrderReference) return;
+    if (
+      initialSearchOrderReference &&
+      debouncedSearch !== initialSearchOrderReference
+    )
+      return;
 
     const searchKey = `${initialSearchOrderReference || ""}-${initialSearchOrderId || ""}`;
     if (initialSearchHandledRef.current === searchKey) return;
@@ -3306,12 +3665,14 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
     const matchedApiOrder = orders.find((o) =>
       initialSearchOrderReference
         ? o.order_reference === initialSearchOrderReference ||
-        o.master_order_id === initialSearchOrderReference
+          o.master_order_id === initialSearchOrderReference
         : o.id === initialSearchOrderId,
     );
 
     if (matchedApiOrder) {
-      const uiOrder = orderGroups.find((r) => r.id === matchedApiOrder.order_reference);
+      const uiOrder = orderGroups.find(
+        (r) => r.id === matchedApiOrder.order_reference,
+      );
       if (uiOrder) onSelectOrder(uiOrder);
 
       if (initialSearchAutoOpenView) {
@@ -3369,16 +3730,24 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
   ];
   const categoryOptions: CustomSelectOption[] = [
     { value: "", label: "All Categories" },
-    ...uniqueTitles(categories).map((c) => ({ value: c.title.trim(), label: c.title })),
+    ...uniqueTitles(categories).map((c) => ({
+      value: c.title.trim(),
+      label: c.title,
+    })),
   ];
   const brandOptions: CustomSelectOption[] = [
     { value: "", label: "All Brands" },
-    ...uniqueTitles(brands).map((b) => ({ value: b.title.trim(), label: b.title })),
+    ...uniqueTitles(brands).map((b) => ({
+      value: b.title.trim(),
+      label: b.title,
+    })),
   ];
-  const dateRangeOptions: CustomSelectOption[] = DATE_RANGE_OPTIONS.map((o) => ({
-    value: o.value,
-    label: o.label,
-  }));
+  const dateRangeOptions: CustomSelectOption[] = DATE_RANGE_OPTIONS.map(
+    (o) => ({
+      value: o.value,
+      label: o.label,
+    }),
+  );
   const perPageOptions: CustomSelectOption[] = PER_PAGE_OPTIONS.map((n) => ({
     value: String(n),
     label: `${n} / page`,
@@ -3388,10 +3757,13 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
     if (filters.dateRange === "all") return "";
     if (filters.dateRange === "custom") {
       if (!filters.from && !filters.to) return "";
-      return `${filters.from ? formatYMDLabel(filters.from) : "Start"} → ${filters.to ? formatYMDLabel(filters.to) : "Today"
-        }`;
+      return `${filters.from ? formatYMDLabel(filters.from) : "Start"} → ${
+        filters.to ? formatYMDLabel(filters.to) : "Today"
+      }`;
     }
-    return DATE_RANGE_OPTIONS.find((o) => o.value === filters.dateRange)?.label || "";
+    return (
+      DATE_RANGE_OPTIONS.find((o) => o.value === filters.dateRange)?.label || ""
+    );
   }, [filters.dateRange, filters.from, filters.to]);
 
   const chips = useMemo(() => {
@@ -3506,7 +3878,8 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
     const pdfWindow = window.open("", "_blank");
     if (pdfWindow) {
       pdfWindow.document.title = "Preparing Indiekonnect invoice";
-      pdfWindow.document.body.textContent = "Loading item invoice and generating PDF...";
+      pdfWindow.document.body.textContent =
+        "Loading item invoice and generating PDF...";
     }
 
     try {
@@ -3537,8 +3910,12 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
       const toArray = (raw: any): any[] =>
         Array.isArray(raw) ? raw : raw && typeof raw === "object" ? [raw] : [];
 
-      const invoiceItemsArray = toArray(existingOrder.order_items ?? existingOrder.items);
-      const detailItemsArray = toArray(detailOrder.order_items ?? detailOrder.items);
+      const invoiceItemsArray = toArray(
+        existingOrder.order_items ?? existingOrder.items,
+      );
+      const detailItemsArray = toArray(
+        detailOrder.order_items ?? detailOrder.items,
+      );
 
       const normalizedDetailItems = detailItemsArray.map((item: any) => ({
         ...item,
@@ -3547,8 +3924,10 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
         product_code: item.product_code ?? item.sku,
         unit_price: item.unit_price,
         taxable_value:
-          item.taxable_value ?? Number(item.unit_price || 0) * Number(item.quantity || 0),
-        total_shipping_charge: item.total_shipping_charge ?? item.total_delivery_charge,
+          item.taxable_value ??
+          Number(item.unit_price || 0) * Number(item.quantity || 0),
+        total_shipping_charge:
+          item.total_shipping_charge ?? item.total_delivery_charge,
       }));
 
       const fullItems =
@@ -3559,7 +3938,9 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
             : normalizedDetailItems;
 
       if (!fullItems.length) {
-        throw new Error("Invoice response did not include order items. Cannot generate PDF.");
+        throw new Error(
+          "Invoice response did not include order items. Cannot generate PDF.",
+        );
       }
 
       const mergedOrder = {
@@ -3578,21 +3959,33 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
       };
 
       if (detailsResult.status === "rejected") {
-        console.warn("Order details request failed; using invoice response", detailsResult.reason);
+        console.warn(
+          "Order details request failed; using invoice response",
+          detailsResult.reason,
+        );
       }
 
       const { openInvoicePdfInNewTab } = await import("./csvUtils");
-      await openInvoicePdfInNewTab({ ...payload, order: mergedOrder }, itemId, pdfWindow);
+      await openInvoicePdfInNewTab(
+        { ...payload, order: mergedOrder },
+        itemId,
+        pdfWindow,
+      );
     } catch (err: any) {
       pdfWindow?.close();
       console.error("Invoice PDF error:", err);
-      toast.error(err?.response?.data?.message || err?.message || "Failed to load invoice.");
+      toast.error(
+        err?.response?.data?.message ||
+          err?.message ||
+          "Failed to load invoice.",
+      );
     } finally {
       toast.dismiss("invoice-pdf");
     }
   };
 
-  const canItemDispatch = (item: OrderItem) => getItemStatus(item) === "confirmed";
+  const canItemDispatch = (item: OrderItem) =>
+    getItemStatus(item) === "confirmed";
   const canItemShip = (item: OrderItem) => getItemStatus(item) === "dispatched";
   const canItemDeliver = (item: OrderItem) => {
     const status = normalizeItemStatus(item);
@@ -3603,14 +3996,18 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
     const status = normalizeItemStatus(item);
     return status === "shipped";
   };
-  const isFullyDelivered = (item: OrderItem) => getItemStatus(item) === "delivered";
-  const isTerminalStatus = (item: OrderItem) => TERMINAL_STATUSES.includes(getItemStatus(item));
+  const isFullyDelivered = (item: OrderItem) =>
+    getItemStatus(item) === "delivered";
+  const isTerminalStatus = (item: OrderItem) =>
+    TERMINAL_STATUSES.includes(getItemStatus(item));
 
   /** Cancel/Return state for the WHOLE order (looks at non-closed items) */
   const getOrderCancelReturnState = (group: OrderGroup): CancelReturnState => {
     const eligible = group.items.filter((it) => !isTerminalStatus(it));
     if (eligible.length === 0) return "closed";
-    const allowedCount = eligible.filter((it) => Boolean(it.is_cancel_return_allowed)).length;
+    const allowedCount = eligible.filter((it) =>
+      Boolean(it.is_cancel_return_allowed),
+    ).length;
     if (allowedCount === eligible.length) return "allowed";
     if (allowedCount === 0) return "not_allowed";
     return "partial";
@@ -3624,7 +4021,9 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
       return;
     }
 
-    const allAllowed = eligible.every((it) => Boolean(it.is_cancel_return_allowed));
+    const allAllowed = eligible.every((it) =>
+      Boolean(it.is_cancel_return_allowed),
+    );
     const newValue = !allAllowed;
     const orderReference = group.orderReference || group.id;
     const key = `order-${group.id}`;
@@ -3632,24 +4031,29 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
     setTogglingCancelReturn((prev) => new Set(prev).add(key));
 
     try {
-      const response = await orderApi.toggleCancelReturnByReference(orderReference, newValue);
+      const response = await orderApi.toggleCancelReturnByReference(
+        orderReference,
+        newValue,
+      );
       if (!response?.data?.success) {
         throw new Error(response?.data?.message || "Failed to update");
       }
 
-      const eligibleLineIds = new Set(eligible.map((it) => Number(it.lineId || it.id)));
+      const eligibleLineIds = new Set(
+        eligible.map((it) => Number(it.lineId || it.id)),
+      );
       setOrders((prevOrders) =>
         prevOrders.map((o) =>
           o.order_reference !== orderReference
             ? o
             : {
-              ...o,
-              items: (o.items || []).map((it: any) =>
-                eligibleLineIds.has(Number(it.line_id || it.id))
-                  ? { ...it, is_cancel_return_allowed: newValue }
-                  : it,
-              ),
-            },
+                ...o,
+                items: (o.items || []).map((it: any) =>
+                  eligibleLineIds.has(Number(it.line_id || it.id))
+                    ? { ...it, is_cancel_return_allowed: newValue }
+                    : it,
+                ),
+              },
         ),
       );
 
@@ -3661,7 +4065,9 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
     } catch (err: any) {
       console.error(err);
       toast.error(
-        err?.response?.data?.message || err?.message || "Failed to update cancel/return option",
+        err?.response?.data?.message ||
+          err?.message ||
+          "Failed to update cancel/return option",
       );
     } finally {
       setTogglingCancelReturn((prev) => {
@@ -3692,16 +4098,16 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
         currentOrder.order_reference !== orderReference
           ? currentOrder
           : {
-            ...currentOrder,
-            items: (currentOrder.items || []).map((currentItem: any) => {
-              const currentLineId = Number(
-                currentItem.line_id ?? currentItem.lineId ?? currentItem.id,
-              );
-              return currentLineId === lineId
-                ? { ...currentItem, delivery_status: "undelivered" }
-                : currentItem;
-            }),
-          },
+              ...currentOrder,
+              items: (currentOrder.items || []).map((currentItem: any) => {
+                const currentLineId = Number(
+                  currentItem.line_id ?? currentItem.lineId ?? currentItem.id,
+                );
+                return currentLineId === lineId
+                  ? { ...currentItem, delivery_status: "undelivered" }
+                  : currentItem;
+              }),
+            },
       ),
     );
 
@@ -3714,14 +4120,18 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
       // `order` at the response root; it may omit a `success` boolean.
       // Treat an explicit success:false as failure, but an omitted flag as success.
       if (response?.data?.success === false) {
-        throw new Error(response?.data?.message || "Failed to mark as undelivered");
+        throw new Error(
+          response?.data?.message || "Failed to mark as undelivered",
+        );
       }
 
       toast.success(response?.data?.message || "Item marked as undelivered.");
     } catch (err: any) {
       console.error("Mark item undelivered error:", err);
       const message: string =
-        err?.response?.data?.message || err?.message || "Failed to mark as undelivered";
+        err?.response?.data?.message ||
+        err?.message ||
+        "Failed to mark as undelivered";
       errorMessage = message;
       toast.error(message);
     } finally {
@@ -3750,13 +4160,15 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
   const handleDispatch = async (trackingDetails: any) => {
     const orderReference = String(
       selectedOrderForDispatch?.orderReference ||
-      selectedOrderForDispatch?.id ||
-      trackingDetails?.orderId ||
-      "",
+        selectedOrderForDispatch?.id ||
+        trackingDetails?.orderId ||
+        "",
     ).trim();
 
     if (!orderReference) {
-      throw new Error("Order reference is missing. Please refresh the order and try again.");
+      throw new Error(
+        "Order reference is missing. Please refresh the order and try again.",
+      );
     }
 
     const itemIds = Array.from(
@@ -3768,7 +4180,9 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
     ) as number[];
 
     if (!itemIds.length) {
-      throw new Error("A valid order item is required for this courier update.");
+      throw new Error(
+        "A valid order item is required for this courier update.",
+      );
     }
 
     const trackingNumber = String(trackingDetails?.trackingNumber || "").trim();
@@ -3793,7 +4207,9 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
         throw new Error(response?.data?.message || "Courier dispatch failed.");
       }
 
-      toast.success(response?.data?.message || "Order dispatched successfully.");
+      toast.success(
+        response?.data?.message || "Order dispatched successfully.",
+      );
     } else {
       // The endpoint accepts one order line per request. Do not use the regular
       // dispatch endpoint for an existing or delivered order line.
@@ -3811,8 +4227,8 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
         if (updateBody?.success === false || updateResult?.success === false) {
           throw new Error(
             updateBody?.message ||
-            updateResult?.message ||
-            "Courier tracking update failed.",
+              updateResult?.message ||
+              "Courier tracking update failed.",
           );
         }
       }
@@ -3908,11 +4324,19 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
   const showSkeletonRows = loading && orders.length === 0;
   const isRefreshing = loading && orders.length > 0;
 
-  const [expandedOrders, setExpandedOrders] = useState<Set<string>>(() => new Set());
+  const [expandedOrders, setExpandedOrders] = useState<Set<string>>(
+    () => new Set(),
+  );
 
   const visibleGroups = orderGroups;
   const firstVisibleId = visibleGroups[0]?.id ?? null;
-  const expandKey = [currentPage, perPage, JSON.stringify(apiFilters), debouncedSearch, firstVisibleId].join("|");
+  const expandKey = [
+    currentPage,
+    perPage,
+    JSON.stringify(apiFilters),
+    debouncedSearch,
+    firstVisibleId,
+  ].join("|");
   const lastExpandKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -3930,18 +4354,28 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
       return next;
     });
   };
-  const expandAllOrders = () => setExpandedOrders(new Set(visibleGroups.map((g) => g.id)));
+  const expandAllOrders = () =>
+    setExpandedOrders(new Set(visibleGroups.map((g) => g.id)));
   const collapseAllOrders = () => setExpandedOrders(new Set());
 
   const allVisibleExpanded =
-    visibleGroups.length > 0 && visibleGroups.every((g) => expandedOrders.has(g.id));
-  const anyVisibleExpanded = visibleGroups.some((g) => expandedOrders.has(g.id));
+    visibleGroups.length > 0 &&
+    visibleGroups.every((g) => expandedOrders.has(g.id));
+  const anyVisibleExpanded = visibleGroups.some((g) =>
+    expandedOrders.has(g.id),
+  );
 
   /** delivered / total progress for the order header */
   const getOrderProgress = (group: OrderGroup) => {
     const total = group.items.length;
-    const delivered = group.items.filter((it) => getItemStatus(it) === "delivered").length;
-    return { total, delivered, percent: total > 0 ? Math.round((delivered / total) * 100) : 0 };
+    const delivered = group.items.filter(
+      (it) => getItemStatus(it) === "delivered",
+    ).length;
+    return {
+      total,
+      delivered,
+      percent: total > 0 ? Math.round((delivered / total) * 100) : 0,
+    };
   };
 
   /* =====================================================
@@ -3972,7 +4406,11 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
     }
   };
 
-  const toggleMenu = (menuId: string, trigger: HTMLButtonElement, estimatedHeight: number) => {
+  const toggleMenu = (
+    menuId: string,
+    trigger: HTMLButtonElement,
+    estimatedHeight: number,
+  ) => {
     if (openMenuId === menuId) {
       setOpenMenuId(null);
       return;
@@ -3984,7 +4422,8 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
 
   /** Floating menu (portal) – order-level OR item-level */
   const renderActionMenuPortal = () => {
-    if (!openMenuId || !menuPosition || typeof document === "undefined") return null;
+    if (!openMenuId || !menuPosition || typeof document === "undefined")
+      return null;
 
     let content: React.ReactNode = null;
 
@@ -4010,8 +4449,9 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
               handleToggleOrderCancelReturn(group);
             }}
             disabled={isToggling}
-            className={`flex w-full items-center justify-between px-4 py-2 text-left text-xs hover:bg-[#F4F8FD] disabled:opacity-60 ${state === "allowed" ? "text-[#2D6FE8]" : "text-[#6B7280]"
-              }`}
+            className={`flex w-full items-center justify-between px-4 py-2 text-left text-xs hover:bg-[#F4F8FD] disabled:opacity-60 ${
+              state === "allowed" ? "text-[#2D6FE8]" : "text-[#6B7280]"
+            }`}
           >
             <div className="flex items-center gap-2">
               {isToggling ? (
@@ -4024,11 +4464,17 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
               Cancel/Return
             </div>
             <span className="text-[10px] font-semibold">
-              {state === "allowed" ? "Allowed" : state === "partial" ? "Partial" : "Not Allowed"}
+              {state === "allowed"
+                ? "Allowed"
+                : state === "partial"
+                  ? "Partial"
+                  : "Not Allowed"}
             </span>
           </button>
         ) : (
-          <div className="px-4 py-2 text-xs text-[#9CA3AF]">No actions available</div>
+          <div className="px-4 py-2 text-xs text-[#9CA3AF]">
+            No actions available
+          </div>
         );
     } else if (openMenuId.startsWith("item:")) {
       const [, orderRef, itemId] = openMenuId.split(":");
@@ -4042,7 +4488,10 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
             type="button"
             onClick={() => {
               setOpenMenuId(null);
-              handleOpenInvoicePdf(group.orderId!, item.lineId || parseInt(item.id));
+              handleOpenInvoicePdf(
+                group.orderId!,
+                item.lineId || parseInt(item.id),
+              );
             }}
             className="flex w-full items-center gap-2 px-4 py-2 text-left text-xs text-[#111827] hover:bg-[#F4F8FD]"
           >
@@ -4050,7 +4499,9 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
             View Invoice
           </button>
         ) : (
-          <div className="px-4 py-2 text-xs text-[#9CA3AF]">No invoice available</div>
+          <div className="px-4 py-2 text-xs text-[#9CA3AF]">
+            No invoice available
+          </div>
         );
     }
 
@@ -4060,14 +4511,23 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
       <AnimatePresence>
         <motion.div
           ref={menuPanelRef}
-          initial={{ opacity: 0, scale: 0.95, y: menuPosition.placement === "above" ? 8 : -8 }}
+          initial={{
+            opacity: 0,
+            scale: 0.95,
+            y: menuPosition.placement === "above" ? 8 : -8,
+          }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: menuPosition.placement === "above" ? 8 : -8 }}
+          exit={{
+            opacity: 0,
+            scale: 0.95,
+            y: menuPosition.placement === "above" ? 8 : -8,
+          }}
           transition={{ duration: 0.15 }}
           style={{
             top: menuPosition.top,
             left: menuPosition.left,
-            transformOrigin: menuPosition.placement === "above" ? "bottom right" : "top right",
+            transformOrigin:
+              menuPosition.placement === "above" ? "bottom right" : "top right",
           }}
           className="orders-action-menu-portal fixed z-[2147483000] max-h-[calc(100vh-24px)] w-48 overflow-y-auto rounded-xl border border-[#DCE6F2] bg-white py-1 shadow-xl"
         >
@@ -4084,14 +4544,18 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
     const isShipable = status === "dispatched" && canShip;
 
     // For shipped or delivered items, show BOTH actions together when the user has delivery access.
-    const isDeliverable = (status === "shipped" || status === "undelivered") && canDeliver;
-    const isUndeliverable = (status === "shipped" || status === "delivered") && canMarkUndelivered;
+    const isDeliverable =
+      (status === "shipped" || status === "undelivered") && canDeliver;
+    const isUndeliverable =
+      (status === "shipped" || status === "delivered") && canMarkUndelivered;
     const canRedispatchItem =
       (status === "undelivered" || status === "delivered") && canDispatch;
     // Edit Tracking: SHIPPED -> always (tracking ID optional, can be added);
     // DISPATCHED -> only when a real tracking ID already exists.
     const canEditTracking = canEditTrackingForItem(item) && canDispatch;
-    const isMarking = markingUndelivered.has(`${group.id}-${Number(item.lineId ?? item.id)}`);
+    const isMarking = markingUndelivered.has(
+      `${group.id}-${Number(item.lineId ?? item.id)}`,
+    );
     const hasInvoice = Boolean(item.invoiceNumber);
     const itemMenuId = `item:${group.id}:${item.id}`;
 
@@ -4185,7 +4649,9 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
           <div className="action-menu-container relative">
             <button
               type="button"
-              onClick={(event) => toggleMenu(itemMenuId, event.currentTarget, 48)}
+              onClick={(event) =>
+                toggleMenu(itemMenuId, event.currentTarget, 48)
+              }
               className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#2D6FE8]/20 bg-[#F4F8FD] text-[#2D6FE8] transition-all hover:border-transparent hover:bg-[#2D6FE8] hover:text-white"
               title="Item Actions (Invoice)"
             >
@@ -4245,10 +4711,13 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
     const isCancelled = statusKey === "cancelled";
     const isToday = isTodayOrder(group.orderDateRaw);
     const orderTime = isToday
-      ? parseApiDate(group.orderDateRaw as string)?.toLocaleTimeString("en-IN", {
-        hour: "2-digit",
-        minute: "2-digit",
-      })
+      ? parseApiDate(group.orderDateRaw as string)?.toLocaleTimeString(
+          "en-IN",
+          {
+            hour: "2-digit",
+            minute: "2-digit",
+          },
+        )
       : "";
 
     return (
@@ -4258,10 +4727,11 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.25 }}
-        className={`overflow-hidden rounded-2xl border bg-white transition-shadow ${getStatusCardBorder(group.orderStatus)} ${isExpanded
-          ? "shadow-[0_14px_34px_-18px_rgba(45,111,232,0.45)]"
-          : "shadow-sm hover:shadow-[0_10px_24px_-16px_rgba(45,111,232,0.35)]"
-          } ${isSelected ? "ring-2 ring-[#2D6FE8]/25" : ""}`}
+        className={`overflow-hidden rounded-2xl border bg-white transition-shadow ${getStatusCardBorder(group.orderStatus)} ${
+          isExpanded
+            ? "shadow-[0_14px_34px_-18px_rgba(45,111,232,0.45)]"
+            : "shadow-sm hover:shadow-[0_10px_24px_-16px_rgba(45,111,232,0.35)]"
+        } ${isSelected ? "ring-2 ring-[#2D6FE8]/25" : ""}`}
       >
         {/* ---------- ORDER HEADER ---------- */}
         <div
@@ -4277,10 +4747,12 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
               toggleOrderExpanded(group.id);
             }
           }}
-          className={`relative flex cursor-pointer select-none flex-col gap-3 px-4 py-3.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2D6FE8]/40 sm:px-5 lg:flex-row lg:items-center lg:justify-between ${isPaymentFailed && !isExpanded
-            ? `${isToday ? "opacity-75" : "opacity-55 grayscale-[40%]"} transition-all hover:opacity-100 hover:grayscale-0 focus-within:opacity-100 `
-            : ""
-            }${isExpanded
+          className={`relative flex cursor-pointer select-none flex-col gap-3 px-4 py-3.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2D6FE8]/40 sm:px-5 lg:flex-row lg:items-center lg:justify-between ${
+            isPaymentFailed && !isExpanded
+              ? `${isToday ? "opacity-75" : "opacity-55 grayscale-[40%]"} transition-all hover:opacity-100 hover:grayscale-0 focus-within:opacity-100 `
+              : ""
+          }${
+            isExpanded
               ? "bg-gradient-to-r from-[#EAF3FF] via-[#F1F7FF] to-white"
               : isCancelled
                 ? "bg-gradient-to-r from-[#FEF2F2] via-[#FFF8F8] to-white hover:from-[#FDE8E8]"
@@ -4289,13 +4761,16 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
                   : isToday
                     ? "bg-gradient-to-r from-[#F5F3FF] via-[#FBFAFF] to-white hover:from-[#EDE9FE]"
                     : "bg-white hover:bg-[#F8FBFF]"
-            }`}
+          }`}
         >
           <span
-            className={`absolute left-0 top-0 h-full w-1 transition-colors ${isToday
-              ? "bg-gradient-to-b from-[#A78BFA] to-[#7C3AED]"
-              : isExpanded ? "bg-[#2D6FE8]" : "bg-transparent"
-              }`}
+            className={`absolute left-0 top-0 h-full w-1 transition-colors ${
+              isToday
+                ? "bg-gradient-to-b from-[#A78BFA] to-[#7C3AED]"
+                : isExpanded
+                  ? "bg-[#2D6FE8]"
+                  : "bg-transparent"
+            }`}
           />
 
           {/* LEFT */}
@@ -4308,12 +4783,17 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
                 e.stopPropagation();
                 toggleOrderExpanded(group.id);
               }}
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-all ${isExpanded
-                ? "border-transparent bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-white shadow-[0_8px_16px_-8px_rgba(45,111,232,0.6)]"
-                : "border-[#2D6FE8]/20 bg-[#F4F8FD] text-[#2D6FE8] hover:border-transparent hover:bg-[#2D6FE8] hover:text-white"
-                }`}
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-all ${
+                isExpanded
+                  ? "border-transparent bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-white shadow-[0_8px_16px_-8px_rgba(45,111,232,0.6)]"
+                  : "border-[#2D6FE8]/20 bg-[#F4F8FD] text-[#2D6FE8] hover:border-transparent hover:bg-[#2D6FE8] hover:text-white"
+              }`}
             >
-              {isExpanded ? <FiChevronUp size={18} strokeWidth={2.5} /> : <FiChevronDown size={18} strokeWidth={2.5} />}
+              {isExpanded ? (
+                <FiChevronUp size={18} strokeWidth={2.5} />
+              ) : (
+                <FiChevronDown size={18} strokeWidth={2.5} />
+              )}
             </button>
 
             <div className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#2D6FE8] shadow-sm sm:flex">
@@ -4322,7 +4802,9 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
 
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="text-sm font-bold tracking-tight text-[#111827]">{group.id}</p>
+                <p className="text-sm font-bold tracking-tight text-[#111827]">
+                  {group.id}
+                </p>
                 {isToday && (
                   <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-[#8B5CF6] to-[#6366F1] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white ">
                     <span className="relative flex h-1.5 w-1.5">
@@ -4354,7 +4836,9 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
                 <span className="capitalize">
                   {group.isDistributor
                     ? "Distributor"
-                    : group.orderType === "retail" ? "Customer" : group.orderType}
+                    : group.orderType === "retail"
+                      ? "Customer"
+                      : group.orderType}
                 </span>
                 <span className="text-[#9CA3AF]">•</span>
                 <span>
@@ -4387,11 +4871,18 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
 
             <div className="flex items-center gap-3">
               <div className="text-right">
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">Order Total</p>
-                <p className="text-sm font-bold text-[#1E40AF]">{group.total}</p>
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">
+                  Order Total
+                </p>
+                <p className="text-sm font-bold text-[#1E40AF]">
+                  {group.total}
+                </p>
                 {group.hasRefund && (
                   <p className="mt-1 text-[11px] font-semibold text-[#C23B32]">
-                    Refund: {group.refundAmount == null ? "Not available" : formatMoney(group.refundAmount)}
+                    Refund:{" "}
+                    {group.refundAmount == null
+                      ? "Not available"
+                      : formatMoney(group.refundAmount)}
                   </p>
                 )}
               </div>
@@ -4408,10 +4899,15 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
                 <FiEye size={14} />
               </button>
 
-              <div className="action-menu-container relative" onClick={(e) => e.stopPropagation()}>
+              <div
+                className="action-menu-container relative"
+                onClick={(e) => e.stopPropagation()}
+              >
                 <button
                   type="button"
-                  onClick={(event) => toggleMenu(orderMenuId, event.currentTarget, 48)}
+                  onClick={(event) =>
+                    toggleMenu(orderMenuId, event.currentTarget, 48)
+                  }
                   className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#2D6FE8]/20 bg-white text-[#2D6FE8] transition-all hover:border-transparent hover:bg-[#2D6FE8] hover:text-white"
                   title="Order Actions"
                 >
@@ -4461,7 +4957,8 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
                     </thead>
                     <tbody>
                       {group.items.map((item) => {
-                        const st = item.delivery_status || item.status || "pending";
+                        const st =
+                          item.delivery_status || item.status || "pending";
                         return (
                           <tr
                             key={`${group.id}-${item.id}`}
@@ -4490,18 +4987,27 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
                                   </div>
                                 )}
                                 <div className="min-w-0 max-w-[260px]">
-                                  <p title={item.productName} className="break-words text-xs font-medium leading-4 text-[#111827]">
+                                  <p
+                                    title={item.productName}
+                                    className="break-words text-xs font-medium leading-4 text-[#111827]"
+                                  >
                                     {item.productName}
                                   </p>
                                   {(item.categoryName || item.brandName) && (
                                     <div className="mt-0.5 flex flex-wrap items-center gap-1">
                                       {item.categoryName && (
-                                        <span title={item.categoryName} className="rounded-md bg-[#F4F8FD] px-1.5 py-0.5 text-[10px] text-[#4B5563]">
+                                        <span
+                                          title={item.categoryName}
+                                          className="rounded-md bg-[#F4F8FD] px-1.5 py-0.5 text-[10px] text-[#4B5563]"
+                                        >
                                           {item.categoryName}
                                         </span>
                                       )}
                                       {item.brandName && (
-                                        <span title={item.brandName} className="rounded-md bg-[#FFF7D6] px-1.5 py-0.5 text-[10px] text-[#A16207]">
+                                        <span
+                                          title={item.brandName}
+                                          className="rounded-md bg-[#FFF7D6] px-1.5 py-0.5 text-[10px] text-[#A16207]"
+                                        >
                                           {item.brandName}
                                         </span>
                                       )}
@@ -4516,8 +5022,12 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
                                 {item.sku}
                               </span>
                             </td>
-                            <td className="px-3 py-3 text-center text-xs font-semibold text-[#111827]">{item.quantity}</td>
-                            <td className="whitespace-nowrap px-3 py-3 text-right text-xs font-bold text-[#111827]">{item.total}</td>
+                            <td className="px-3 py-3 text-center text-xs font-semibold text-[#111827]">
+                              {item.quantity}
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-3 text-right text-xs font-bold text-[#111827]">
+                              {item.total}
+                            </td>
                             <td className="px-3 py-3">
                               {item.courier_tracking_id ? (
                                 <div className="space-y-1">
@@ -4528,16 +5038,25 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
                                   {item.indiaPost && (
                                     <>
                                       <p className="text-[10px] font-semibold text-[#4B5563]">
-                                        India Post · {indiaPostStatus(item.indiaPost)}
+                                        India Post ·{" "}
+                                        {indiaPostStatus(item.indiaPost)}
                                       </p>
-                                      <p className="max-w-[200px] truncate text-[10px] text-[#6B7280]" title={item.indiaPost.latest_event || ""}>
-                                        {item.indiaPost.latest_event || "Awaiting courier scan"}
+                                      <p
+                                        className="max-w-[200px] truncate text-[10px] text-[#6B7280]"
+                                        title={
+                                          item.indiaPost.latest_event || ""
+                                        }
+                                      >
+                                        {item.indiaPost.latest_event ||
+                                          "Awaiting courier scan"}
                                       </p>
                                     </>
                                   )}
                                 </div>
                               ) : (
-                                <span className="text-xs text-[#6B7280]">—</span>
+                                <span className="text-xs text-[#6B7280]">
+                                  —
+                                </span>
                               )}
                             </td>
                             <td className="px-3 py-3 text-center">
@@ -4548,7 +5067,9 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
                                 {formatStatus(st)}
                               </span>
                             </td>
-                            <td className="px-3 py-3 text-center">{renderItemActionButtons(group, item)}</td>
+                            <td className="px-3 py-3 text-center">
+                              {renderItemActionButtons(group, item)}
+                            </td>
                           </tr>
                         );
                       })}
@@ -4563,12 +5084,17 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
                     // Action buttons are shared with the desktop table below.
 
                     return (
-                      <div key={`${group.id}-${item.id}`} className="rounded-xl border border-[#2D6FE8]/10 bg-white p-3 shadow-sm">
+                      <div
+                        key={`${group.id}-${item.id}`}
+                        className="rounded-xl border border-[#2D6FE8]/10 bg-white p-3 shadow-sm"
+                      >
                         <div className="flex items-start justify-between gap-2">
                           <span className="inline-flex rounded-lg bg-[#EAF3FF] px-2 py-0.5 text-[11px] font-bold text-[#2D6FE8]">
                             {item.itemReferenceId || "N/A"}
                           </span>
-                          <span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-1 text-[10px] font-bold ${getStatusBadge(st)}`}>
+                          <span
+                            className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-1 text-[10px] font-bold ${getStatusBadge(st)}`}
+                          >
                             {formatStatus(st)}
                           </span>
                         </div>
@@ -4586,17 +5112,25 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
                             </div>
                           )}
                           <div className="min-w-0 flex-1">
-                            <p className="break-words text-xs font-medium leading-4 text-[#111827]">{item.productName}</p>
+                            <p className="break-words text-xs font-medium leading-4 text-[#111827]">
+                              {item.productName}
+                            </p>
                             {(item.categoryName || item.brandName) && (
                               <div className="mt-0.5 space-y-0.5 text-[10px] leading-4 text-[#4B5563]">
                                 {item.categoryName && (
                                   <p className="break-words">
-                                    <span className="font-medium text-[#374151]">Category:</span> {item.categoryName}
+                                    <span className="font-medium text-[#374151]">
+                                      Category:
+                                    </span>{" "}
+                                    {item.categoryName}
                                   </p>
                                 )}
                                 {item.brandName && (
                                   <p className="break-words">
-                                    <span className="font-medium text-[#374151]">Brand:</span> {item.brandName}
+                                    <span className="font-medium text-[#374151]">
+                                      Brand:
+                                    </span>{" "}
+                                    {item.brandName}
                                   </p>
                                 )}
                               </div>
@@ -4605,16 +5139,25 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
                               SKU: {item.sku} • Qty: {item.quantity}
                             </p>
                           </div>
-                          <span className="ml-auto shrink-0 text-xs font-bold text-[#2D6FE8]">{item.total}</span>
+                          <span className="ml-auto shrink-0 text-xs font-bold text-[#2D6FE8]">
+                            {item.total}
+                          </span>
                         </div>
 
                         {item.indiaPost && item.courier_tracking_id && (
                           <div className="mt-2 rounded-xl border border-[#2D6FE8]/15 bg-[#EAF3FF] p-2.5 text-[11px]">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="font-bold text-[#2D6FE8]">India Post: {item.indiaPost.awb}</span>
-                              <span className="font-semibold text-[#111827]">{indiaPostStatus(item.indiaPost)}</span>
+                              <span className="font-bold text-[#2D6FE8]">
+                                India Post: {item.indiaPost.awb}
+                              </span>
+                              <span className="font-semibold text-[#111827]">
+                                {indiaPostStatus(item.indiaPost)}
+                              </span>
                             </div>
-                            <p className="mt-1 text-[#4B5563]">{item.indiaPost.latest_event || "Awaiting courier scan"}</p>
+                            <p className="mt-1 text-[#4B5563]">
+                              {item.indiaPost.latest_event ||
+                                "Awaiting courier scan"}
+                            </p>
                           </div>
                         )}
 
@@ -4636,8 +5179,12 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
                 {/* ORDER FOOTER */}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#2D6FE8]/10 bg-[#F8FBFF] px-4 py-2.5 sm:px-5">
                   <p className="min-w-0 truncate text-[11px] text-[#6B7280]">
-                    {group.userEmail !== "N/A" && <span className="mr-3">{group.userEmail}</span>}
-                    {group.userPhone !== "N/A" && <span>{group.userPhone}</span>}
+                    {group.userEmail !== "N/A" && (
+                      <span className="mr-3">{group.userEmail}</span>
+                    )}
+                    {group.userPhone !== "N/A" && (
+                      <span>{group.userPhone}</span>
+                    )}
                   </p>
                   <button
                     type="button"
@@ -4669,7 +5216,6 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
         {/* ---------------- FILTER BAR ---------------- */}
         <div className="relative rounded-2xl border border-[#DCE6F2] bg-white p-4 shadow-sm sm:p-5">
           <div className="relative z-10 space-y-4">
-
             {/* filters */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
               <FilterField label="Status">
@@ -4683,13 +5229,25 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
                 />
               </FilterField>
               <FilterField label="Account Type">
-                <CustomSelect value={filters.accountType} onChange={(v) => setFilter({ accountType: v })} options={accountTypeOptions} />
+                <CustomSelect
+                  value={filters.accountType}
+                  onChange={(v) => setFilter({ accountType: v })}
+                  options={accountTypeOptions}
+                />
               </FilterField>
               <FilterField label="Category">
-                <CustomSelect value={filters.category} onChange={(v) => setFilter({ category: v })} options={categoryOptions} />
+                <CustomSelect
+                  value={filters.category}
+                  onChange={(v) => setFilter({ category: v })}
+                  options={categoryOptions}
+                />
               </FilterField>
               <FilterField label="Brand">
-                <CustomSelect value={filters.brand} onChange={(v) => setFilter({ brand: v })} options={brandOptions} />
+                <CustomSelect
+                  value={filters.brand}
+                  onChange={(v) => setFilter({ brand: v })}
+                  options={brandOptions}
+                />
               </FilterField>
               <FilterField label="Order Date">
                 <CustomSelect
@@ -4753,7 +5311,9 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
             {/* active filter chips */}
             {hasActiveFilters && (
               <div className="flex flex-wrap items-center gap-2 border-t border-[#2D6FE8]/10 pt-3">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#6B7280]">Active</span>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#6B7280]">
+                  Active
+                </span>
                 {chips.map((chip) => (
                   <button
                     key={chip.key}
@@ -4793,7 +5353,10 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
               {/* search */}
               <div className="relative w-full sm:w-[420px] lg:w-[520px] xl:w-[600px]">
-                <FiSearch size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#2D6FE8]" />
+                <FiSearch
+                  size={17}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#2D6FE8]"
+                />
                 <input
                   type="text"
                   value={search}
@@ -4815,24 +5378,28 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
                     <FiX size={14} />
                   </button>
                 )}
-                {search.trim().length > 0 && search.trim().length < MIN_SEARCH_CHARS && (
-                  <p className="pointer-events-none absolute left-1 top-full mt-0.5 text-[10px] font-medium text-[#A16207]">
-                    Type at least {MIN_SEARCH_CHARS} characters to search
-                  </p>
-                )}
+                {search.trim().length > 0 &&
+                  search.trim().length < MIN_SEARCH_CHARS && (
+                    <p className="pointer-events-none absolute left-1 top-full mt-0.5 text-[10px] font-medium text-[#A16207]">
+                      Type at least {MIN_SEARCH_CHARS} characters to search
+                    </p>
+                  )}
               </div>
-
-
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               {/* Expand/Collapse toggle switch */}
               <label
-                className={`inline-flex h-9 cursor-pointer select-none items-center gap-2 rounded-xl border px-3 text-xs font-bold transition ${allVisibleExpanded
-                  ? "border-[#2D6FE8] bg-[#EAF3FF] text-[#2D6FE8]"
-                  : "border-[#2D6FE8]/20 bg-white text-[#2D6FE8] hover:bg-[#EAF3FF]"
-                  }`}
-                title={allVisibleExpanded ? "Collapse all orders" : "Expand all orders"}
+                className={`inline-flex h-9 cursor-pointer select-none items-center gap-2 rounded-xl border px-3 text-xs font-bold transition ${
+                  allVisibleExpanded
+                    ? "border-[#2D6FE8] bg-[#EAF3FF] text-[#2D6FE8]"
+                    : "border-[#2D6FE8]/20 bg-white text-[#2D6FE8] hover:bg-[#EAF3FF]"
+                }`}
+                title={
+                  allVisibleExpanded
+                    ? "Collapse all orders"
+                    : "Expand all orders"
+                }
               >
                 <span className="relative inline-flex h-4 w-7 items-center">
                   <input
@@ -4858,8 +5425,14 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
                   title={`Export CSV containing ${totalItems.toLocaleString("en-IN")} items`}
                   className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] px-4 text-xs font-bold text-white  transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {exporting ? <FiLoader size={14} className="animate-spin" /> : <FiDownload size={14} />}
-                  {exporting ? "Exporting..." : `Download CSV (${totalItems.toLocaleString("en-IN")} Items)`}
+                  {exporting ? (
+                    <FiLoader size={14} className="animate-spin" />
+                  ) : (
+                    <FiDownload size={14} />
+                  )}
+                  {exporting
+                    ? "Exporting..."
+                    : `Download CSV (${totalItems.toLocaleString("en-IN")} Items)`}
                 </button>
               )}
             </div>
@@ -4867,7 +5440,9 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
         )}
 
         {/* ---------------- ORDER LIST ---------------- */}
-        <div className={`space-y-3 transition-opacity ${isRefreshing ? "opacity-60" : "opacity-100"}`}>
+        <div
+          className={`space-y-3 transition-opacity ${isRefreshing ? "opacity-60" : "opacity-100"}`}
+        >
           {showSkeletonRows ? (
             <>
               <div className="hidden space-y-3 lg:block">
@@ -4904,8 +5479,12 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
               <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EAF3FF] text-[#2D6FE8]">
                 <FiSearch size={24} />
               </div>
-              <p className="mt-4 text-sm font-bold text-[#111827]">No orders found</p>
-              <p className="mt-1 text-xs text-[#6B7280]">Try adjusting your filters or search criteria.</p>
+              <p className="mt-4 text-sm font-bold text-[#111827]">
+                No orders found
+              </p>
+              <p className="mt-1 text-xs text-[#6B7280]">
+                Try adjusting your filters or search criteria.
+              </p>
               {hasActiveFilters && (
                 <button
                   type="button"
@@ -4924,7 +5503,6 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
           <div className="rounded-2xl border border-[#DCE6F2] bg-white px-5 py-3 shadow-sm">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
               <div className="flex flex-wrap items-center gap-3">
-
                 <CustomSelect
                   className="w-[120px]"
                   value={String(perPage)}
@@ -4954,10 +5532,11 @@ const OrdersTable: React.FC<OrdersTableProps> = ({
                       type="button"
                       onClick={() => changePage(p)}
                       disabled={loading}
-                      className={`flex h-9 min-w-9 items-center justify-center rounded-lg px-3 text-xs font-bold transition-all ${currentPage === p
-                        ? "bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-white shadow-[0_6px_14px_-6px_rgba(45,111,232,0.5)]"
-                        : "text-[#111827] hover:bg-[#F4F8FD] hover:text-[#2D6FE8]"
-                        }`}
+                      className={`flex h-9 min-w-9 items-center justify-center rounded-lg px-3 text-xs font-bold transition-all ${
+                        currentPage === p
+                          ? "bg-gradient-to-br from-[#4F8FF7] to-[#2D6FE8] text-white shadow-[0_6px_14px_-6px_rgba(45,111,232,0.5)]"
+                          : "text-[#111827] hover:bg-[#F4F8FD] hover:text-[#2D6FE8]"
+                      }`}
                     >
                       {p}
                     </button>
@@ -5123,7 +5702,9 @@ const Orders: React.FC = () => {
 
   const [initialSearchOrderReference, setInitialSearchOrderReference] =
     useState<string | null>(null);
-  const [initialSearchOrderId, setInitialSearchOrderId] = useState<number | null>(null);
+  const [initialSearchOrderId, setInitialSearchOrderId] = useState<
+    number | null
+  >(null);
   const [initialSearchAutoOpenView, setInitialSearchAutoOpenView] =
     useState<boolean>(false);
 
@@ -5136,7 +5717,8 @@ const Orders: React.FC = () => {
       _ts?: number;
     };
 
-    const ref = navState.orderReference || navState.order?.master_order_id || null;
+    const ref =
+      navState.orderReference || navState.order?.master_order_id || null;
     const id = navState.orderId ?? navState.order?.id ?? null;
 
     if (!ref && !id) return;
@@ -5158,7 +5740,8 @@ const Orders: React.FC = () => {
   } = usePermissions();
 
   const canViewOrders = useMemo(
-    () => isSuperAdmin || hasModuleAccess("order") || hasPermission("order.view"),
+    () =>
+      isSuperAdmin || hasModuleAccess("order") || hasPermission("order.view"),
     [isSuperAdmin, hasModuleAccess, hasPermission],
   );
 
@@ -5284,7 +5867,6 @@ const Orders: React.FC = () => {
             {refreshingOrders ? "Refreshing..." : "Refresh Data"}
           </button>
         </div>
-
       </div>
 
       {statsLoaded ? (
@@ -5358,7 +5940,7 @@ const Orders: React.FC = () => {
           initialSearchOrderReference={initialSearchOrderReference}
           initialSearchOrderId={initialSearchOrderId}
           initialSearchAutoOpenView={initialSearchAutoOpenView}
-          onInitialSearchConsumed={() => { }}
+          onInitialSearchConsumed={() => {}}
         />
       </div>
     </div>

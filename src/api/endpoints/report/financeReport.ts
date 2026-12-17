@@ -1,7 +1,6 @@
 import apiClient from "../../client";
 
 /* ================= TYPES ================= */
-
 export interface FinanceReportProduct {
   name: string;
   slug: string;
@@ -77,6 +76,7 @@ export interface FinanceReportMeta {
   per_page: number;
   current_page: number;
   last_page: number;
+  rows_returned?: number;
 }
 
 export interface FinanceReportResponse {
@@ -86,29 +86,62 @@ export interface FinanceReportResponse {
   meta: FinanceReportMeta;
 }
 
+export type FinanceReportExportResponse = Omit<
+  FinanceReportResponse,
+  "meta"
+> & {
+  meta?: Partial<FinanceReportMeta> | null;
+};
+
 export interface FinanceReportParams {
   page?: number;
   per_page?: number;
+  from?: string;
+  to?: string;
+  // Legacy caller aliases; the backend always receives from/to.
   from_date?: string;
   to_date?: string;
 }
 
+type FinanceReportDateParams = Pick<
+  FinanceReportParams,
+  "from" | "to" | "from_date" | "to_date"
+>;
+
+const dateParams = (params: FinanceReportDateParams) => {
+  const from = params.from ?? params.from_date;
+  const to = params.to ?? params.to_date;
+  return {
+    ...(from ? { from } : {}),
+    ...(to ? { to } : {}),
+  };
+};
+
 const financeReportApi = {
   getAll: async (
-    params: FinanceReportParams = {}
+    params: FinanceReportParams = {},
   ): Promise<FinanceReportResponse> => {
     const response = await apiClient.get<FinanceReportResponse>(
       "/finance-report",
       {
         params: {
+          ...dateParams(params),
           page: params.page ?? 1,
           per_page: params.per_page ?? 100,
-          ...(params.from_date ? { from_date: params.from_date } : {}),
-          ...(params.to_date ? { to_date: params.to_date } : {}),
         },
-      }
+      },
     );
+    return response.data;
+  },
 
+  // CSV first request: date range only; no pagination parameters.
+  getAllForExport: async (
+    params: FinanceReportDateParams = {},
+  ): Promise<FinanceReportExportResponse> => {
+    const response = await apiClient.get<FinanceReportExportResponse>(
+      "/finance-report",
+      { params: dateParams(params) },
+    );
     return response.data;
   },
 };
